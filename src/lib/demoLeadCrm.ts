@@ -4,7 +4,8 @@ import { Types } from "mongoose";
 import { dbConnect } from "@/lib/db";
 import { ownerCandidates } from "@/lib/demoLeadOwner";
 import { queueDemoLeadWelcome, sendDemoLeadWhatsAppNow } from "@/lib/demoLeadWhatsApp";
-import { demoLeadOwnerForTurn, demoLeadRotationNames, resolveDemoLeadRotation } from "@/lib/demoLeadRotation";
+import { demoLeadOwnerForTurn, demoLeadRotationNames, resolveDemoLeadRotation, withoutStaffOnLeave } from "@/lib/demoLeadRotation";
+import { LeaveRequest } from "@/models/Leave";
 import { crmPhoneNumber } from "@/lib/crm/identity";
 import { metaCapiConfigured, sendMetaLead } from "@/lib/metaConversionsApi";
 import { formatINR } from "@/lib/utils";
@@ -36,7 +37,7 @@ import {
   missedCallReminderTime,
   parseMissedCallReminderChoice,
 } from "@/lib/demoLeadCalls";
-import { formatAcademyDateTime } from "@/lib/academyTime";
+import { academyDateKey, formatAcademyDateTime } from "@/lib/academyTime";
 import {
   cancelDemoLeadCallTask,
   cancelDemoLeadReminderTask,
@@ -57,7 +58,8 @@ import { WhatsAppOtp } from "@/models/WhatsAppOtp";
  * The Demo Leads CRM: every request from the free demo form
  * (/book-free-demo-class/form), and nothing else.
  *
- * Each lead is given to one salesperson in turn once it is submitted, which
+ * Each lead is given to one salesperson in turn (every active Sales-role
+ * account, see demoLeadRotation.ts) once it is submitted, which
  * means once the family has entered the WhatsApp code (see SUBMITTED_DEMO_REQUEST).
  * Admins and built-in sub-admins see every lead; anyone on a named access role
  * (the salespeople, marketing) sees only the leads they own, and every write
@@ -81,6 +83,16 @@ export async function demoLeadRotation() {
   return resolveDemoLeadRotation(demoLeadRotationNames(), await ownerCandidates());
 }
 
+/** Of these salespeople, the ones with approved leave (full or half day) on today's academy (IST) date. */
+async function salespeopleOnLeaveToday(userIds: string[]) {
+  if (!userIds.length) return new Set<string>();
+  const ids = userIds.filter((id) => Types.ObjectId.isValid(id));
+  const leave: any[] = await LeaveRequest.find({ applicant: { $in: ids }, status: "approved", dateKey: academyDateKey(new Date()) })
+    .select("applicant")
+    .lean();
+  return new Set(leave.map((row) => String(row.applicant)));
+}
+
 /**
  * Gives an unowned lead to whoever's turn it is. Safe to call twice: the turn
  * is only spent on a lead that still has no owner. Returns the lead as it now is.
@@ -91,9 +103,18 @@ export async function assignDemoLeadOwner(leadId: unknown) {
   const lead: any = await ContactMessage.findOne(unowned).select("phone countryCode").lean();
   if (!lead) return ContactMessage.findById(leadId).lean();
 
-  const rotation = await demoLeadRotation();
+  const everyone = await demoLeadRotation();
+  // Salespeople on approved leave today sit out their turns (and a returning
+  // family's lead goes to whoever is in), unless everybody is away.
+  const rotation = withoutStaffOnLeave(everyone, await salespeopleOnLeaveToday(everyone.map((candidate) => candidate.userId)));
   if (!rotation.length) {
-    console.error("[demo-leads] nobody in the rotation matches a staff account; lead left unassigned", demoLeadRotationNames());
+    const pinned = demoLeadRotationNames();
+    console.error(
+      pinned.length
+        ? "[demo-leads] nobody in DEMO_LEAD_ROTATION matches a staff account; lead left unassigned"
+        : "[demo-leads] no active account on the Sales access role; lead left unassigned",
+      pinned,
+    );
     return ContactMessage.findById(leadId).lean();
   }
 

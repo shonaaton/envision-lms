@@ -453,7 +453,7 @@ export default async function DemoLeadsPage({ searchParams }: { searchParams: Re
             {data.owners.length === 0
               ? "No staff account matches the lead rotation, so new leads are arriving unassigned."
               : `Only ${data.owners[0].name} matches the lead rotation, so every new lead is going to them.`}{" "}
-            The rotation looks for active staff accounts named Mohammed and Sayandeb.
+            New leads take turns between every active account on the Sales access role.
           </p>
         ) : null}
 

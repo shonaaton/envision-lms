@@ -79,6 +79,8 @@ export async function ownerCandidates(): Promise<LeadOwnerCandidate[]> {
       $or: [{ role: { $in: ["admin", "sub-admin"] } }, { accessRole: { $ne: null } }],
     })
       .select("_id name email accessRole")
+      // Oldest account first: the demo lead rotation relies on a stable order.
+      .sort({ _id: 1 })
       .lean(),
     salesRoleIds(),
   ]);

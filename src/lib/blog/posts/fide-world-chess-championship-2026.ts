@@ -32,9 +32,11 @@ const post: BlogPost = {
   excerpt:
     "India's D. Gukesh defends his title against Uzbekistan's Javokhir Sindarov in Geneva from 24 November. Here is who they are, how the match works, when to watch in India and what to look for.",
   publishedAt: "2026-11-23",
-  updatedAt: "2026-11-27",
+  updatedAt: "2026-11-30",
   relatedCourses: ["beginner-chess-course", "intermediate-chess-course", "semi-pro-chess-course"],
   relatedPosts: [
+    "world-chess-championship-2026-game-5",
+    "world-chess-championship-2026-game-4",
     "world-chess-championship-2026-game-3",
     "world-chess-championship-2026-game-2",
     "world-chess-championship-2026-game-1",
@@ -56,7 +58,7 @@ const post: BlogPost = {
     },
     {
       type: "p",
-      text: "**Update, 27 November:** the score is 1½–1½ after three draws: a 38-move Berlin in Game 1, a 20-move London System in Game 2 and a 60-move fight in Game 3. Read our [Game 1](/blog/world-chess-championship-2026-game-1), [Game 2](/blog/world-chess-championship-2026-game-2) and [Game 3](/blog/world-chess-championship-2026-game-3) reviews for the key moves and what students can learn from them.",
+      text: "**Update, 30 November:** Sindarov leads **3–2** after winning Game 5, the first decisive game of the match. Games 1 to 4 were drawn. Read our [Game 5 review](/blog/world-chess-championship-2026-game-5) for how it happened, and our [Game 1](/blog/world-chess-championship-2026-game-1), [Game 2](/blog/world-chess-championship-2026-game-2), [Game 3](/blog/world-chess-championship-2026-game-3) and [Game 4](/blog/world-chess-championship-2026-game-4) reviews for the earlier rounds.",
     },
     {
       type: "callout",

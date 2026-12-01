@@ -36,6 +36,7 @@ export async function register() {
   const { processWhatsAppCampaigns, processWhatsAppFollowUps } = await import("@/lib/whatsappCampaigns");
   const { processBranchFeeJobs } = await import("@/lib/branch/feeJobs");
   const { processBranchMonthlyReports } = await import("@/lib/branch/reports");
+  const { processAnnouncementWhatsApp } = await import("@/lib/branch/announcementWhatsApp");
   const { canAccessFeature } = await import("@/lib/featureAccess");
   const { processDueDemoLeadReminders } = await import("@/lib/demoLeadReminders");
   const { processDueDemoLeadWhatsApp } = await import("@/lib/demoLeadWhatsApp");
@@ -68,6 +69,17 @@ export async function register() {
       name: "branch_fee_jobs",
       intervalMs: 60 * 60_000,
       run: () => processBranchFeeJobs(),
+    },
+    {
+      /**
+       * Offline branch "Send on WhatsApp" announcements: checks Meta for the
+       * template's approval (the status webhook usually gets there first) and
+       * then sends it to each family the announcement reaches at that moment.
+       * Every send is claimed per student, so a re-run never sends twice.
+       */
+      name: "branch_announcement_whatsapp",
+      intervalMs: 5 * 60_000,
+      run: () => processAnnouncementWhatsApp(),
     },
     {
       /**

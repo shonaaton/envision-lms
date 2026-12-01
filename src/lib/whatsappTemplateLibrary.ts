@@ -1,5 +1,5 @@
 import { WhatsAppTemplate } from "@/models/WhatsAppTemplate";
-import { templateComponents, templateSendSupport, variablePositions, type LibraryTemplate } from "./whatsappTemplateRules";
+import { templateComponents, templateSendSupport, validateTemplateDraft, variablePositions, type LibraryTemplate } from "./whatsappTemplateRules";
 import { whatsappGraph, whatsappMetaConfig, WhatsAppMetaError } from "./whatsappMeta";
 
 export const templateAccount = () => whatsappMetaConfig().businessAccountId || "unconfigured";
@@ -71,14 +71,7 @@ export async function syncTemplateLibrary() {
 export async function getApprovedLibraryTemplate(id: string, refresh = true) {
   let template: any = await WhatsAppTemplate.findOne({ _id: id, businessAccountId: templateAccount() }).lean();
   if (!template) throw new WhatsAppMetaError("Template not found for the connected business account.", 404);
-  if (refresh && template.metaId) {
-    const startedAt = new Date();
-    const remote = await whatsappGraph(`${encodeURIComponent(template.metaId)}?fields=id,name,language,status,category,components,rejected_reason`);
-    const fields = metaFields(remote);
-    fields.variables = fields.variables.map((variable) => ({ ...variable, key: template.variables?.find((item: any) => item.position === variable.position)?.key || variable.key }));
-    await WhatsAppTemplate.updateOne({ _id: template._id, $or: [{ statusObservedAt: { $lte: startedAt } }, { statusObservedAt: { $exists: false } }] }, { $set: { ...fields, lastSyncedAt: startedAt, statusObservedAt: startedAt } });
-    template = await WhatsAppTemplate.findById(template._id).lean();
-  }
+  if (refresh && template.metaId) template = await refreshLibraryTemplate(template._id);
   const serialized = serializeLibraryTemplate(template);
   if (!serialized.sendable) throw new WhatsAppMetaError(serialized.unsupportedReason || `This template is ${serialized.status.toLowerCase()} and cannot be sent.`, 409);
   return serialized;
@@ -95,4 +88,76 @@ export async function recordTemplateStatusWebhook(entry: any, change: any) {
   const observedAt = entry.time ? new Date(Number(entry.time) * 1000) : new Date();
   if (!Number.isFinite(observedAt.getTime())) return;
   await WhatsAppTemplate.updateMany({ businessAccountId: config.businessAccountId, metaId, $or: [{ statusObservedAt: { $lte: observedAt } }, { statusObservedAt: { $exists: false } }] }, { $set: { status: String(value.event || "UNKNOWN").toUpperCase(), rejectionReason: value.reason && value.reason !== "NONE" ? String(value.reason) : "", statusObservedAt: observedAt, lastSyncedAt: new Date() } });
+}
+
+const TEMPLATE_FIELDS = "id,name,language,status,category,components,rejected_reason";
+
+/** Re-reads one library template from Meta (status, rejection reason, content). Returns the stored row. */
+export async function refreshLibraryTemplate(id: unknown) {
+  const template: any = await WhatsAppTemplate.findOne({ _id: id, businessAccountId: templateAccount() }).lean();
+  if (!template) throw new WhatsAppMetaError("Template not found for the connected business account.", 404);
+  if (!template.metaId) return template;
+  const startedAt = new Date();
+  const remote = await whatsappGraph(`${encodeURIComponent(template.metaId)}?fields=${TEMPLATE_FIELDS}`);
+  const fields = metaFields(remote);
+  fields.variables = fields.variables.map((variable) => ({ ...variable, key: template.variables?.find((item: any) => item.position === variable.position)?.key || variable.key }));
+  await WhatsAppTemplate.updateOne({ _id: template._id, $or: [{ statusObservedAt: { $lte: startedAt } }, { statusObservedAt: { $exists: false } }] }, { $set: { ...fields, lastSyncedAt: startedAt, statusObservedAt: startedAt } });
+  return WhatsAppTemplate.findById(template._id).lean();
+}
+
+/**
+ * A submission whose answer never came back (timeout, 5xx): Meta may or may
+ * not hold it. Looks it up by name; adopts it when Meta has it, otherwise marks
+ * it failed so it can be submitted again (Meta refuses a second copy of a name).
+ */
+export async function resolveUnknownSubmission(id: unknown) {
+  const template: any = await WhatsAppTemplate.findOne({ _id: id, status: "SUBMISSION_UNKNOWN" }).lean();
+  if (!template) return WhatsAppTemplate.findById(id).lean();
+  const { businessAccountId } = whatsappMetaConfig();
+  if (!businessAccountId) throw new WhatsAppMetaError("The WhatsApp business account is not configured.", 503);
+  const params = new URLSearchParams({ name: template.name, fields: TEMPLATE_FIELDS, limit: "20" });
+  const payload = await whatsappGraph(`${businessAccountId}/message_templates?${params}`);
+  const remote = (Array.isArray(payload?.data) ? payload.data : []).find((row: any) => row.name === template.name && row.language === template.language);
+  if (remote?.id) {
+    await WhatsAppTemplate.updateOne({ _id: template._id, status: "SUBMISSION_UNKNOWN" }, { $set: { ...metaFields(remote), lastSyncedAt: new Date(), statusObservedAt: new Date() } });
+  } else {
+    await WhatsAppTemplate.updateOne({ _id: template._id, status: "SUBMISSION_UNKNOWN" }, { $set: { status: "SUBMISSION_FAILED", submissionError: "Meta has no record of this template. Submit it again." } });
+  }
+  return WhatsAppTemplate.findById(template._id).lean();
+}
+
+export type TemplateSubmitResult = { ok: true; template: LibraryTemplate } | { ok: false; error: string; status: number; uncertain?: boolean };
+
+/**
+ * Sends a library draft (DRAFT or SUBMISSION_FAILED, at this revision) to Meta
+ * for review. The row is reserved as SUBMITTING first, so two clicks can't
+ * submit twice; an answer that never arrives leaves SUBMISSION_UNKNOWN.
+ */
+export async function submitLibraryTemplate(templateId: unknown, revision: number, actorId: unknown): Promise<TemplateSubmitResult> {
+  const config = whatsappMetaConfig();
+  if (!config.businessAccountId || !config.accessToken) return { ok: false, status: 503, error: "Connect the WhatsApp business account and Meta access token before submitting templates." };
+  const existing: any = await WhatsAppTemplate.findOne({ _id: templateId, ...templateAccountFilter() }).lean();
+  if (!existing) return { ok: false, status: 404, error: "Template not found." };
+  const validated = validateTemplateDraft(existing);
+  if (!validated.draft) return { ok: false, status: 400, error: validated.error || "This draft is not valid." };
+  let reserved: any;
+  try {
+    reserved = await WhatsAppTemplate.findOneAndUpdate({ _id: templateId, revision: Number(revision), status: { $in: ["DRAFT", "SUBMISSION_FAILED"] } }, { $set: { status: "SUBMITTING", businessAccountId: config.businessAccountId, submissionError: "", updatedBy: actorId, submittedAt: new Date() }, $inc: { revision: 1 } }, { new: true }).lean();
+  } catch (error: any) {
+    if (error.code === 11000) return { ok: false, status: 409, error: "This template name and language already exist on the connected account. Refresh Meta status." };
+    throw error;
+  }
+  if (!reserved) return { ok: false, status: 409, error: "This draft changed or is already being submitted. Refresh its status before trying again." };
+  try {
+    const draft = validated.draft;
+    const payload = await whatsappGraph(`${config.businessAccountId}/message_templates`, { method: "POST", body: JSON.stringify({ name: draft.name, language: draft.language, category: draft.category, components: templateComponents(draft) }) });
+    if (!payload.id) throw new WhatsAppMetaError("Meta did not confirm the template ID. Refresh Meta status before submitting again.", 502, true);
+    const record = await WhatsAppTemplate.findOneAndUpdate({ _id: reserved._id, status: "SUBMITTING" }, { $set: { metaId: String(payload.id), status: String(payload.status || "PENDING").toUpperCase(), category: payload.category || draft.category, statusObservedAt: new Date(), lastSyncedAt: new Date() } }, { new: true }).lean();
+    return { ok: true, template: serializeLibraryTemplate(record) };
+  } catch (error) {
+    const uncertain = !(error instanceof WhatsAppMetaError) || error.uncertain;
+    const message = error instanceof Error ? error.message : "Could not submit this template.";
+    await WhatsAppTemplate.updateOne({ _id: reserved._id, status: "SUBMITTING" }, { $set: { status: uncertain ? "SUBMISSION_UNKNOWN" : "SUBMISSION_FAILED", submissionError: message } });
+    return { ok: false, status: error instanceof WhatsAppMetaError ? error.status : 502, error: message, uncertain };
+  }
 }

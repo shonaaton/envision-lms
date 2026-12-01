@@ -467,6 +467,36 @@ const BranchAnnouncementSchema = new Schema(
     recipients: [{ type: Schema.Types.ObjectId, ref: "User", index: true }],
     emailed: { type: Number, default: 0 },
     kind: { type: String, enum: ["announcement", "holiday"], default: "announcement" },
+    /**
+     * "Send on WhatsApp": the announcement becomes its own Meta template
+     * (WhatsAppTemplate library row). Once Meta approves it, the
+     * branch_announcement_whatsapp job sends it once to each family the
+     * audience reaches at that moment. Rules: announcementWhatsAppRules.ts.
+     */
+    whatsapp: {
+      type: new Schema(
+        {
+          template: { type: Schema.Types.ObjectId, ref: "WhatsAppTemplate" },
+          templateName: String,
+          language: { type: String, default: "en" },
+          // not_submitted | pending | approved | rejected | sending | sent
+          status: { type: String, index: true },
+          rejectionReason: { type: String, default: "" },
+          submissionError: { type: String, default: "" },
+          submittedAt: Date,
+          approvedAt: Date,
+          sendStartedAt: Date,
+          sentAt: Date,
+          lastCheckedAt: Date,
+          counts: {
+            type: new Schema({ sent: Number, failed: Number, unconfirmed: Number, noPhone: Number, sameFamily: Number }, { _id: false }),
+            default: undefined,
+          },
+        },
+        { _id: false }
+      ),
+      default: undefined,
+    },
     archivedAt: Date,
     createdBy: { type: Schema.Types.ObjectId, ref: "User" },
     createdByName: String,
@@ -474,6 +504,30 @@ const BranchAnnouncementSchema = new Schema(
   { timestamps: true }
 );
 BranchAnnouncementSchema.index({ branch: 1, createdAt: -1 });
+
+/**
+ * One student's WhatsApp copy of an announcement. Created (claimed) before the
+ * send, so a re-run of the job never sends twice. `sentPhone` is set only on
+ * the row that owns the send to that number: a second child of the same family
+ * hits the unique index and is recorded as `same_family` instead.
+ */
+const BranchAnnouncementSendSchema = new Schema(
+  {
+    branch: { type: String, enum: [...BRANCHES], required: true },
+    announcement: { type: Schema.Types.ObjectId, ref: "BranchAnnouncement", required: true },
+    student: { type: Schema.Types.ObjectId, ref: "BranchStudent", required: true },
+    phone: String, // "91" + ten digits, or empty when the family has none
+    sentPhone: String,
+    // processing | sent | failed | unconfirmed | no_phone | same_family
+    state: { type: String, required: true },
+    error: { type: String, default: "" },
+    messageId: { type: Schema.Types.ObjectId, ref: "WhatsAppMessage" },
+    metaMessageId: String,
+  },
+  { timestamps: true }
+);
+BranchAnnouncementSendSchema.index({ announcement: 1, student: 1 }, { unique: true });
+BranchAnnouncementSendSchema.index({ announcement: 1, sentPhone: 1 }, { unique: true, partialFilterExpression: { sentPhone: { $type: "string" } } });
 
 /** A day the centre is closed: every class, or just some. Registers can't be taken for those classes. */
 const BranchHolidaySchema = new Schema(
@@ -621,6 +675,7 @@ export const BranchLead = models.BranchLead || model("BranchLead", BranchLeadSch
 export const BranchMonthlyReport = models.BranchMonthlyReport || model("BranchMonthlyReport", BranchMonthlyReportSchema);
 export const BranchReminderLog = models.BranchReminderLog || model("BranchReminderLog", BranchReminderLogSchema);
 export const BranchAnnouncement = models.BranchAnnouncement || model("BranchAnnouncement", BranchAnnouncementSchema);
+export const BranchAnnouncementSend = models.BranchAnnouncementSend || model("BranchAnnouncementSend", BranchAnnouncementSendSchema);
 export const BranchHoliday = models.BranchHoliday || model("BranchHoliday", BranchHolidaySchema);
 export const BranchCashEntry = models.BranchCashEntry || model("BranchCashEntry", BranchCashEntrySchema);
 export const BranchAchievement = models.BranchAchievement || model("BranchAchievement", BranchAchievementSchema);

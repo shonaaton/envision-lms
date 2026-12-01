@@ -5,11 +5,16 @@ import { Bell, CalendarX, Copy, Loader2, Megaphone, Plus, Sparkles, Trash2 } fro
 import { toast } from "sonner";
 import { DAY_NAMES } from "@/lib/branch/rules";
 import { cn } from "@/lib/utils";
-import { BranchHeader, Drawer, Field, api } from "./shared";
+import { ANNOUNCEMENT_BODY_LIMIT, announcementTemplateBody } from "@/lib/branch/announcementWhatsAppRules";
+import { Badge, BranchHeader, Drawer, Field, Modal, api, type BadgeTone } from "./shared";
 
 type SlotLite = { id: string; label: string; dayOfWeek: number; isActive: boolean };
 type StudentLite = { id: string; name: string; status: string; username: string };
-type Announcement = { id: string; title: string; message: string; kind: string; audienceLabel: string; recipients: number; emailed: number; createdAt: string; createdByName: string };
+type WhatsAppCounts = { sent: number; failed: number; unconfirmed: number; noPhone: number; sameFamily: number };
+type AnnouncementWhatsApp = { status: string; templateName: string; rejectionReason: string; submissionError: string; sentAt: string | null; counts: WhatsAppCounts | null };
+type SendResult = { recipients: number; emailed: number; whatsappText: string; whatsapp: { status: string; error?: string } | null };
+type FamilyResult = { student: string; parentName: string; phone: string; state: string; error: string };
+type Announcement = { id: string; whatsapp: AnnouncementWhatsApp | null; title: string; message: string; kind: string; audienceLabel: string; recipients: number; emailed: number; createdAt: string; createdByName: string };
 type Holiday = { id: string; date: string; reason: string; classes: string[]; past: boolean; createdByName: string };
 type PopupRow = { id: string; title: string; body: string; ctaLabel: string; ctaHref: string; audience: string; targetIds: string[]; targetLabel: string; startsAt: string; endsAt: string | null; priority: string; status: string };
 type NoticeRow = { id: string; title: string; message: string; type: string; read: boolean; createdAt: string; to: string; toRole: string };
@@ -118,17 +123,116 @@ export default function MessagesClient({ can }: { can: string[] }) {
   );
 }
 
+const WHATSAPP_STATUS: Record<string, { label: string; tone: BadgeTone }> = {
+  not_submitted: { label: "WhatsApp: not submitted", tone: "bad" },
+  pending: { label: "WhatsApp: waiting for Meta approval", tone: "warn" },
+  approved: { label: "WhatsApp: approved, sending soon", tone: "info" },
+  rejected: { label: "WhatsApp: rejected by Meta", tone: "bad" },
+  sending: { label: "WhatsApp: sending", tone: "info" },
+  sent: { label: "WhatsApp: sent", tone: "good" },
+};
+const FAMILY_STATE: Record<string, { label: string; tone: BadgeTone }> = {
+  sent: { label: "Sent", tone: "good" },
+  failed: { label: "Failed", tone: "bad" },
+  unconfirmed: { label: "Unconfirmed", tone: "warn" },
+  processing: { label: "Unconfirmed", tone: "warn" },
+  no_phone: { label: "No phone", tone: "muted" },
+  same_family: { label: "Same family", tone: "muted" },
+};
+
+function WhatsAppLine({ row, onRetry, onResults }: { row: Announcement; onRetry: () => void; onResults: () => void }) {
+  const wa = row.whatsapp;
+  if (!wa) return null;
+  const meta = WHATSAPP_STATUS[wa.status] || { label: `WhatsApp: ${wa.status}`, tone: "muted" as BadgeTone };
+  const counts = wa.counts;
+  return (
+    <div className="mt-2 space-y-1 text-xs">
+      <div className="flex flex-wrap items-center gap-2">
+        <Badge tone={meta.tone} dot>
+          {meta.label}
+        </Badge>
+        {counts && (
+          <span className="text-slate-600">
+            {counts.sent} sent · {counts.failed + counts.unconfirmed} failed{counts.unconfirmed ? ` (${counts.unconfirmed} unconfirmed)` : ""} · {counts.noPhone} no phone
+            {counts.sameFamily ? ` · ${counts.sameFamily} shared a family's number` : ""}
+          </span>
+        )}
+        {counts && (
+          <button type="button" className="font-bold text-brand underline" onClick={onResults}>
+            Families
+          </button>
+        )}
+        {wa.status === "not_submitted" && (
+          <button type="button" className="font-bold text-brand underline" onClick={onRetry}>
+            Submit to Meta again
+          </button>
+        )}
+      </div>
+      {wa.status === "rejected" && wa.rejectionReason && <div className="text-red-700">Reason: {wa.rejectionReason}</div>}
+      {wa.status === "not_submitted" && wa.submissionError && <div className="text-red-700">{wa.submissionError}</div>}
+      {wa.status === "pending" && <div className="text-slate-500">Meta usually reviews within minutes to a day. It goes out as soon as it is approved.</div>}
+    </div>
+  );
+}
+
+function FamilyResults({ row, onClose }: { row: Announcement; onClose: () => void }) {
+  const [rows, setRows] = useState<FamilyResult[] | null>(null);
+  useEffect(() => {
+    api<{ results: FamilyResult[] }>(`/api/bowbazar/announcements/${row.id}/whatsapp`)
+      .then((data) => setRows(data.results))
+      .catch((error) => toast.error(error.message));
+  }, [row.id]);
+  return (
+    <Modal title={`WhatsApp: ${row.title}`} onClose={onClose}>
+      {!rows ? (
+        <div className="text-sm text-slate-500">Loading...</div>
+      ) : !rows.length ? (
+        <div className="text-sm text-slate-500">No families yet.</div>
+      ) : (
+        <ul className="divide-y divide-slate-100 text-sm">
+          {rows.map((family, index) => {
+            const state = FAMILY_STATE[family.state] || { label: family.state, tone: "muted" as BadgeTone };
+            return (
+              <li key={index} className="flex items-start justify-between gap-3 py-2">
+                <div className="min-w-0">
+                  <div className="font-bold text-slate-900">{family.student}</div>
+                  <div className="text-xs text-slate-500">{[family.parentName, family.phone].filter(Boolean).join(" · ") || "No phone on record"}</div>
+                  {family.error && <div className="text-xs text-red-700">{family.error}</div>}
+                </div>
+                <Badge tone={state.tone}>{state.label}</Badge>
+              </li>
+            );
+          })}
+        </ul>
+      )}
+    </Modal>
+  );
+}
+
 function Announcements({ slots, students }: { slots: SlotLite[]; students: StudentLite[] }) {
   const [rows, setRows] = useState<Announcement[] | null>(null);
   const [writing, setWriting] = useState(false);
-  const [sent, setSent] = useState<{ recipients: number; emailed: number; whatsappText: string } | null>(null);
+  const [sent, setSent] = useState<SendResult | null>(null);
+  const [viewing, setViewing] = useState<Announcement | null>(null);
   const load = useCallback(() => {
     api<{ announcements: Announcement[] }>("/api/bowbazar/announcements").then((data) => setRows(data.announcements)).catch((error) => toast.error(error.message));
   }, []);
   useEffect(load, [load]);
 
+  async function retryWhatsApp(row: Announcement) {
+    try {
+      const result = await api<{ status: string; error?: string }>(`/api/bowbazar/announcements/${row.id}/whatsapp`, { method: "POST" });
+      if (result.error) toast.error(result.error);
+      else toast.success("Submitted to Meta. It goes out once approved.");
+      load();
+    } catch (error: any) {
+      toast.error(error.message);
+    }
+  }
+
   async function archive(row: Announcement) {
-    if (!window.confirm(`Take "${row.title}" off families' pages?`)) return;
+    const waiting = row.whatsapp && ["pending", "approved"].includes(row.whatsapp.status);
+    if (!window.confirm(`Take "${row.title}" off families' pages?${waiting ? " Its WhatsApp message will not be sent either." : ""}`)) return;
     try {
       await api(`/api/bowbazar/announcements/${row.id}`, { method: "DELETE" });
       load();
@@ -147,6 +251,13 @@ function Announcements({ slots, students }: { slots: SlotLite[]; students: Stude
       {sent && (
         <div className="space-y-2 rounded-lg border border-emerald-200 bg-emerald-50 p-3 text-sm text-emerald-900">
           <div className="font-bold">Sent to {sent.recipients} families{sent.emailed ? ` (${sent.emailed} by email too)` : ""}. They see it on their portal page.</div>
+          {sent.whatsapp && (
+            <div className={cn("font-semibold", sent.whatsapp.status === "not_submitted" && "text-red-700")}>
+              {sent.whatsapp.status === "not_submitted"
+                ? `WhatsApp: not submitted to Meta. ${sent.whatsapp.error || ""}`
+                : "WhatsApp: submitted to Meta for approval. It goes out once approved; the status shows below."}
+            </div>
+          )}
           <button
             type="button"
             className="inline-flex items-center gap-1 text-xs font-bold underline"
@@ -176,6 +287,7 @@ function Announcements({ slots, students }: { slots: SlotLite[]; students: Stude
                 <div className="mt-1 text-xs text-slate-500">
                   {row.audienceLabel} · {row.recipients} reached{row.emailed ? ` · ${row.emailed} emailed` : ""} · {when(row.createdAt)} by {row.createdByName || "staff"}
                 </div>
+                <WhatsAppLine row={row} onRetry={() => void retryWhatsApp(row)} onResults={() => setViewing(row)} />
               </div>
               <button type="button" className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-100" onClick={() => void archive(row)} aria-label="Take off families' pages">
                 <Trash2 size={15} />
@@ -184,6 +296,7 @@ function Announcements({ slots, students }: { slots: SlotLite[]; students: Stude
           ))
         )}
       </div>
+      {viewing && <FamilyResults row={viewing} onClose={() => setViewing(null)} />}
       {writing && (
         <AnnouncementDrawer
           slots={slots}
@@ -200,8 +313,10 @@ function Announcements({ slots, students }: { slots: SlotLite[]; students: Stude
   );
 }
 
-function AnnouncementDrawer({ slots, students, onClose, onSent }: { slots: SlotLite[]; students: StudentLite[]; onClose: () => void; onSent: (result: { recipients: number; emailed: number; whatsappText: string }) => void }) {
-  const [form, setForm] = useState({ title: "", message: "" });
+function AnnouncementDrawer({ slots, students, onClose, onSent }: { slots: SlotLite[]; students: StudentLite[]; onClose: () => void; onSent: (result: SendResult) => void }) {
+  const [form, setForm] = useState({ title: "", message: "", whatsapp: false });
+  const whatsappLength = announcementTemplateBody(form.title, form.message).length;
+  const whatsappTooLong = form.whatsapp && whatsappLength > ANNOUNCEMENT_BODY_LIMIT;
   const [audience, setAudience] = useState({ audience: "all", slotIds: [] as string[], studentIds: [] as string[] });
   const [saving, setSaving] = useState(false);
   async function send() {
@@ -221,7 +336,7 @@ function AnnouncementDrawer({ slots, students, onClose, onSent }: { slots: SlotL
       footer={
         <>
           <button type="button" className="btn-outline h-10" onClick={onClose}>Cancel</button>
-          <button type="button" className="btn-primary h-10" disabled={saving} onClick={() => void send()}>
+          <button type="button" className="btn-primary h-10" disabled={saving || whatsappTooLong} onClick={() => void send()}>
             {saving && <Loader2 size={16} className="animate-spin" />} Send
           </button>
         </>
@@ -238,6 +353,21 @@ function AnnouncementDrawer({ slots, students, onClose, onSent }: { slots: SlotL
         <div className="text-xs font-bold text-slate-600">Who gets it</div>
         <AudiencePicker slots={slots} students={students} value={audience} onChange={setAudience} />
       </div>
+      <label className="flex items-start gap-2 rounded-lg border border-slate-200 p-3 text-sm">
+        <input type="checkbox" className="mt-0.5" checked={form.whatsapp} onChange={(event) => setForm({ ...form, whatsapp: event.target.checked })} />
+        <span>
+          <span className="font-bold text-slate-900">Send on WhatsApp</span>
+          <span className="block text-xs text-slate-600">
+            Goes to Meta for approval first (minutes to a day). Once approved, it is sent once to each family above whose child is active at that moment, exactly as
+            written.
+          </span>
+          {form.whatsapp && (
+            <span className={cn("mt-1 block text-xs font-semibold", whatsappTooLong ? "text-red-700" : "text-slate-500")}>
+              {whatsappLength} / {ANNOUNCEMENT_BODY_LIMIT} characters for WhatsApp{whatsappTooLong ? ": shorten the title or message" : ""}
+            </span>
+          )}
+        </span>
+      </label>
     </Drawer>
   );
 }

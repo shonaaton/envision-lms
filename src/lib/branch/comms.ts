@@ -8,8 +8,10 @@ import { forgetCachedCampaigns } from "@/lib/popups/popupService";
 import { Notification } from "@/models/Fee";
 import { Popup } from "@/models/Popup";
 import { User } from "@/models/User";
-import { BranchAnnouncement, BranchHoliday, BranchSlot, BranchStudent } from "@/models/Branch";
+import { BranchAnnouncement, BranchAnnouncementSend, BranchHoliday, BranchSlot, BranchStudent } from "@/models/Branch";
 import { BranchError } from "./errors";
+import { submitAnnouncementTemplate } from "./announcementWhatsApp";
+import { announcementWhatsAppProblem, tallySends } from "./announcementWhatsAppRules";
 import { classClosedReason } from "./classSessions";
 import { BRANCH_LABELS, type BranchKey } from "./scope";
 import { dayOfDateKey, isDateKey, slotLabel, todayKey } from "./rules";
@@ -76,6 +78,11 @@ export async function sendAnnouncement(branch: BranchKey, input: any, actor: Act
   const audience = ["all", "slots", "students"].includes(input?.audience) ? input.audience : "all";
   const slotIds = (Array.isArray(input?.slotIds) ? input.slotIds : []).filter(isObjectId);
   const studentIds = (Array.isArray(input?.studentIds) ? input.studentIds : []).filter(isObjectId);
+  const onWhatsApp = kind === "announcement" && input?.whatsapp === true;
+  if (onWhatsApp) {
+    const problem = announcementWhatsAppProblem(title, message);
+    if (problem) throw new BranchError(problem);
+  }
   const students = await audienceStudents(branch, audience, slotIds, studentIds);
   if (!students.length) throw new BranchError("Nobody is in that audience.");
   const doc: any = await BranchAnnouncement.create({
@@ -92,7 +99,12 @@ export async function sendAnnouncement(branch: BranchKey, input: any, actor: Act
   const { users, emailed } = await deliver(branch, students, title, message, kind, { announcementId: id(doc) });
   await BranchAnnouncement.updateOne({ _id: doc._id }, { $set: { recipients: users.map((user) => user._id), emailed } });
   void recordActivity({ actor: actor.id, type: `branch.${kind}_sent`, label: `Sent "${title}" to ${users.length} ${BRANCH_LABELS[branch]} families`, entityType: "BranchAnnouncement", entityId: id(doc) });
-  return { id: id(doc), recipients: users.length, emailed, whatsappText: `*${title}*\n\n${message}\n\n- Envision Chess Academy, ${BRANCH_LABELS[branch]} centre` };
+  // The portal and email copies are out; WhatsApp waits for Meta to approve the template.
+  let whatsapp: { status: string; error?: string } | null = null;
+  if (onWhatsApp) {
+    whatsapp = await submitAnnouncementTemplate(branch, doc._id, actor).catch((error) => ({ status: "not_submitted", error: error instanceof Error ? error.message : "Could not submit to Meta." }));
+  }
+  return { id: id(doc), recipients: users.length, emailed, whatsapp, whatsappText: `*${title}*\n\n${message}\n\n- Envision Chess Academy, ${BRANCH_LABELS[branch]} centre` };
 }
 
 export async function listAnnouncements(branch: BranchKey) {
@@ -102,8 +114,23 @@ export async function listAnnouncements(branch: BranchKey) {
     BranchSlot.find({ branch }).lean(),
   ]);
   const slotById = new Map(slots.map((slot) => [id(slot), slot]));
+  // Live WhatsApp tallies (a send still running has no stored counts yet).
+  const sending = rows.filter((row) => ["sending", "sent"].includes(row.whatsapp?.status)).map((row) => row._id);
+  const sendRows: any[] = sending.length ? await BranchAnnouncementSend.find({ branch, announcement: { $in: sending } }).select("announcement state").lean() : [];
+  const statesByAnnouncement = new Map<string, string[]>();
+  for (const send of sendRows) statesByAnnouncement.set(id(send.announcement), [...(statesByAnnouncement.get(id(send.announcement)) || []), send.state]);
   return rows.map((row) => ({
     id: id(row),
+    whatsapp: row.whatsapp?.status
+      ? {
+          status: row.whatsapp.status as string,
+          templateName: row.whatsapp.templateName || "",
+          rejectionReason: row.whatsapp.rejectionReason || "",
+          submissionError: row.whatsapp.submissionError || "",
+          sentAt: row.whatsapp.sentAt || null,
+          counts: ["sending", "sent"].includes(row.whatsapp.status) ? tallySends(statesByAnnouncement.get(id(row)) || []) : null,
+        }
+      : null,
     title: row.title as string,
     message: row.message as string,
     kind: row.kind || "announcement",

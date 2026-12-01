@@ -4,6 +4,7 @@ import type { Metadata } from "next";
 import localFont from "next/font/local";
 import { Toaster } from "sonner";
 import PublicPageTracking from "@/components/marketing/PublicPageTracking";
+import SiteDemoFormModal from "@/components/marketing/SiteDemoFormModal";
 import WhatsAppButton from "@/components/marketing/WhatsAppButton";
 import Providers from "./providers";
 import { ACADEMY_FAVICON_URL } from "@/lib/branding";
@@ -54,6 +55,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
         <Providers>{children}</Providers>
         <PublicPageTracking googleAnalyticsId={googleAnalyticsId} />
         <WhatsAppButton />
+        <SiteDemoFormModal />
         <Toaster
           richColors
           theme="light"

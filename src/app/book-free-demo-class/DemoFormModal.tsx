@@ -29,8 +29,10 @@ const DemoRequestForm = dynamic(() => import("./form/DemoRequestForm"), {
  * fetched on the first open and stays mounted after that, so closing the
  * pop-up by accident does not lose what a parent has typed.
  */
-export default function DemoFormModal({ formHref }: { formHref: string }) {
+export default function DemoFormModal({ formHref, alsoOpenFor = [] }: { formHref: string; alsoOpenFor?: string[] }) {
   const dialog = useRef<HTMLDialogElement>(null);
+  // Joined so the click effect below re-binds only when the list really changes.
+  const openForKey = [formHref, ...alsoOpenFor].join("\n");
   const [opened, setOpened] = useState(false);
   const titleId = useId();
 
@@ -40,10 +42,11 @@ export default function DemoFormModal({ formHref }: { formHref: string }) {
   }, []);
 
   useEffect(() => {
+    const paths = new Set(openForKey.split("\n"));
     function onClick(event: MouseEvent) {
       if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
       const link = (event.target as Element | null)?.closest?.("a[href]") as HTMLAnchorElement | null;
-      if (!link || link.target === "_blank" || link.origin !== window.location.origin || link.pathname !== formHref) return;
+      if (!link || link.target === "_blank" || link.origin !== window.location.origin || !paths.has(link.pathname)) return;
       const box = dialog.current;
       if (!box || typeof box.showModal !== "function") return;
       event.preventDefault();
@@ -52,7 +55,7 @@ export default function DemoFormModal({ formHref }: { formHref: string }) {
     }
     document.addEventListener("click", onClick, true);
     return () => document.removeEventListener("click", onClick, true);
-  }, [formHref]);
+  }, [openForKey]);
 
   // A modal dialog does not stop the page behind it from scrolling.
   useEffect(() => {

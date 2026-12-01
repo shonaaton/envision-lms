@@ -41,6 +41,7 @@ const post: BlogPost = {
   updatedAt: "2026-11-30",
   relatedCourses: ["intermediate-chess-course", "semi-pro-chess-course"],
   relatedPosts: [
+    "world-chess-championship-2026-game-6",
     "world-chess-championship-2026-game-4",
     "world-chess-championship-2026-game-3",
     "world-chess-championship-2026-game-2",
@@ -198,7 +199,7 @@ const post: BlogPost = {
     { type: "h2", id: "game-6", text: "What's next: Game 6" },
     {
       type: "p",
-      text: "Game 6 is on **Monday, 30 November**, at **7:30 pm IST** (3:00 pm in Geneva), and **Gukesh has White**. After Game 6 comes the second rest day on 1 December. Gukesh needs a win to level the match, so expect the champion to look for a fight. We will review every game here on the blog.",
+      text: "Game 6 is on **Monday, 30 November**, at **7:30 pm IST** (3:00 pm in Geneva), and **Gukesh has White**. After Game 6 comes the second rest day on 1 December. Gukesh needs a win to level the match, so expect the champion to look for a fight. Read our [Game 6 review](/blog/world-chess-championship-2026-game-6) to see what happened.",
     },
     {
       type: "cta",

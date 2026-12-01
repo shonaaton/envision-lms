@@ -187,6 +187,68 @@ const plans = {
   },
 };
 
+/** The three promises under the hero headline. */
+const heroPoints = [
+  {
+    label: "Live online classes",
+    icon: (
+      <>
+        <rect x="4" y="5" width="16" height="11" rx="1.5" />
+        <path d="M2 19h20" />
+      </>
+    ),
+  },
+  {
+    label: "Structured curriculum",
+    icon: (
+      <>
+        <path d="M12 3 2 8l10 5 10-5-10-5Z" />
+        <path d="m2 12 10 5 10-5" />
+        <path d="m2 16 10 5 10-5" />
+      </>
+    ),
+  },
+  {
+    label: "Weekly practice tournaments",
+    icon: (
+      <>
+        <path d="M7 4h10v5a5 5 0 0 1-10 0V4Z" />
+        <path d="M7 6H4a3 3 0 0 0 3 4M17 6h3a3 3 0 0 1-3 4" />
+        <path d="M12 14v3M8 21h8M9 17h6v4H9z" />
+      </>
+    ),
+  },
+];
+
+/** The hero's fee strip: the same `plans` the fees section shows, so the two never disagree. */
+const heroFormats = [
+  {
+    kind: "group",
+    plan: plans.group,
+    facts: "8 classes/month · 60 min each · 2 per week",
+    icon: (
+      <>
+        <circle cx="12" cy="8" r="3" />
+        <circle cx="5" cy="10" r="2.2" />
+        <circle cx="19" cy="10" r="2.2" />
+        <path d="M6.5 19a5.5 5.5 0 0 1 11 0Z" />
+        <path d="M1.5 18.5a3.8 3.8 0 0 1 4.6-3.7M22.5 18.5a3.8 3.8 0 0 0-4.6-3.7" />
+      </>
+    ),
+  },
+  {
+    kind: "individual",
+    plan: plans.individual,
+    facts: "4 classes/month · 45 min each · 1 per week",
+    icon: (
+      <>
+        <circle cx="12" cy="8" r="3.6" />
+        <path d="M5 20a7 7 0 0 1 14 0Z" />
+      </>
+    ),
+  },
+];
+
 const pricedStages = [
   { id: "beginner", stage: "Stage 01 · Foundation", name: "Beginner", detail: "Build strong foundations with guided lessons, practical exercises and a structured learning path." },
   { id: "intermediate", stage: "Stage 02 · Tactics", name: "Intermediate", detail: "Develop tactical awareness, calculation and confidence in handling complex positions." },
@@ -318,6 +380,20 @@ const faqs = [
   },
 ];
 
+/** Poppins draws an unfamiliar ₹ and fallback fonts draw it small, so the sign is drawn to the digits' height. */
+function Rupees({ value }: { value: string }) {
+  return value.startsWith("₹") ? (
+    <>
+      <svg className="rs" viewBox="0 0 12 18" role="img" aria-label="₹">
+        <path d="M1 1.5h10M1 6h10M3 1.5h2.2a4.3 4.3 0 0 1 0 8.6H1.5L9 17" />
+      </svg>
+      {value.slice(1)}
+    </>
+  ) : (
+    <>{value}</>
+  );
+}
+
 /** One word per mask, so the headline rises in word by word. `start` offsets the stagger across fragments. */
 function Words({ text, start = 0 }: { text: string; start?: number }) {
   return (
@@ -409,7 +485,7 @@ export default function BookFreeDemoClassPage() {
       {/* eslint-disable-next-line @next/next/no-page-custom-font -- this campaign page alone uses these faces; next/font/google fetches at build time, which has failed the VPS deploy before. */}
       <link
         rel="stylesheet"
-        href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Manrope:wght@600;700;800&display=swap"
+        href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Manrope:wght@600;700;800&family=Poppins:wght@500;600;700;800&display=swap"
       />
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(faqSchema(faqs)) }} />
 
@@ -432,49 +508,106 @@ export default function BookFreeDemoClassPage() {
 
       <main>
         <section className="hero">
-          <div className="hero-pieces" aria-hidden="true">
-            <span>♞</span>
-            <span>♛</span>
-            <span>♜</span>
-            <span>♝</span>
-            <span>♟&#xFE0E;</span>
+          {/* Banner decor: soft purple shapes in the corners, a faint knight and rook. */}
+          <div className="hero-decor" aria-hidden="true">
+            <span className="hd-blob hd-blob-a" />
+            <span className="hd-blob hd-blob-b" />
+            <span className="hd-arc" />
+            <span className="hd-piece hd-knight">♞</span>
+            <span className="hd-piece hd-rook">♜</span>
           </div>
-          <div className="wrap hero-grid">
-            <div className="hero-copy">
-              <div className="eyebrow hero-in" style={{ "--d": 0 } as CSSProperties}>
-                <span className="live-dot" aria-hidden="true" />A smarter use of screen time starts here
+          <div className="wrap hero-inner">
+            <div className="hero-grid">
+              <div className="hero-copy">
+                <div className="eyebrow hero-in" style={{ "--d": 0 } as CSSProperties}>
+                  A smarter use of screen time starts here
+                </div>
+                <h1>
+                  <Words text="Too much scrolling?" />
+                  <em>
+                    <Words text="Replace screen time" start={3} />
+                  </em>
+                  <Words text="with" start={6} />
+                  <em className="inline">
+                    <Words text="chess." start={7} />
+                  </em>
+                </h1>
+                <p className="hero-sub hero-in" style={{ "--d": 6 } as CSSProperties}>
+                  Live, coach-led chess classes with a clear learning pathway for your child.
+                </p>
+                <ul className="hero-points hero-in" style={{ "--d": 7 } as CSSProperties}>
+                  {heroPoints.map((point) => (
+                    <li key={point.label}>
+                      <span className="hp-icon" aria-hidden="true">
+                        <svg viewBox="0 0 24 24">{point.icon}</svg>
+                      </span>
+                      {point.label}
+                    </li>
+                  ))}
+                </ul>
               </div>
-              <h1>
-                <Words text="Too much scrolling?" />
-                <em>
-                  <Words text="Replace screen time" start={3} />
-                  <span className="hl">
-                    <Words text="with chess." start={6} />
-                  </span>
-                </em>
-              </h1>
-              <div className="hero-actions hero-in" style={{ "--d": 7 } as CSSProperties}>
-                <Link className="btn shine" href={demoHref}>
-                  Book a free demo
-                </Link>
+              <div className="hero-photo">
+                <span className="hp-dot hp-dot-a" aria-hidden="true" />
+                <span className="hp-dot hp-dot-b" aria-hidden="true" />
+                <span className="hp-dot hp-dot-c" aria-hidden="true" />
+                <span className="hp-dot hp-dot-d" aria-hidden="true" />
+                <div className="hp-frame">
+                  <Image
+                    src="/images/students/student-at-the-board-portrait.webp"
+                    alt="Envision Chess Academy student seated at a chessboard before a tournament game"
+                    fill
+                    priority
+                    sizes="(max-width: 600px) 270px, (max-width: 900px) 330px, 400px"
+                  />
+                </div>
               </div>
-              <ul className="hero-proof hero-in" style={{ "--d": 8 } as CSSProperties}>
-                <li>Free demo class</li>
-                <li>Level recommendation</li>
-                <li>No obligation</li>
-              </ul>
             </div>
-            <div className="hero-photo">
-              <div className="hero-ring" aria-hidden="true" />
-              <Image
-                src="/images/students/student-at-the-board-hero.webp"
-                alt="Envision Chess Academy student seated at a chessboard before a tournament game"
-                fill
-                priority
-                sizes="(max-width: 900px) 92vw, 540px"
-              />
-              <div className="photo-note">Make their screen time count.</div>
+
+            <div className="hero-formats hero-in" style={{ "--d": 8 } as CSSProperties}>
+              <div className="formats-head">
+                <span className="formats-title">Choose your learning format</span>
+                <span className="formats-tag">Beginner &amp; Intermediate levels</span>
+              </div>
+              <div className="formats-grid">
+                {heroFormats.map((format) => (
+                  <article className="format-card" key={format.kind}>
+                    <span className="format-icon" aria-hidden="true">
+                      <svg viewBox="0 0 24 24">{format.icon}</svg>
+                    </span>
+                    <div className="format-main">
+                      <h3>{format.plan.title}</h3>
+                      <div className="format-price">
+                        <strong><Rupees value={format.plan.rows[0][2]} /></strong>
+                        <span>/ month</span>
+                      </div>
+                    </div>
+                    <ul className="format-terms" aria-label={`${format.plan.title} longer plans`}>
+                      {format.plan.rows.slice(1).map(([duration, , offer]) => (
+                        <li key={duration}>
+                          <span>{duration}</span>
+                          <b><Rupees value={offer} /></b>
+                        </li>
+                      ))}
+                    </ul>
+                    <div className="format-facts">{format.facts}</div>
+                  </article>
+                ))}
+              </div>
             </div>
+
+            <div className="hero-actions hero-in" style={{ "--d": 9 } as CSSProperties}>
+              <Link className="btn shine" href={demoHref}>
+                Book a free demo class
+                <svg className="btn-arrow" viewBox="0 0 24 24" aria-hidden="true">
+                  <path d="M4 12h15M13 6l6 6-6 6" />
+                </svg>
+              </Link>
+            </div>
+            <ul className="bfd-proof hero-in" style={{ "--d": 10 } as CSSProperties}>
+              <li>Free demo</li>
+              <li>Level recommendation</li>
+              <li>No obligation</li>
+            </ul>
           </div>
         </section>
 

@@ -266,13 +266,212 @@
     transform: translate(14px, -22px) rotate(6deg);
   }
 }
-.bfd .hero-grid {
+.bfd .hero-inner {
   position: relative;
   z-index: 1;
+}
+.bfd .hero-grid {
   display: grid;
-  grid-template-columns: 1.04fr 0.96fr;
+  grid-template-columns: 1.15fr 0.85fr;
   gap: 32px;
   align-items: center;
+}
+.bfd .hero-copy {
+  text-align: left;
+}
+.bfd .hero-copy h1 {
+  margin: 0;
+}
+.bfd .hero-sub {
+  font-size: 1.12rem;
+  line-height: 1.55;
+  max-width: 520px;
+  margin: 18px 0 0;
+  color: #e8dff0;
+}
+/* Three promises, each an outlined icon beside a two-line label, split by hairlines. */
+.bfd .hero-points {
+  display: flex;
+  flex-wrap: wrap;
+  margin: 26px 0 0;
+  padding: 0;
+  list-style: none;
+}
+.bfd .hero-points li {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  max-width: 220px;
+  padding: 2px 20px;
+  color: #fff;
+  font-size: 0.92rem;
+  font-weight: 600;
+  line-height: 1.3;
+  border-left: 1px solid rgba(255, 255, 255, 0.18);
+}
+.bfd .hero-points li:first-child {
+  padding-left: 0;
+  border-left: 0;
+}
+.bfd .hp-icon,
+.bfd .format-icon {
+  flex-shrink: 0;
+  display: grid;
+  place-items: center;
+}
+.bfd .hp-icon svg,
+.bfd .format-icon svg {
+  width: 30px;
+  height: 30px;
+  fill: none;
+  stroke: var(--yellow);
+  stroke-width: 1.7;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+/* "Choose your learning format": a rule with a pill on it, then the two fee cards. */
+.bfd .hero-formats {
+  margin-top: 30px;
+}
+.bfd .formats-head {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-bottom: 18px;
+}
+.bfd .formats-head::before,
+.bfd .formats-head::after {
+  content: "";
+  flex: 1;
+  min-width: 30px;
+  height: 1px;
+  background: rgba(255, 255, 255, 0.22);
+}
+.bfd .formats-title {
+  padding: 8px 20px;
+  border-radius: 999px;
+  background: var(--yellow);
+  color: var(--purple);
+  font-size: 0.86rem;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+.bfd .formats-tag {
+  padding: 6px 14px;
+  border-radius: 999px;
+  background: #efe5fa;
+  color: var(--purple);
+  font-size: 0.78rem;
+  font-weight: 700;
+}
+.bfd .formats-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 18px;
+}
+.bfd .format-card {
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  align-items: center;
+  gap: 16px 18px;
+  padding: 20px;
+  border-radius: 20px;
+  background: #fff;
+  color: var(--ink);
+  text-align: left;
+  box-shadow: 0 18px 40px rgba(10, 0, 25, 0.28);
+}
+.bfd .format-icon {
+  width: 58px;
+  height: 58px;
+  border-radius: 14px;
+  background: #efe5fa;
+}
+.bfd .format-icon svg {
+  stroke: var(--purple3);
+  fill: none;
+}
+.bfd .format-main {
+  min-width: 0;
+  padding-left: 18px;
+  border-left: 1px solid #ebe3f3;
+}
+.bfd .format-card h3 {
+  color: var(--purple);
+  font-size: 1.12rem;
+  letter-spacing: -0.01em;
+  text-transform: uppercase;
+}
+.bfd .format-price {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 6px;
+  margin-top: 8px;
+  padding: 6px 16px;
+  border-radius: 12px;
+  background: var(--yellow);
+  color: var(--purple);
+}
+.bfd .format-price strong {
+  font-family: Manrope, system-ui, sans-serif;
+  font-size: 1.85rem;
+  font-weight: 800;
+  letter-spacing: -0.03em;
+  line-height: 1.1;
+}
+.bfd .format-price span {
+  font-size: 1rem;
+  font-weight: 700;
+}
+.bfd .format-terms {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+  padding: 0 0 0 18px;
+  list-style: none;
+  border-left: 1px solid #ebe3f3;
+}
+.bfd .format-terms li {
+  display: flex;
+  flex-direction: column;
+  padding: 6px 14px;
+  border-radius: 10px;
+  background: #f1e9fa;
+  line-height: 1.2;
+}
+.bfd .format-terms span {
+  color: var(--muted);
+  font-size: 0.74rem;
+  font-weight: 600;
+}
+.bfd .format-terms b {
+  color: var(--purple);
+  font-family: Manrope, system-ui, sans-serif;
+  font-size: 1.12rem;
+  font-weight: 800;
+}
+.bfd .format-facts {
+  grid-column: 1 / -1;
+  padding: 8px 12px;
+  border-radius: 10px;
+  background: #f6f1fb;
+  color: var(--purple2);
+  font-size: 0.86rem;
+  font-weight: 600;
+  text-align: center;
+}
+.bfd .hero-inner > .hero-actions {
+  margin-top: 28px;
+}
+.bfd .hero-inner > .hero-actions .btn {
+  font-size: 1.1rem;
+  padding: 15px 34px;
+  text-transform: uppercase;
+  letter-spacing: 0.02em;
 }
 .bfd .hero .eyebrow {
   color: var(--yellow2);
@@ -370,19 +569,13 @@
     transform: none;
   }
 }
-.bfd .hero-copy > p {
-  font-size: 1.08rem;
-  max-width: 590px;
-  margin: 18px auto 26px;
-  color: #e8dff0;
-}
 .bfd .hero-actions {
   display: flex;
   gap: 12px;
   flex-wrap: wrap;
   justify-content: center;
 }
-.bfd .hero-proof {
+.bfd .bfd-proof {
   display: flex;
   flex-wrap: wrap;
   justify-content: center;
@@ -394,15 +587,20 @@
   font-size: 0.84rem;
   font-weight: 600;
 }
-.bfd .hero-proof li::before {
-  content: "✓";
-  margin-right: 6px;
+/* "Free demo · Level recommendation · No obligation" */
+.bfd .hero-inner > .bfd-proof {
+  gap: 6px 0;
+  margin-top: 14px;
+}
+.bfd .bfd-proof li + li::before {
+  content: "·";
+  margin: 0 10px;
   color: var(--yellow);
   font-weight: 900;
 }
 .bfd .hero-photo {
   position: relative;
-  height: 400px;
+  height: 380px;
   animation: bfd-photo-in 1s var(--ease) 0.3s both;
 }
 @keyframes bfd-photo-in {
@@ -435,39 +633,6 @@
 @keyframes bfd-spin {
   to {
     transform: rotate(360deg);
-  }
-}
-.bfd .photo-note {
-  position: absolute;
-  bottom: 10px;
-  right: 0;
-  z-index: 2;
-  background: var(--yellow);
-  color: var(--purple);
-  border-radius: 14px;
-  padding: 11px 16px;
-  font-size: 0.8rem;
-  font-weight: 800;
-  box-shadow: var(--shadow);
-  animation: bfd-pop 0.6s cubic-bezier(0.34, 1.56, 0.64, 1) 1.3s both, bfd-bob 4s ease-in-out 2s infinite;
-}
-@keyframes bfd-pop {
-  from {
-    opacity: 0;
-    transform: scale(0.6) rotate(-6deg);
-  }
-  to {
-    opacity: 1;
-    transform: rotate(-2deg);
-  }
-}
-@keyframes bfd-bob {
-  0%,
-  100% {
-    transform: rotate(-2deg) translateY(0);
-  }
-  50% {
-    transform: rotate(-2deg) translateY(-6px);
   }
 }
 
@@ -1856,11 +2021,49 @@
     grid-template-columns: 1fr;
     gap: 22px;
   }
+  .bfd .hero-copy {
+    text-align: center;
+  }
+  .bfd .hero-sub {
+    margin: 16px auto 0;
+  }
+  .bfd .hero-points {
+    justify-content: center;
+  }
+  .bfd .hero-points li {
+    flex-direction: column;
+    gap: 6px;
+    max-width: 150px;
+    padding: 2px 16px;
+    text-align: center;
+  }
+  .bfd .hero-points li:first-child {
+    padding-left: 16px;
+  }
   .bfd .hero-photo {
     height: 320px;
-    max-width: 520px;
+    max-width: 340px;
     width: 100%;
     margin: 0 auto;
+  }
+  /* Narrower fee cards: icon + name on top, price, then the longer plans side by side. */
+  .bfd .format-card {
+    grid-template-columns: auto 1fr;
+    gap: 14px;
+    padding: 18px;
+  }
+  .bfd .format-main {
+    padding-left: 0;
+    border-left: 0;
+  }
+  .bfd .format-terms {
+    grid-column: 1 / -1;
+    grid-template-columns: 1fr 1fr;
+    padding-left: 0;
+    border-left: 0;
+  }
+  .bfd .format-price strong {
+    font-size: 1.6rem;
   }
   .bfd .feature-grid,
   .bfd .pillars {
@@ -1986,7 +2189,7 @@
   .bfd .hero {
     padding: 30px 0 30px;
   }
-  /* Phone order: headline, its sub-header, the photo, then the big button under it. */
+  /* Phone order: headline, sub-line, photo, the three promises, fees, button. */
   .bfd .hero-grid {
     display: flex;
     flex-direction: column;
@@ -1996,59 +2199,85 @@
   .bfd .hero-copy {
     display: contents;
   }
-  .bfd .hero h1 { order: 1; }
-  .bfd .hero .eyebrow { order: 2; }
+  .bfd .hero .eyebrow { order: 1; align-self: center; }
+  .bfd .hero h1 { order: 2; }
+  .bfd .hero-sub { order: 3; }
   .bfd .hero-photo { order: 4; }
-  .bfd .hero-actions { order: 5; }
-  .bfd .hero-proof { order: 6; }
+  .bfd .hero-points { order: 5; }
   .bfd .hero .eyebrow {
-    align-self: center;
-    margin: 14px 0 0;
-    padding: 0;
-    border: 0;
-    background: none;
-    font-size: 1.02rem;
-    font-weight: 700;
-    letter-spacing: 0;
-    text-transform: none;
-    color: var(--yellow2);
-  }
-  .bfd .hero .eyebrow .live-dot {
-    display: none;
+    margin-bottom: 16px;
+    padding: 6px 12px;
+    font-size: 0.6rem;
+    letter-spacing: 0.08em;
   }
   .bfd .hero h1 {
     font-size: clamp(2.05rem, 9.6vw, 2.8rem);
   }
-  .bfd .hero-copy > p {
-    font-size: 0.96rem;
-    line-height: 1.55;
-    margin: 12px auto 18px;
-  }
-  .bfd .hero-actions {
-    margin-top: 26px;
-  }
-  /* Buttons hug their label: just the padding around the text, never stretched. */
-  .bfd .hero-actions .btn {
-    min-height: 0;
-    padding: 14px 28px;
-    font-size: 1.1rem;
-  }
-  .bfd .hero-proof {
-    font-size: 0.78rem;
-    gap: 6px 12px;
-    margin-top: 14px;
+  .bfd .hero-sub {
+    font-size: 0.98rem;
+    margin-top: 12px;
   }
   .bfd .hero-photo {
-    height: 330px;
-    margin-top: 18px;
+    height: 250px;
+    width: min(100%, 270px);
+    align-self: center;
+    margin-top: 14px;
   }
-  /* Bottom-left: the WhatsApp button owns the bottom-right corner. */
-  .bfd .photo-note {
-    right: auto;
-    left: 2px;
-    bottom: 2px;
-    font-size: 0.72rem;
-    padding: 9px 13px;
+  .bfd .hero-points {
+    flex-wrap: nowrap;
+    margin-top: 16px;
+  }
+  .bfd .hero-points li {
+    flex: 1;
+    padding: 2px 8px;
+    font-size: 0.78rem;
+  }
+  .bfd .hero-points li:first-child {
+    padding-left: 8px;
+  }
+  .bfd .hp-icon svg {
+    width: 26px;
+    height: 26px;
+  }
+  .bfd .hero-formats {
+    margin-top: 26px;
+  }
+  .bfd .formats-head {
+    margin-bottom: 14px;
+  }
+  .bfd .formats-head::before,
+  .bfd .formats-head::after {
+    display: none;
+  }
+  .bfd .formats-title {
+    font-size: 0.78rem;
+  }
+  .bfd .formats-grid {
+    grid-template-columns: 1fr;
+    gap: 14px;
+  }
+  .bfd .format-card {
+    padding: 16px;
+    border-radius: 18px;
+  }
+  .bfd .format-icon {
+    width: 50px;
+    height: 50px;
+  }
+  .bfd .format-card h3 {
+    font-size: 1rem;
+  }
+  .bfd .format-facts {
+    font-size: 0.8rem;
+  }
+  /* Buttons hug their label: just the padding around the text, never stretched. */
+  .bfd .hero-inner > .hero-actions .btn {
+    min-height: 0;
+    padding: 14px 24px;
+    font-size: 1rem;
+  }
+  .bfd .bfd-proof {
+    font-size: 0.78rem;
   }
   .bfd .hero-pieces span {
     font-size: 44px !important;
@@ -2219,4 +2448,373 @@
     animation-delay: 0ms !important;
     transition-duration: 0.01ms !important;
   }
+}
+
+/* ------------------------------------------------------------------
+ * Banner hero (2026-12): styled after the "Too much scrolling?" ad
+ * banner. Kept last so it wins over the older hero rules above.
+ * ------------------------------------------------------------------ */
+.bfd .hero {
+  --hero-font: Poppins, Manrope, system-ui, sans-serif;
+  background: linear-gradient(135deg, #3d0f6b 0%, #33095c 45%, #2a0750 100%);
+  padding: 40px 0 34px;
+}
+.bfd .hero::before,
+.bfd .hero::after {
+  display: none;
+}
+.bfd .hero-pieces {
+  display: none;
+}
+.bfd .hero-decor {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  overflow: hidden;
+}
+.bfd .hd-blob {
+  position: absolute;
+  border-radius: 50%;
+  background: #5b2290;
+  opacity: 0.55;
+}
+.bfd .hd-blob-a {
+  width: 420px;
+  height: 420px;
+  left: -190px;
+  bottom: -250px;
+}
+.bfd .hd-blob-b {
+  width: 360px;
+  height: 360px;
+  right: -150px;
+  bottom: -230px;
+  background: #6a2aa3;
+}
+.bfd .hd-arc {
+  position: absolute;
+  width: 720px;
+  height: 720px;
+  right: -260px;
+  top: -340px;
+  border-radius: 50%;
+  border: 1.5px solid rgba(190, 150, 235, 0.22);
+}
+.bfd .hd-piece {
+  position: absolute;
+  color: #5a2a86;
+  opacity: 0.55;
+  line-height: 1;
+}
+.bfd .hd-knight {
+  left: 2.5%;
+  top: 22%;
+  font-size: 86px;
+}
+.bfd .hd-rook {
+  right: 3%;
+  top: 40%;
+  font-size: 70px;
+}
+
+/* Badge: yellow outline, white caps. */
+.bfd .hero .eyebrow {
+  font-family: var(--hero-font);
+  color: #fff;
+  font-size: 0.8rem;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  padding: 7px 20px;
+  margin-bottom: 18px;
+  border: 2px solid var(--yellow);
+  background: transparent;
+}
+
+/* Headline: Poppins extra bold, white / yellow / "with" white + "chess." yellow. */
+.bfd .hero h1 {
+  font-family: var(--hero-font);
+  font-weight: 800;
+  font-size: clamp(2.4rem, 4.4vw, 4rem);
+  letter-spacing: -0.025em;
+  line-height: 1.08;
+  max-width: none;
+}
+.bfd .hero h1 em {
+  color: var(--yellow);
+}
+.bfd .hero h1 em.inline {
+  display: inline;
+}
+.bfd .hero-sub {
+  font-size: 1.18rem;
+  max-width: 540px;
+  color: #e9defa;
+}
+.bfd .hero-points li {
+  font-family: var(--hero-font);
+  font-weight: 500;
+  font-size: 0.95rem;
+  border-left-color: rgba(255, 255, 255, 0.28);
+}
+
+/* Photo: clean circle, thick yellow ring, yellow and lavender circles behind. */
+.bfd .hero-photo {
+  height: auto;
+  width: min(100%, 430px);
+  aspect-ratio: 1;
+  margin: 0 auto;
+  justify-self: center;
+}
+.bfd .hp-frame {
+  position: absolute;
+  inset: 6%;
+  border-radius: 50%;
+  overflow: hidden;
+  border: 9px solid var(--yellow);
+  background: #4a1677;
+  box-shadow: 0 24px 50px rgba(10, 0, 30, 0.45);
+  z-index: 2;
+}
+.bfd .hp-frame img {
+  object-fit: cover;
+  filter: none;
+}
+.bfd .hp-dot {
+  position: absolute;
+  border-radius: 50%;
+  z-index: 1;
+}
+.bfd .hp-dot-a {
+  width: 30%;
+  height: 30%;
+  left: 8%;
+  top: -2%;
+  background: var(--yellow);
+}
+.bfd .hp-dot-b {
+  width: 24%;
+  height: 24%;
+  left: -3%;
+  top: 46%;
+  background: #b48ae6;
+}
+.bfd .hp-dot-c {
+  width: 26%;
+  height: 26%;
+  right: -4%;
+  top: 34%;
+  background: var(--yellow);
+}
+.bfd .hp-dot-d {
+  width: 16%;
+  height: 16%;
+  right: 4%;
+  bottom: 6%;
+  background: #b48ae6;
+}
+
+/* Fee strip and cards. */
+.bfd .formats-title,
+.bfd .formats-tag,
+.bfd .format-card h3,
+.bfd .format-price strong,
+.bfd .format-terms b,
+.bfd .hero-inner > .hero-actions .btn {
+  font-family: var(--hero-font);
+}
+.bfd .formats-title {
+  font-weight: 700;
+  font-size: 0.95rem;
+  letter-spacing: 0.02em;
+  padding: 9px 24px;
+}
+.bfd .formats-tag {
+  font-weight: 600;
+  background: #e6d8f7;
+}
+.bfd .formats-head::before,
+.bfd .formats-head::after {
+  background: rgba(255, 255, 255, 0.35);
+}
+.bfd .format-card {
+  border-radius: 16px;
+  box-shadow: 0 14px 34px rgba(10, 0, 30, 0.35);
+}
+.bfd .format-card h3 {
+  font-weight: 700;
+  font-size: 1.2rem;
+  letter-spacing: 0;
+  color: #2b0b4b;
+}
+.bfd .format-icon {
+  background: #ebdff8;
+  border-radius: 12px;
+}
+.bfd .format-icon svg {
+  fill: #5a2782;
+  stroke: #5a2782;
+  stroke-width: 1.2;
+}
+.bfd .format-price {
+  padding: 4px 18px 6px;
+  border-radius: 10px;
+}
+.bfd .format-price strong {
+  font-weight: 700;
+  font-size: 2rem;
+  letter-spacing: 0;
+}
+.bfd .format-price span {
+  font-family: var(--hero-font);
+  font-weight: 600;
+}
+.bfd .format-terms li {
+  background: #efe5fa;
+}
+.bfd .format-terms span {
+  color: #4a3a5c;
+}
+.bfd .format-terms b {
+  font-weight: 700;
+  font-size: 1.15rem;
+  letter-spacing: 0;
+}
+.bfd .format-facts {
+  background: #efe5fa;
+  color: #3a1d55;
+  font-weight: 500;
+}
+
+/* Button: big yellow pill, bold caps, sized to its text. */
+.bfd .hero-inner > .hero-actions {
+  margin-top: 26px;
+}
+.bfd .hero-inner > .hero-actions .btn {
+  font-weight: 700;
+  font-size: 1.25rem;
+  letter-spacing: 0.01em;
+  padding: 15px 44px;
+  background: var(--yellow);
+  color: #2b0b4b;
+  box-shadow: 0 12px 28px rgba(255, 214, 51, 0.25);
+}
+.bfd .hero-inner > .bfd-proof {
+  color: #e2d6f2;
+  font-weight: 500;
+  font-size: 0.9rem;
+}
+.bfd .bfd-proof li + li::before {
+  color: #e2d6f2;
+  font-weight: 700;
+}
+
+@media (max-width: 899px) {
+  .bfd .hero-photo {
+    width: min(100%, 340px);
+    height: auto;
+    max-width: none;
+  }
+  .bfd .hd-knight {
+    top: 12%;
+    font-size: 60px;
+  }
+  .bfd .hd-rook {
+    top: 30%;
+    font-size: 50px;
+  }
+}
+
+@media (max-width: 600px) {
+  .bfd .hero {
+    padding: 26px 0 30px;
+  }
+  .bfd .hero .eyebrow {
+    font-size: 0.62rem;
+    padding: 6px 14px;
+    letter-spacing: 0.04em;
+  }
+  .bfd .hero h1 {
+    font-size: clamp(2rem, 9.4vw, 2.6rem);
+  }
+  .bfd .hero-sub {
+    font-size: 1rem;
+  }
+  .bfd .hero-photo {
+    width: min(100%, 270px);
+    height: auto;
+  }
+  .bfd .hp-frame {
+    border-width: 7px;
+  }
+  .bfd .hero-points li {
+    font-size: 0.78rem;
+  }
+  .bfd .hd-knight,
+  .bfd .hd-rook {
+    font-size: 40px;
+  }
+  .bfd .hd-blob-a {
+    width: 260px;
+    height: 260px;
+    left: -130px;
+    bottom: -150px;
+  }
+  .bfd .hd-blob-b {
+    width: 220px;
+    height: 220px;
+    right: -110px;
+    bottom: -130px;
+  }
+  .bfd .formats-title {
+    font-size: 0.82rem;
+  }
+  .bfd .format-card h3 {
+    font-size: 1.05rem;
+  }
+  .bfd .format-price strong {
+    font-size: 1.7rem;
+  }
+  .bfd .hero-inner > .hero-actions .btn {
+    font-size: 1.05rem;
+    padding: 14px 28px;
+  }
+  .bfd .hero-inner > .bfd-proof {
+    font-size: 0.78rem;
+  }
+}
+.bfd .hero-formats .rs {
+  display: inline-block;
+  width: 0.5em;
+  height: 0.72em;
+  margin-right: 0.08em;
+  vertical-align: baseline;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2.7;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+@media (max-width: 899px) {
+  .bfd .hero-points li {
+    max-width: 180px;
+  }
+}
+@media (max-width: 600px) {
+  .bfd .hero h1 {
+    font-size: clamp(1.7rem, 7.7vw, 2.3rem);
+  }
+}
+/* The banner's arrow on the hero button only. */
+.bfd .btn-arrow {
+  width: 1.1em;
+  height: 1.1em;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2.6;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  transition: transform 0.2s var(--ease);
+}
+.bfd .btn:hover .btn-arrow {
+  transform: translateX(3px);
 }

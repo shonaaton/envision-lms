@@ -1,4 +1,4 @@
-import { branchAccountIds, onlineActivityFilter } from "@/lib/branch/hideFromOnline";
+import { activityContext as sharedContext, buildActivityQuery, moduleLabel, moduleMatches, roleMatches } from "@/lib/activityTrackerShared";
 import { NextResponse } from "next/server";
 import { dbConnect } from "@/lib/db";
 import { requireAdminApiAccess } from "@/lib/adminApiAccess";
@@ -37,46 +37,9 @@ function formatDateTime(value?: Date | string | null) {
   }).format(new Date(value));
 }
 
-function moduleLabel(type?: string) {
-  const safe = String(type || "activity");
-  if (safe.includes("attendance")) return "Attendance";
-  if (safe.includes("classroom")) return "Classrooms";
-  if (safe.includes("homework")) return "Homework";
-  if (safe.includes("pgn")) return "PGN Library";
-  if (safe.includes("tournament") || safe.includes("tactics") || safe.includes("king_hunt") || safe.includes("play_vs_computer") || safe.includes("square_trainer")) return "Chess Practice";
-  if (safe.includes("booking")) return "Self Booking";
-  if (safe.includes("payment") || safe.includes("invoice") || safe.includes("fees") || safe.includes("credit")) return "Fees";
-  if (safe.includes("user")) return "Users";
-  if (safe.includes("coach")) return "Ask Coach";
-  if (safe.includes("square")) return "Square Trainer";
-  return "General";
-}
-
 function activityContext(item: any, batchNames: string) {
-  const metadata = item.metadata || {};
-  const parts = [
-    metadata.courseName ? `Course: ${metadata.courseName}` : "",
-    metadata.batchName && !batchNames.includes(String(metadata.batchName)) ? `Batch: ${metadata.batchName}` : "",
-    metadata.source ? `Source: ${String(metadata.source).replace(/_/g, " ")}` : "",
-    metadata.invoiceNumber ? `Invoice: ${metadata.invoiceNumber}` : "",
-    typeof metadata.amount === "number" ? `Amount: ₹${(metadata.amount / 100).toLocaleString("en-IN")}` : "",
-    typeof metadata.credits === "number" ? `${metadata.credits > 0 ? "+" : ""}${metadata.credits} credits` : "",
-    typeof metadata.balanceAfter === "number" ? `Balance: ${metadata.balanceAfter}` : "",
-    metadata.reason ? `Reason: ${metadata.reason}` : "",
-    typeof metadata.accuracy === "number" ? `Accuracy: ${metadata.accuracy}%` : "",
-    typeof metadata.xp === "number" ? `${metadata.xp} XP` : "",
-    typeof metadata.coins === "number" ? `${metadata.coins} coins` : "",
-    typeof metadata.timeSeconds === "number" ? `Time: ${metadata.timeSeconds}s` : "",
-    typeof metadata.durationSeconds === "number" ? `Duration: ${metadata.durationSeconds}s` : "",
-    metadata.solved !== undefined ? `Solved: ${metadata.solved ? "yes" : "no"}` : "",
-    metadata.outcome ? `Outcome: ${metadata.outcome}` : "",
-    metadata.previousStatus && metadata.status ? `${metadata.previousStatus} -> ${metadata.status}` : "",
-    metadata.previousStartTime && metadata.startTime ? `${metadata.previousStartTime} -> ${metadata.startTime}` : "",
-    typeof metadata.records === "number" ? `${metadata.records} records` : "",
-    typeof metadata.totalScore === "number" ? `Score: ${metadata.totalScore}` : "",
-    item.entityType ? String(item.entityType) : "",
-  ].filter(Boolean);
-  return parts.join(" - ") || batchNames || "";
+  const text = sharedContext(item, batchNames);
+  return text === "-" ? "" : text;
 }
 
 function filterActivities(activities: any[], batchNameById: Map<string, string>, url: URL) {
@@ -85,6 +48,7 @@ function filterActivities(activities: any[], batchNameById: Map<string, string>,
   const userId = String(url.searchParams.get("userId") || "");
   const batchId = String(url.searchParams.get("batch") || "");
   const courseName = String(url.searchParams.get("course") || "");
+  const moduleKey = String(url.searchParams.get("module") || "");
 
   return activities.filter((item: any) => {
     const actor = item.actor || null;
@@ -108,7 +72,8 @@ function filterActivities(activities: any[], batchNameById: Map<string, string>,
     ].filter(Boolean).join(" ").toLowerCase();
 
     if (q && !haystack.includes(q)) return false;
-    if (userType && !relatedRoles.includes(userType)) return false;
+    if (!roleMatches(userType, relatedRoles)) return false;
+    if (!moduleMatches(moduleKey, item.type)) return false;
     if (userId && !relatedUserIds.includes(userId)) return false;
     if (batchId && !actorBatchIds.includes(batchId)) return false;
     if (courseName && String(item.metadata?.courseName || "").trim() !== courseName) return false;
@@ -123,18 +88,10 @@ export async function GET(req: Request) {
 
   const url = new URL(req.url);
   const format = url.searchParams.get("format") || "xls";
-  const activityType = String(url.searchParams.get("type") || "");
-  const from = url.searchParams.get("from") ? new Date(String(url.searchParams.get("from"))) : null;
-  const to = url.searchParams.get("to") ? new Date(String(url.searchParams.get("to"))) : null;
-  if (to) to.setHours(23, 59, 59, 999);
-
-  const hiddenIds = await branchAccountIds();
+  const param = (key: string) => String(url.searchParams.get(key) || "");
+  const query = await buildActivityQuery({ userType: param("userType"), userId: param("userId"), type: param("type"), module: param("module"), from: param("from"), to: param("to") });
   const [activities, batches] = await Promise.all([
-    Activity.find({
-      ...onlineActivityFilter(hiddenIds),
-      ...(activityType ? { type: activityType } : {}),
-      ...(from || to ? { occurredAt: { ...(from ? { $gte: from } : {}), ...(to ? { $lte: to } : {}) } } : {}),
-    })
+    Activity.find(query)
       .populate("actor", "name username email role batches")
       .populate("targetUser", "name username email role batches")
       .sort({ occurredAt: -1 })

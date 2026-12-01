@@ -1,4 +1,4 @@
-import { branchAccountIds, onlineActivityFilter } from "@/lib/branch/hideFromOnline";
+import { ACTIVITY_MODULES, ROLE_FILTERS, activityContext, buildActivityQuery, moduleLabel, moduleMatches, roleMatches } from "@/lib/activityTrackerShared";
 import { auth } from "@/lib/auth";
 import { canAccessFeature } from "@/lib/featureAccess";
 import type { ReactNode } from "react";
@@ -29,6 +29,7 @@ type SearchParams = {
   batch?: string;
   course?: string;
   type?: string;
+  module?: string;
   from?: string;
   to?: string;
   page?: string;
@@ -44,12 +45,12 @@ function value(params: SearchParams, key: keyof SearchParams) {
 
 function cleanParams(params: SearchParams, overrides: Record<string, string | number | undefined> = {}) {
   const next = new URLSearchParams();
-  (["q", "userType", "userId", "batch", "course", "type", "from", "to"] as Array<keyof SearchParams>).forEach((key) => {
+  (["q", "userType", "userId", "batch", "course", "type", "module", "from", "to"] as Array<keyof SearchParams>).forEach((key) => {
     const current = String(overrides[key] ?? params[key] ?? "");
     if (current) next.set(key, current);
   });
   Object.entries(overrides).forEach(([key, current]) => {
-    if (!["q", "userType", "userId", "batch", "course", "type", "from", "to"].includes(key) && current !== undefined && current !== "") {
+    if (!["q", "userType", "userId", "batch", "course", "type", "module", "from", "to"].includes(key) && current !== undefined && current !== "") {
       next.set(key, String(current));
     }
   });
@@ -77,48 +78,6 @@ function formatDateTime(value?: Date | string | null) {
   }).format(new Date(value));
 }
 
-function moduleLabel(type?: string) {
-  const safe = String(type || "activity");
-  if (safe.includes("attendance")) return "Attendance";
-  if (safe.includes("classroom")) return "Classrooms";
-  if (safe.includes("homework")) return "Homework";
-  if (safe.includes("pgn")) return "PGN Library";
-  if (safe.includes("tournament") || safe.includes("tactics") || safe.includes("king_hunt") || safe.includes("play_vs_computer") || safe.includes("square_trainer")) return "Chess Practice";
-  if (safe.includes("booking")) return "Self Booking";
-  if (safe.includes("payment") || safe.includes("invoice") || safe.includes("fees") || safe.includes("credit")) return "Fees";
-  if (safe.includes("user")) return "Users";
-  if (safe.includes("coach")) return "Ask Coach";
-  if (safe.includes("square")) return "Square Trainer";
-  return "General";
-}
-
-function activityContext(item: any, batchNames: string) {
-  const metadata = item.metadata || {};
-  const parts = [
-    metadata.courseName ? `Course: ${metadata.courseName}` : "",
-    metadata.batchName && !batchNames.includes(String(metadata.batchName)) ? `Batch: ${metadata.batchName}` : "",
-    metadata.source ? `Source: ${String(metadata.source).replace(/_/g, " ")}` : "",
-    metadata.invoiceNumber ? `Invoice: ${metadata.invoiceNumber}` : "",
-    typeof metadata.amount === "number" ? `Amount: ₹${(metadata.amount / 100).toLocaleString("en-IN")}` : "",
-    typeof metadata.credits === "number" ? `${metadata.credits > 0 ? "+" : ""}${metadata.credits} credits` : "",
-    typeof metadata.balanceAfter === "number" ? `Balance: ${metadata.balanceAfter}` : "",
-    metadata.reason ? `Reason: ${metadata.reason}` : "",
-    typeof metadata.accuracy === "number" ? `Accuracy: ${metadata.accuracy}%` : "",
-    typeof metadata.xp === "number" ? `${metadata.xp} XP` : "",
-    typeof metadata.coins === "number" ? `${metadata.coins} coins` : "",
-    typeof metadata.timeSeconds === "number" ? `Time: ${metadata.timeSeconds}s` : "",
-    typeof metadata.durationSeconds === "number" ? `Duration: ${metadata.durationSeconds}s` : "",
-    metadata.solved !== undefined ? `Solved: ${metadata.solved ? "yes" : "no"}` : "",
-    metadata.outcome ? `Outcome: ${metadata.outcome}` : "",
-    metadata.previousStatus && metadata.status ? `${metadata.previousStatus} -> ${metadata.status}` : "",
-    metadata.previousStartTime && metadata.startTime ? `${metadata.previousStartTime} -> ${metadata.startTime}` : "",
-    typeof metadata.records === "number" ? `${metadata.records} records` : "",
-    typeof metadata.totalScore === "number" ? `Score: ${metadata.totalScore}` : "",
-    item.entityType ? String(item.entityType) : "",
-  ].filter(Boolean);
-  return parts.join(" - ") || batchNames || "-";
-}
-
 function activeFilters(params: SearchParams, labels: Record<string, string>) {
   const chips: string[] = [];
   if (params.q) chips.push(`Search: ${params.q}`);
@@ -126,6 +85,7 @@ function activeFilters(params: SearchParams, labels: Record<string, string>) {
   if (params.userId) chips.push(`User: ${labels[`user:${params.userId}`] || "Selected user"}`);
   if (params.batch) chips.push(`Batch: ${labels[`batch:${params.batch}`] || "Selected batch"}`);
   if (params.course) chips.push(`Course: ${params.course}`);
+  if (params.module) chips.push(`Module: ${labels[`module:${params.module}`] || params.module}`);
   if (params.type) chips.push(`Activity: ${params.type}`);
   if (params.from) chips.push(`From: ${params.from}`);
   if (params.to) chips.push(`To: ${params.to}`);
@@ -148,17 +108,11 @@ export default async function ActivityTrackerPage({
   const batchId = value(params, "batch");
   const courseName = value(params, "course");
   const activityType = value(params, "type");
-  const from = params.from ? new Date(String(params.from)) : null;
-  const to = params.to ? new Date(String(params.to)) : null;
-  if (to) to.setHours(23, 59, 59, 999);
+  const moduleKey = value(params, "module");
 
-  const hiddenIds = await branchAccountIds();
+  const query = await buildActivityQuery({ userType, userId, type: activityType, module: moduleKey, from: params.from, to: params.to });
   const [activities, users, batches, courses] = await Promise.all([
-    Activity.find({
-      ...onlineActivityFilter(hiddenIds),
-      ...(activityType ? { type: activityType } : {}),
-      ...(from || to ? { occurredAt: { ...(from ? { $gte: from } : {}), ...(to ? { $lte: to } : {}) } } : {}),
-    })
+    Activity.find(query)
       .populate("actor", "name username email role batches")
       .populate("targetUser", "name username email role batches")
       .sort({ occurredAt: -1 })
@@ -193,7 +147,8 @@ export default async function ActivityTrackerPage({
     ].filter(Boolean).join(" ").toLowerCase();
 
     if (q && !haystack.includes(q)) return false;
-    if (userType && !relatedRoles.includes(userType)) return false;
+    if (!roleMatches(userType, relatedRoles)) return false;
+    if (!moduleMatches(moduleKey, item.type)) return false;
     if (userId && !relatedUserIds.includes(userId)) return false;
     if (batchId && !actorBatchIds.includes(batchId)) return false;
     if (courseName && String(item.metadata?.courseName || "").trim() !== courseName) return false;
@@ -216,9 +171,8 @@ export default async function ActivityTrackerPage({
   const courseOptions: Array<[string, string]> = [["", "All courses"], ...courses.map((course: any) => [course.name, course.name] as [string, string])];
   const activityTypeOptions: Array<[string, string]> = [["", "All activities"], ...activityTypes.map((type) => [type, type] as [string, string])];
   const labelLookup = Object.fromEntries([
-    ["role:admin", "Admin"],
-    ["role:instructor", "Coach"],
-    ["role:student", "Student"],
+    ...ROLE_FILTERS.filter(([key]) => key).map(([key, text]) => [`role:${key}`, text] as [string, string]),
+    ...ACTIVITY_MODULES.map((item) => [`module:${item.key}`, item.label] as [string, string]),
     ...users.map((user: any) => [`user:${objectId(user._id)}`, user.name] as [string, string]),
     ...batches.map((batch: any) => [`batch:${objectId(batch._id)}`, batch.name] as [string, string]),
   ]);
@@ -252,7 +206,7 @@ export default async function ActivityTrackerPage({
             <div className="flex items-center gap-2 text-xs font-black uppercase tracking-[0.14em] text-brand">
               <Filter size={15} /> Filter Activity
             </div>
-            <p className="mt-1 text-xs text-slate-500">Search first, then narrow by role, person, batch, course, activity, or date.</p>
+            <p className="mt-1 text-xs text-slate-500">Search first, then narrow by role, person, batch, course, module, activity, or date.</p>
           </div>
           <div className="flex flex-wrap gap-2">
             <button className="btn-primary h-10"><Filter size={15} /> Apply</button>
@@ -268,10 +222,11 @@ export default async function ActivityTrackerPage({
               <input name="q" defaultValue={params.q || ""} className="w-full bg-transparent text-sm outline-none" placeholder="Name, email, batch, course, activity" />
             </div>
           </label>
-          <SelectFilter name="userType" label="Role" defaultValue={userType} options={[["", "All roles"], ["admin", "Admin"], ["instructor", "Coach"], ["student", "Student"]]} />
+          <SelectFilter name="userType" label="Role" defaultValue={userType} options={ROLE_FILTERS} />
           <SelectFilter name="userId" label="User" defaultValue={userId} options={userOptions} />
           <SelectFilter name="batch" label="Batch" defaultValue={batchId} options={batchOptions} />
           <SelectFilter name="course" label="Course" defaultValue={courseName} options={courseOptions} />
+          <SelectFilter name="module" label="Module" defaultValue={moduleKey} options={[["", "All modules"], ...ACTIVITY_MODULES.map((item) => [item.key, item.label] as [string, string])]} />
           <SelectFilter name="type" label="Activity" defaultValue={activityType} options={activityTypeOptions} />
           <label className="rounded-lg border border-slate-200 bg-slate-50 px-3 py-2">
             <div className="text-[10px] font-bold uppercase tracking-wide text-slate-500">From</div>

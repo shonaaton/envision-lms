@@ -38,12 +38,19 @@ describe("choosePopup", () => {
     expect(choosePopup([candidate("auto:recap:w", "recap")], views)).toBeNull();
   });
 
-  it("puts an open tournament first, and brings it back on every visit until the student registers", () => {
+  it("puts an open tournament first, and shows it 3 times, at least 2 hours apart, whatever the student pressed", () => {
     const invite = candidate("auto:tournament:t", "tournament");
-    const views = new Map<string, any>([["auto:tournament:t", { seenCount: 4, dismissedAt: new Date(), clickedAt: new Date() }]]);
-    expect(choosePopup([...all, invite], new Map())?.key).toBe("auto:tournament:t");
-    expect(choosePopup([...all, invite], views)?.key).toBe("auto:tournament:t");
-    expect(isHandled(invite, views.get("auto:tournament:t"))).toBe(false);
+    const now = new Date("2026-12-01T10:00:00Z");
+    const hoursAgo = (hours: number) => new Date(now.getTime() - hours * 60 * 60_000);
+    const view = (seenCount: number, lastSeenAt: Date) => new Map<string, any>([["auto:tournament:t", { seenCount, lastSeenAt, dismissedAt: hoursAgo(5), clickedAt: hoursAgo(5) }]]);
+    expect(choosePopup([...all, invite], new Map(), now)?.key).toBe("auto:tournament:t");
+    expect(choosePopup([...all, invite], view(1, hoursAgo(3)), now)?.key).toBe("auto:tournament:t");
+    expect(choosePopup([...all, invite], view(2, hoursAgo(3)), now)?.key).toBe("auto:tournament:t");
+    // Too soon after the last showing: the next pop-up in line instead.
+    expect(choosePopup([...all, invite], view(1, hoursAgo(1)), now)?.key).toBe("campaign:high");
+    // Shown 3 times: done.
+    expect(isHandled(invite, { seenCount: 3, lastSeenAt: hoursAgo(30) }, now)).toBe(true);
+    expect(choosePopup([invite], view(3, hoursAgo(30)), now)).toBeNull();
   });
 
   it("a click counts as handled", () => {

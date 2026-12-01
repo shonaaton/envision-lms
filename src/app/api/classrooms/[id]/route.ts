@@ -1403,10 +1403,12 @@ async function patchClassroom(req: Request, { params }: { params: { id: string }
         metadata: { ...commonMetadata, sessionId, previousScheduledFor: previousSession?.scheduledFor || "" },
       });
     } else if (activityAction === "substitute_coach") {
+      const substitute: any = body.coach ? await User.findById(body.coach).select("name username").lean().catch(() => null) : null;
+      const substituteName = String(substitute?.name || substitute?.username || "");
       await recordActivity({
         actor: (session.user as any).id,
         type: "classroom.coach.reassigned",
-        label: `Changed coach assignment for ${existing.title}`,
+        label: `Substitute coach ${substituteName || "assigned"} for ${body.scope === "session" ? "1 class" : body.scope === "future" ? `${reassignedSessionIds.length} upcoming classes` : "the whole series"} of ${existing.title}`,
         entityType: "Classroom",
         entityId: params.id,
         metadata: { ...commonMetadata, coach: body.coach || "", scope: body.scope || "classroom", reassignedSessionIds },

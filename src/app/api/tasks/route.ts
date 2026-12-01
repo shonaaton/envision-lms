@@ -3,6 +3,7 @@ import { NextResponse } from "next/server";
 import { requireTaskAccess, taskActorFromSession } from "@/lib/tasks/taskAccess";
 import { taskCreateSchema } from "@/lib/tasks/taskRules";
 import { TaskError, createManualTask, listTasks, serializeTask, taskSummary, type TaskListFilter } from "@/lib/tasks/taskService";
+import { recordStaffActivity } from "@/lib/staffActivity";
 
 export const dynamic = "force-dynamic";
 
@@ -46,7 +47,9 @@ export async function POST(req: Request) {
   if (!session) return NextResponse.json({ error: "You cannot assign tasks." }, { status: 403 });
   try {
     const input = taskCreateSchema.parse(await req.json().catch(() => ({})));
-    const task = await createManualTask(input, taskActorFromSession(session));
+    const actor = taskActorFromSession(session);
+    const task: any = await createManualTask(input, actor);
+    await recordStaffActivity({ actorId: actor.id, type: "task.created", label: `Assigned task: ${task?.title || "task"}`, targetUserId: task?.assignedTo, entityType: "InternalTask", entityId: task?._id });
     return NextResponse.json({ task: serializeTask(task) }, { status: 201 });
   } catch (error) {
     return errorResponse(error);

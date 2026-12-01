@@ -28,7 +28,7 @@ import { BranchError } from "./errors";
 import { getBranchSettings } from "./settings";
 import { absentStreaks, alertFreedSeats } from "./alerts";
 import { nextReceiptNumber } from "./receipts";
-import { ensureBranchBills } from "./bills";
+import { BILLING_FIELDS, ensureBranchBills, feeMonthFor, projectBill, regularFeeFor } from "./bills";
 import { branchPayPageUrl } from "./payLink";
 import { checkCourseInput, courseProgressFor, setStudentsCourse } from "./courses";
 import { ensureBranchSlotIndexes } from "./onlineClasses";
@@ -523,9 +523,11 @@ export async function monthReport(branch: BranchKey, month: string) {
       { $group: { _id: "$payments.mode", amount: { $sum: "$payments.amount" } } },
     ]),
   ]);
-  const rows = (bills as any[])
-    .map((bill) => serializeBill(bill, studentById.get(id(bill.student)), slotById))
-    .sort((a, b) => (a.student?.name || "").localeCompare(b.student?.name || ""));
+  const rows: any[] = (bills as any[]).map((bill) => serializeBill(bill, studentById.get(id(bill.student)), slotById));
+  // A month ahead: what each active student will be billed, with any change
+  // staff set for it, so the fee can be changed or waived before the 1st.
+  if (month > monthKey()) rows.push(...(await upcomingRows(branch, month, new Set((bills as any[]).map((bill) => id(bill.student))), studentById, slotById)));
+  rows.sort((a, b) => (a.student?.name || "").localeCompare(b.student?.name || ""));
   const received = { cash: 0, upi: 0, bank: 0, other: 0 };
   for (const group of collectedIn as any[]) {
     if (group._id in received) received[group._id as keyof typeof received] = group.amount;
@@ -543,6 +545,84 @@ export async function monthReport(branch: BranchKey, month: string) {
       receivedTotal: received.cash + received.upi + received.bank + received.other,
     },
   };
+}
+
+/** Rows for students who have no bill yet in a future `month`, shaped like bills. */
+async function upcomingRows(branch: BranchKey, month: string, billed: Set<string>, studentById: Map<string, any>, slotById: Map<string, any>) {
+  const [students, settings]: [any[], Awaited<ReturnType<typeof getBranchSettings>>] = await Promise.all([
+    BranchStudent.find({ branch, status: "active", feeStartMonth: { $lte: month } }).select(BILLING_FIELDS).lean(),
+    getBranchSettings(branch),
+  ]);
+  return students.flatMap((student) => {
+    if (billed.has(id(student))) return [];
+    const projected = projectBill(student, month, settings);
+    const override = feeMonthFor(student, month);
+    if (!projected && !override) return [];
+    const bill = { _id: `upcoming-${id(student)}`, month, charges: [], payments: [], paidAmount: 0, lateFee: 0, ...(projected || { amount: 0, discount: 0, planDiscount: 0, admissionFee: 0, status: "unpaid" }) };
+    const row = serializeBill(bill, studentById.get(id(student)), slotById);
+    return [
+      {
+        ...row,
+        status: projected?.status === "waived" ? "waived" : "upcoming",
+        balance: projected?.status === "waived" ? 0 : row.due,
+        upcoming: {
+          regularFee: regularFeeFor(student, month),
+          monthlyFee: student.monthlyFee || 0,
+          override: override ? { amount: override.amount ?? null, waived: Boolean(override.waived), reason: override.reason || "", setByName: override.setByName || "" } : null,
+          feeChange: student.feeChange?.from && student.feeChange.amount > 0 ? { from: student.feeChange.from, amount: student.feeChange.amount, setByName: student.feeChange.setByName || "" } : null,
+        },
+      },
+    ];
+  });
+}
+
+/**
+ * Change a month that is not billed yet, for one student:
+ * - "month": a different fee for just that month
+ * - "from": a new regular fee from that month on
+ * - "waive": that month waived, with a reason
+ * - "clear": undo the month's change; "clearFrom": cancel the scheduled new fee
+ * Saved on the student and used when the month's bill is raised on the 1st.
+ */
+export async function setUpcomingFee(branch: BranchKey, input: any, actor: { name?: string }) {
+  await dbConnect();
+  const studentId = String(input?.student || "");
+  if (!isObjectId(studentId)) throw new BranchError("Student not found.", 404);
+  const student: any = await BranchStudent.findOne({ _id: studentId, branch });
+  if (!student) throw new BranchError("Student not found.", 404);
+  const month = String(input?.month || "");
+  if (!isMonthKey(month)) throw new BranchError("Choose a month.");
+  if (month <= monthKey()) throw new BranchError("This month is billed already. Open its bill to change or waive it.");
+  if (await BranchFeeBill.exists({ student: student._id, month })) throw new BranchError("This month already has a bill. Open it to change or waive it.", 409);
+  const action = String(input?.action || "");
+  const stamp = { setByName: actor.name || "", setAt: new Date() };
+  const others = (student.feeMonths || []).filter((entry: any) => entry.month !== month);
+  if (action === "month" || action === "from") {
+    const amount = rupeesToPaise(input?.amount);
+    if (!amount) throw new BranchError("Enter the fee in rupees. To charge nothing, waive the month.");
+    if (action === "month") {
+      student.feeMonths = [...others, { month, amount, waived: false, ...stamp }].sort((a: any, b: any) => a.month.localeCompare(b.month));
+    } else {
+      student.feeChange = { from: month, amount, ...stamp };
+      // The new fee covers this month too, so a one-month change here gives way.
+      student.feeMonths = others;
+    }
+  } else if (action === "waive") {
+    const reason = text(input?.reason, 300);
+    if (!reason) throw new BranchError("Say why the month is waived.");
+    student.feeMonths = [...others, { month, waived: true, reason, ...stamp }].sort((a: any, b: any) => a.month.localeCompare(b.month));
+  } else if (action === "clear") {
+    student.feeMonths = others;
+  } else if (action === "clearFrom") {
+    student.feeChange = undefined;
+  } else {
+    throw new BranchError("Choose what to change.");
+  }
+  // Months already billed no longer need their entry.
+  student.feeMonths = (student.feeMonths || []).filter((entry: any) => entry.month > monthKey());
+  if (!student.feeMonths.length) student.feeMonths = undefined;
+  await student.save();
+  return { ok: true };
 }
 
 /** Every bill still owed, oldest month first, grouped by student. */

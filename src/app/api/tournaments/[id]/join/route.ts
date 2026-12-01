@@ -13,6 +13,7 @@ import { lateEntryOpen } from "@/lib/tournament/lichessRules";
 import { inactiveStudentMessage } from "@/lib/studentAccess";
 import { emitTournamentUpdate } from "@/lib/tournamentSocketServer";
 import { coachesCanPlay, isSwitchedStaffRole, memberCanPlayTournaments, roleCanPlayTournament, STAFF_WATCH_ONLY_MESSAGE, STUDENT_TOURNAMENT_BLOCKED_MESSAGE } from "@/lib/tournament/studentAccess";
+import { forgetCachedTournaments } from "@/lib/popups/popupService";
 
 export const dynamic = "force-dynamic";
 
@@ -102,6 +103,7 @@ export async function POST(_: Request, { params }: { params: { id: string } }) {
     createdAt: new Date(),
   }];
   await tournament.save();
+  if (newlyRegistered) forgetCachedTournaments();
   // The tournament document is saved above; pairing owns its own load and
   // save, so nothing here can overwrite what it commits.
   if (queued) await syncArenaPairings(String(tournament._id));

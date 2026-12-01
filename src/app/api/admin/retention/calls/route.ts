@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { callHistory, logFamilyCall } from "@/lib/retention/familyCallService";
 import { requireRetentionAccess, retentionActor } from "@/lib/retention/retentionAccess";
 import { errorMessage } from "@/lib/retention/routeErrors";
+import { recordStaffActivity } from "@/lib/staffActivity";
 
 export const dynamic = "force-dynamic";
 
@@ -26,7 +27,19 @@ export async function POST(req: Request) {
   if (!session) return NextResponse.json({ error: "Forbidden" }, { status: 403 });
   const body = await req.json().catch(() => ({}));
   try {
-    return NextResponse.json(await logFamilyCall(body, retentionActor(session)));
+    const actor = retentionActor(session);
+    const call: any = await logFamilyCall(body, actor);
+    const names = (call?.students || []).map((row: any) => row.name).filter(Boolean).join(", ") || "a family";
+    await recordStaffActivity({
+      actorId: actor.id,
+      type: "retention.family_call.logged",
+      label: `Retention call (${call?.kindLabel || "call"}) with ${names}'s family - ${call?.outcomeLabel || call?.outcome || "logged"}`,
+      targetUserId: call?.primaryStudentId,
+      entityType: "FamilyCall",
+      entityId: call?._id,
+      metadata: { kind: call?.kind, outcome: call?.outcomeLabel || call?.outcome, durationMinutes: call?.durationMinutes ?? undefined, monthKey: call?.monthKey },
+    });
+    return NextResponse.json(call);
   } catch (error) {
     return NextResponse.json({ error: errorMessage(error, "Could not save the call.") }, { status: 400 });
   }

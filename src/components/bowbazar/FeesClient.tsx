@@ -23,10 +23,17 @@ type Bill = {
   due: number;
   paidAmount: number;
   balance: number;
-  status: "unpaid" | "partial" | "paid" | "waived";
+  status: "unpaid" | "partial" | "paid" | "waived" | "upcoming";
   waivedReason: string;
   note: string;
   payments: Payment[];
+  // Only on a future month's row that has no bill yet.
+  upcoming?: {
+    regularFee: number;
+    monthlyFee: number;
+    override: { amount: number | null; waived: boolean; reason: string; setByName: string } | null;
+    feeChange: { from: string; amount: number; setByName: string } | null;
+  };
   student: { id: string; name: string; phone: string; parentName: string; status: string; payUrl?: string; slots: { id: string; label: string }[] } | null;
 };
 type Report = {
@@ -44,16 +51,18 @@ type Report = {
 };
 type PendingGroup = { student: Bill["student"]; bills: Bill[]; balance: number };
 
-const STATUS_TONE: Record<Bill["status"], BadgeTone> = { paid: "good", partial: "warn", unpaid: "bad", waived: "muted" };
-const STATUS_LABEL: Record<Bill["status"], string> = { paid: "Paid", partial: "Part paid", unpaid: "Unpaid", waived: "Waived" };
+const STATUS_TONE: Record<Bill["status"], BadgeTone> = { paid: "good", partial: "warn", unpaid: "bad", waived: "muted", upcoming: "info" };
+const STATUS_LABEL: Record<Bill["status"], string> = { paid: "Paid", partial: "Part paid", unpaid: "Unpaid", waived: "Waived", upcoming: "Not billed yet" };
 
 /** The bill's status label, flagged overdue once its month has gone by with money still owed. */
 function BillStatus({ bill, current }: { bill: Bill; current: string }) {
   const overdue = bill.balance > 0 && bill.month < current;
   return (
     <span className="inline-flex flex-wrap gap-1">
-      <Badge tone={STATUS_TONE[bill.status]} dot={bill.balance > 0}>{STATUS_LABEL[bill.status]}</Badge>
+      <Badge tone={STATUS_TONE[bill.status]} dot={bill.balance > 0 && bill.status !== "upcoming"}>{STATUS_LABEL[bill.status]}</Badge>
       {overdue && <Badge tone="bad">Overdue</Badge>}
+      {bill.upcoming?.override && !bill.upcoming.override.waived && <Badge tone="brand">Fee changed for this month</Badge>}
+      {bill.upcoming?.feeChange && bill.month >= bill.upcoming.feeChange.from && <Badge tone="brand">New fee from {monthLabel(bill.upcoming.feeChange.from).split(" ")[0]}</Badge>}
     </span>
   );
 }
@@ -66,6 +75,7 @@ function billExtras(bill: Bill) {
   for (const charge of bill.charges) parts.push(`+${rupees(charge.amount)} ${charge.label}`);
   if (bill.lateFee > 0) parts.push(`+${rupees(bill.lateFee)} late`);
   if (bill.admissionFee > 0) parts.push(`+${rupees(bill.admissionFee)} admission`);
+  if (bill.status === "waived" && bill.waivedReason) parts.push(`Waived: ${bill.waivedReason}`);
   return parts.join(" ");
 }
 const paymentsLine = (bill: Bill) =>
@@ -83,6 +93,7 @@ export default function FeesClient({ can }: { can: string[] }) {
   const [query, setQuery] = useState("");
   const [paying, setPaying] = useState<Bill | null>(null);
   const [adjusting, setAdjusting] = useState<Bill | null>(null);
+  const [upcomingBill, setUpcomingBill] = useState<Bill | null>(null);
   const [collecting, setCollecting] = useState<PendingGroup | null>(null);
   const [charging, setCharging] = useState(false);
   const [multiOnly, setMultiOnly] = useState(false);
@@ -107,7 +118,21 @@ export default function FeesClient({ can }: { can: string[] }) {
     void load();
   }, [load]);
 
-  const months = useMemo(() => Array.from({ length: 18 }, (_, index) => shiftMonth(current, -index)), [current]);
+  // Six months ahead, so a coming month's fee can be changed or waived before its bill is raised.
+  const months = useMemo(() => Array.from({ length: 24 }, (_, index) => shiftMonth(current, 6 - index)), [current]);
+  const future = month > current;
+
+  async function undoWaive(bill: Bill) {
+    try {
+      if (bill.upcoming) await api("/api/bowbazar/fees/upcoming", { method: "POST", json: { student: bill.student?.id, month: bill.month, action: "clear" } });
+      else await api(`/api/bowbazar/fees/${bill.id}`, { method: "PATCH", json: { action: "adjust", waive: false } });
+      toast.success(`${monthLabel(bill.month)} is charged again.`);
+      void load();
+    } catch (error: any) {
+      toast.error(error.message);
+    }
+  }
+  const openBill = (bill: Bill) => (bill.upcoming ? setUpcomingBill(bill) : setAdjusting(bill));
   const q = query.trim().toLowerCase();
   const matches = (bill: Bill) => !q || [bill.student?.name, bill.student?.parentName, bill.student?.phone].some((value) => value?.toLowerCase().includes(q));
   const rows = (report?.bills || []).filter((bill) => {
@@ -176,7 +201,12 @@ export default function FeesClient({ can }: { can: string[] }) {
         </div>
         {tab === "month" && (
           <select className="input sm:w-48" value={month} onChange={(event) => setMonth(event.target.value)}>
-            {months.map((value) => <option key={value} value={value}>{monthLabel(value)}</option>)}
+            {months.map((value) => (
+              <option key={value} value={value}>
+                {monthLabel(value)}
+                {value > current ? " (coming)" : value === current ? " (this month)" : ""}
+              </option>
+            ))}
           </select>
         )}
         <div className="relative min-w-[200px] flex-1">
@@ -187,9 +217,14 @@ export default function FeesClient({ can }: { can: string[] }) {
 
       {tab === "month" && report && (
         <>
+          {future && (
+            <div className="rounded-xl border border-sky-200 bg-sky-50 px-4 py-3 text-sm text-sky-900">
+              {monthLabel(month)} is billed on the 1st. Change a student&apos;s fee or waive the month here and the bill is raised that way. Nothing shows as owed before then.
+            </div>
+          )}
           <div className="grid grid-cols-2 gap-3 xl:grid-cols-4">
             <Stat
-              label="Billed"
+              label={future ? "Expected" : "Billed"}
               value={rupees(report.totals.billed)}
               hint={`${report.bills.length} students · tap for all`}
               icon={<ReceiptIcon size={16} />}
@@ -276,10 +311,13 @@ export default function FeesClient({ can }: { can: string[] }) {
                       <div className="text-[11px] text-slate-500">{[extras, bill.payments.length ? `Paid: ${paymentsLine(bill)}` : ""].filter(Boolean).join(" · ")}</div>
                     )}
                     <div className="flex gap-2">
-                      {bill.balance > 0 && (
+                      {bill.balance > 0 && !bill.upcoming && (
                         <button type="button" className="btn-primary h-9 flex-1 px-3 text-xs" onClick={() => setPaying(bill)}>Record payment</button>
                       )}
-                      <button type="button" className="btn-outline h-9 flex-1 px-3 text-xs" onClick={() => setAdjusting(bill)}>Details</button>
+                      {bill.status === "waived" && (
+                        <button type="button" className="btn-outline h-9 flex-1 px-3 text-xs" onClick={() => void undoWaive(bill)}>Undo waive</button>
+                      )}
+                      <button type="button" className="btn-outline h-9 flex-1 px-3 text-xs" onClick={() => openBill(bill)}>Change / waive</button>
                     </div>
                   </li>
                 );
@@ -326,10 +364,13 @@ export default function FeesClient({ can }: { can: string[] }) {
                           </td>
                           <td className="px-4 py-3">
                             <div className="flex justify-end gap-1.5">
-                              {bill.balance > 0 && (
-                                <button type="button" className="btn-primary h-8 px-3 text-xs" onClick={() => setPaying(bill)}>Record payment</button>
+                              {bill.balance > 0 && !bill.upcoming && (
+                                <button type="button" className="btn-primary h-8 whitespace-nowrap px-3 text-xs" onClick={() => setPaying(bill)}>Record payment</button>
                               )}
-                              <button type="button" className="btn-outline h-8 px-3 text-xs" onClick={() => setAdjusting(bill)}>Details</button>
+                              {bill.status === "waived" && (
+                                <button type="button" className="btn-outline h-8 whitespace-nowrap px-3 text-xs" onClick={() => void undoWaive(bill)}>Undo waive</button>
+                              )}
+                              <button type="button" className="btn-outline h-8 whitespace-nowrap px-3 text-xs" onClick={() => openBill(bill)}>Change / waive</button>
                             </div>
                           </td>
                         </tr>
@@ -448,6 +489,7 @@ export default function FeesClient({ can }: { can: string[] }) {
 
       {paying && <PayDrawer bill={paying} onClose={() => setPaying(null)} onDone={() => { setPaying(null); void load(); }} />}
       {adjusting && <BillDrawer bill={adjusting} onClose={() => setAdjusting(null)} onDone={() => { setAdjusting(null); void load(); }} />}
+      {upcomingBill && <UpcomingDrawer bill={upcomingBill} onClose={() => setUpcomingBill(null)} onDone={() => { setUpcomingBill(null); void load(); }} />}
       {collecting?.student && (
         <CollectDrawer
           student={collecting.student}
@@ -595,6 +637,24 @@ function BillDrawer({ bill, onClose, onDone }: { bill: Bill; onClose: () => void
       }
     >
       {confirmDialog}
+      <div className="rounded-lg border border-slate-200 p-3">
+        {bill.status === "waived" ? (
+          <div className="flex items-center justify-between gap-2 text-sm">
+            <span>Waived: {bill.waivedReason}</span>
+            <button type="button" className="btn-outline h-8 px-3 text-xs" disabled={saving} onClick={() => send({ action: "adjust", waive: false }, "Bill restored.")}>Undo waive</button>
+          </div>
+        ) : (
+          <div className="space-y-2">
+            <div className="text-xs font-bold text-slate-600">Waive this month</div>
+            <div className="flex gap-2">
+              <input className="input" placeholder="Reason, e.g. absent all month" value={waiveReason} onChange={(event) => setWaiveReason(event.target.value)} />
+              <button type="button" className="btn-outline h-10 shrink-0" disabled={saving || !waiveReason.trim()} onClick={() => send({ action: "adjust", waive: true, reason: waiveReason }, "Bill waived.")}>
+                Waive
+              </button>
+            </div>
+          </div>
+        )}
+      </div>
       <div className="grid gap-3 sm:grid-cols-3">
         <Field label="Fee (₹)">
           <input className="input" inputMode="decimal" value={form.amount} onChange={(event) => set({ amount: event.target.value })} />
@@ -666,24 +726,117 @@ function BillDrawer({ bill, onClose, onDone }: { bill: Bill; onClose: () => void
         </ul>
       </div>
 
-      <div className="rounded-lg border border-slate-200 p-3">
-        {bill.status === "waived" ? (
-          <div className="flex items-center justify-between gap-2 text-sm">
-            <span>Waived: {bill.waivedReason}</span>
-            <button type="button" className="btn-outline h-8 px-3 text-xs" disabled={saving} onClick={() => send({ action: "adjust", waive: false }, "Bill restored.")}>Undo waive</button>
+    </Drawer>
+  );
+}
+
+/**
+ * A coming month with no bill yet: change its fee (that month only, or from
+ * that month on) or waive it. Saved on the student and used on the 1st.
+ */
+function UpcomingDrawer({ bill, onClose, onDone }: { bill: Bill; onClose: () => void; onDone: () => void }) {
+  const info = bill.upcoming!;
+  const label = monthLabel(bill.month);
+  const short = label.split(" ")[0];
+  const override = info.override;
+  const [amount, setAmount] = useState(String(((override?.amount ?? info.regularFee) || 0) / 100));
+  const [reason, setReason] = useState("");
+  const [saving, setSaving] = useState(false);
+
+  async function send(json: Record<string, unknown>, message: string) {
+    setSaving(true);
+    try {
+      await api("/api/bowbazar/fees/upcoming", { method: "POST", json: { student: bill.student?.id, month: bill.month, ...json } });
+      toast.success(message);
+      onDone();
+    } catch (error: any) {
+      toast.error(error.message);
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  return (
+    <Drawer
+      side
+      title={`${bill.student?.name} · ${label}`}
+      onClose={onClose}
+      footer={<button type="button" className="btn-outline h-10" onClick={onClose}>Close</button>}
+      subtitle={
+        <span className="mt-1 inline-flex items-center gap-1.5">
+          <BillStatus bill={bill} current={monthKey()} /> {bill.status === "waived" ? "Nothing to pay" : `${rupees(bill.due)} will be billed on 1 ${short}`}
+        </span>
+      }
+    >
+      <div className="rounded-lg bg-slate-50 px-3 py-2 text-sm text-slate-700">
+        Regular fee now: <span className="font-bold">{rupees(info.monthlyFee)}</span>
+        {info.feeChange && (
+          <>
+            {" "}· <span className="font-bold">{rupees(info.feeChange.amount)}</span> from {monthLabel(info.feeChange.from)}
+            {info.feeChange.setByName && <span className="text-slate-500"> (set by {info.feeChange.setByName})</span>}
+          </>
+        )}
+        {bill.discount > 0 && <div className="text-xs text-slate-500">The student&apos;s standing discount still comes off.</div>}
+      </div>
+
+      {override?.waived ? (
+        <div className="flex items-center justify-between gap-2 rounded-lg border border-slate-200 p-3 text-sm">
+          <span>
+            {short} is waived: {override.reason}
+            {override.setByName && <span className="text-slate-500"> (by {override.setByName})</span>}
+          </span>
+          <button type="button" className="btn-outline h-8 shrink-0 px-3 text-xs" disabled={saving} onClick={() => void send({ action: "clear" }, `${label} is charged again.`)}>
+            Undo waive
+          </button>
+        </div>
+      ) : (
+        <>
+          <div className="space-y-2 rounded-lg border border-slate-200 p-3">
+            <div className="text-xs font-bold text-slate-600">Change the fee</div>
+            <Field label="Fee (₹)">
+              <input className="input" inputMode="decimal" value={amount} onChange={(event) => setAmount(event.target.value)} />
+            </Field>
+            <div className="flex flex-wrap gap-2">
+              <button type="button" className="btn-primary h-10" disabled={saving || !amount.trim()} onClick={() => void send({ action: "month", amount }, `${label} fee changed.`)}>
+                {saving && <Loader2 size={16} className="animate-spin" />} Only {short}
+              </button>
+              <button type="button" className="btn-outline h-10" disabled={saving || !amount.trim()} onClick={() => void send({ action: "from", amount }, `New regular fee from ${label}.`)}>
+                {short} and every month after
+              </button>
+            </div>
+            {override && (
+              <div className="flex items-center justify-between gap-2 border-t border-slate-100 pt-2 text-xs text-slate-600">
+                <span>
+                  {short} is set to {rupees(override.amount || 0)}
+                  {override.setByName && ` by ${override.setByName}`}.
+                </span>
+                <button type="button" className="btn-outline h-8 shrink-0 px-3 text-xs" disabled={saving} onClick={() => void send({ action: "clear" }, `${label} is back to the regular fee.`)}>
+                  Back to regular fee
+                </button>
+              </div>
+            )}
+            {info.feeChange && (
+              <div className="flex items-center justify-between gap-2 border-t border-slate-100 pt-2 text-xs text-slate-600">
+                <span>New fee of {rupees(info.feeChange.amount)} starts {monthLabel(info.feeChange.from)}.</span>
+                <button type="button" className="btn-outline h-8 shrink-0 px-3 text-xs" disabled={saving} onClick={() => void send({ action: "clearFrom" }, "Scheduled fee change cancelled.")}>
+                  Cancel that change
+                </button>
+              </div>
+            )}
           </div>
-        ) : (
-          <div className="space-y-2">
-            <div className="text-xs font-bold text-slate-600">Waive this month</div>
+
+          <div className="space-y-2 rounded-lg border border-slate-200 p-3">
+            <div className="text-xs font-bold text-slate-600">Waive {label}</div>
             <div className="flex gap-2">
-              <input className="input" placeholder="Reason, e.g. absent all month" value={waiveReason} onChange={(event) => setWaiveReason(event.target.value)} />
-              <button type="button" className="btn-outline h-10 shrink-0" disabled={saving || !waiveReason.trim()} onClick={() => send({ action: "adjust", waive: true, reason: waiveReason }, "Bill waived.")}>
+              <input className="input" placeholder="Reason, e.g. away for the month" value={reason} onChange={(event) => setReason(event.target.value)} />
+              <button type="button" className="btn-outline h-10 shrink-0" disabled={saving || !reason.trim()} onClick={() => void send({ action: "waive", reason }, `${label} waived.`)}>
                 Waive
               </button>
             </div>
+            <div className="text-xs text-slate-500">You can undo this any time, before or after the 1st.</div>
           </div>
-        )}
-      </div>
+        </>
+      )}
     </Drawer>
   );
 }

@@ -39,7 +39,7 @@ import { Tournament } from "@/models/Tournament";
 import { formatAcademyDateTime } from "@/lib/academyTime";
 import { formatTimeControl, resolveTimeControl } from "@/lib/tournament/timeControl";
 import { lateEntryOpen } from "@/lib/tournament/lichessRules";
-import { memberCanPlayTournaments } from "@/lib/tournament/studentAccess";
+import { memberCanPlayTournaments, roleCanPlayTournament } from "@/lib/tournament/studentAccess";
 
 const DAY = 86_400_000;
 const KEY_PATTERN = /^(campaign:[a-f0-9]{24}|auto:[a-z_]+:[A-Za-z0-9_-]+)$/;
@@ -73,10 +73,10 @@ export async function nextPopupFor(userId: string, now = new Date()): Promise<Po
   if (!isDemo) {
     candidates.push(...(await feedbackCandidate(user._id, now)), ...(await badgeCandidate(user._id, now)));
   }
-  let chosen = choosePopup(candidates, views);
+  let chosen = choosePopup(candidates, views, now);
   if (!isDemo && !user.isPaused && (!chosen || popupRank(chosen.kind) > popupRank("homework"))) {
     candidates.push(...(await snapshotCandidates(user, now)));
-    chosen = choosePopup(candidates, views);
+    chosen = choosePopup(candidates, views, now);
   }
   if (!chosen) return null;
   if (await inOwnClassNow(user, now)) return null;
@@ -89,29 +89,52 @@ const OPEN_TOURNAMENT_STATUSES = ["created", "registration_open", "starting_soon
 const LIVE_TOURNAMENT_STATUSES = ["live", "playing"];
 const TOURNAMENT_LOOKAHEAD_DAYS = 30;
 
+// Tournaments that can still be entered, shared by every request in this
+// process for a minute, like the admin pop-ups: the frame's check every few
+// minutes picks up a newly created tournament without a read per account.
+let tournamentCache: { at: number; rows: any[] } | null = null;
+
+/** A tournament was created, edited or joined: read them again next time. */
+export function forgetCachedTournaments() {
+  tournamentCache = null;
+}
+
+async function enterableTournaments(now: Date) {
+  if (tournamentCache && now.getTime() - tournamentCache.at < CAMPAIGN_CACHE_MS) return tournamentCache.rows;
+  const rows: any[] = await Tournament.find({
+    status: { $in: [...OPEN_TOURNAMENT_STATUSES, ...LIVE_TOURNAMENT_STATUSES] },
+    startAt: { $lte: new Date(now.getTime() + TOURNAMENT_LOOKAHEAD_DAYS * DAY) },
+  })
+    .select("name type status startAt rounds arenaDurationMinutes arenaEndsAt initialClockSeconds timeControlMinutes incrementSeconds lateJoiningAllowed pausedByAdmin currentRound rulesVersion access.users access.allActiveStudents access.coachesCanPlay participants")
+    .sort({ startAt: 1 })
+    .limit(30)
+    .lean();
+  tournamentCache = { at: now.getTime(), rows };
+  return rows;
+}
+
+/** Whether this account is on a tournament's invite list (by name, or as an enrolled student of an all-students event). */
+function invitedTo(row: any, me: string, role: string, accountStatus?: string) {
+  if (role === "student" && accountStatus !== "demo" && row.access?.allActiveStudents) return true;
+  return (row.access?.users || []).some((id: any) => idOf(id) === me);
+}
+
 /**
- * The next tournament this student can enter and has not: an upcoming one, or
- * one already running that still takes late entries. Uses the same audience
- * as the tournaments page. Demo accounts only see one they were invited to by
+ * The next tournament this account was invited to and has not entered: an
+ * upcoming one, or one already running that still takes late entries. Same
+ * audience as the tournaments page: named invitees (students, and coaches or
+ * sub-admins when the event lets coaches play) and, for an all-students event,
+ * every enrolled student. Demo accounts only see one they were invited to by
  * name.
  */
 async function tournamentCandidates(user: any, now: Date): Promise<PopupCandidate[]> {
-  // "Register now" opens a tournament page; a student without Tournaments
-  // view/join is sent straight back to the dashboard from there.
-  if (!(await memberCanPlayTournaments({ id: String(user._id), role: "student", accountStatus: user.accountStatus }))) return [];
-  const audience = user.accountStatus === "demo"
-    ? [{ "access.users": user._id }]
-    : [{ "access.users": user._id }, { "access.allActiveStudents": true }];
-  const rows: any[] = await Tournament.find({
-    status: { $in: [...OPEN_TOURNAMENT_STATUSES, ...LIVE_TOURNAMENT_STATUSES] },
-    participants: { $ne: user._id },
-    startAt: { $lte: new Date(now.getTime() + TOURNAMENT_LOOKAHEAD_DAYS * DAY) },
-    $or: audience,
-  })
-    .select("name type status startAt rounds arenaDurationMinutes arenaEndsAt initialClockSeconds timeControlMinutes incrementSeconds lateJoiningAllowed pausedByAdmin currentRound rulesVersion")
-    .sort({ startAt: 1 })
-    .limit(10)
-    .lean();
+  const me = idOf(user);
+  const role = user.role || "student";
+  const rows = (await enterableTournaments(now)).filter((row) =>
+    roleCanPlayTournament(role, row) &&
+    invitedTo(row, me, role, user.accountStatus) &&
+    !(row.participants || []).some((player: any) => idOf(player) === me)
+  );
   const open = rows.find((row) => {
     if (LIVE_TOURNAMENT_STATUSES.includes(row.status)) {
       if (!lateEntryOpen(row) || row.pausedByAdmin) return false;
@@ -120,6 +143,9 @@ async function tournamentCandidates(user: any, now: Date): Promise<PopupCandidat
     return new Date(row.startAt) > now;
   });
   if (!open) return [];
+  // "Register now" opens a tournament page; an account without Tournaments
+  // view/join is sent straight back to the dashboard from there.
+  if (!(await memberCanPlayTournaments({ id: me, role, accountStatus: user.accountStatus } as any, open))) return [];
   const live = LIVE_TOURNAMENT_STATUSES.includes(open.status);
   const format = open.type === "arena" ? `Arena, ${Number(open.arenaDurationMinutes || 0)} minutes` : `Swiss, ${Number(open.rounds || 0)} rounds`;
   const control = formatTimeControl(resolveTimeControl(open));
@@ -137,7 +163,7 @@ async function tournamentCandidates(user: any, now: Date): Promise<PopupCandidat
 }
 
 async function readViews(userId: any) {
-  const rows: any[] = await PopupView.find({ user: userId }).select("key seenCount dismissedAt clickedAt").lean();
+  const rows: any[] = await PopupView.find({ user: userId }).select("key seenCount lastSeenAt dismissedAt clickedAt").lean();
   return new Map<string, PopupViewState>(rows.map((row) => [row.key, row]));
 }
 
@@ -160,23 +186,31 @@ export function forgetCachedCampaigns() {
 }
 
 /**
- * The admin pop-up an account already inside the portal should see now, or
- * null - and it is counted as seen. Only admin pop-ups are checked here (the
- * personal ones wait for the next visit to the dashboard), so the frame can ask
- * every few minutes for the price of one cached read.
+ * The pop-up an account already inside the portal should see now, or null -
+ * and it is counted as seen. Only admin pop-ups, achievements and tournament
+ * invitations are checked here (the other personal ones wait for the next
+ * visit to the dashboard), all from per-process caches, so the frame can ask
+ * every few minutes for next to nothing. This is staff's whole check.
  */
 export async function nextLivePopupFor(userId: string, role: string, now = new Date(), loadedUser?: any): Promise<PopupPayload | null> {
   await dbConnect();
   const live = (await activeCampaigns(now)).filter((campaign) => campaignIsLive(campaign, now));
   const possible = role === "student" ? live : live.filter((campaign) => ALL_ROLE_AUDIENCES.includes(campaign.audience));
   const achievements = await achievementCandidates(now);
-  if (!possible.length && !achievements.length) return null;
+  // Account details are not loaded yet, so this may over-match (a demo account
+  // and an all-students event); tournamentCandidates decides exactly.
+  const maybeInvited = (await enterableTournaments(now)).some((row) => invitedTo(row, String(userId), role));
+  if (!possible.length && !achievements.length && !maybeInvited) return null;
   const user: any = loadedUser || (await User.findById(userId).select(`${STUDENT_FIELDS} branch`).lean());
   if (!user || user.isActive === false) return null;
-  const candidates = [...(possible.length ? await campaignCandidates(user, now, possible) : []), ...achievements];
+  const candidates = [
+    ...(maybeInvited ? await tournamentCandidates(user, now) : []),
+    ...(possible.length ? await campaignCandidates(user, now, possible) : []),
+    ...achievements,
+  ];
   if (!candidates.length) return null;
-  const rows: any[] = await PopupView.find({ user: user._id, key: { $in: candidates.map((candidate) => candidate.key) } }).select("key seenCount dismissedAt clickedAt").lean();
-  const chosen = choosePopup(candidates, new Map<string, PopupViewState>(rows.map((row) => [row.key, row])));
+  const rows: any[] = await PopupView.find({ user: user._id, key: { $in: candidates.map((candidate) => candidate.key) } }).select("key seenCount lastSeenAt dismissedAt clickedAt").lean();
+  const chosen = choosePopup(candidates, new Map<string, PopupViewState>(rows.map((row) => [row.key, row])), now);
   if (!chosen) return null;
   if (await inOwnClassNow(user, now)) return null;
   await markSeen(user._id, chosen, now);

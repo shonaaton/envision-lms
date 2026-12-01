@@ -5,7 +5,7 @@ import { buildSpreadsheet, resolveFormat, spreadsheetHeaders } from "@/lib/sprea
 
 export const dynamic = "force-dynamic";
 
-const STATUS_LABELS: Record<string, string> = { paid: "Paid", partial: "Part paid", unpaid: "Pending", waived: "Waived" };
+const STATUS_LABELS: Record<string, string> = { paid: "Paid", partial: "Part paid", unpaid: "Pending", waived: "Waived", upcoming: "Not billed yet" };
 
 /** The month's fee sheet plus every family still owing, as one workbook. */
 export async function GET(req: Request) {

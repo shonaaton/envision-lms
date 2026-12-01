@@ -3,6 +3,7 @@ import { NextResponse } from "next/server";
 import { requireTaskAccess, taskActorFromSession } from "@/lib/tasks/taskAccess";
 import { canManageTask, taskActionSchema } from "@/lib/tasks/taskRules";
 import { TaskError, applyTaskAction, getTaskForActor, serializeTask } from "@/lib/tasks/taskService";
+import { recordStaffActivity } from "@/lib/staffActivity";
 
 export const dynamic = "force-dynamic";
 
@@ -30,7 +31,17 @@ export async function PATCH(req: Request, { params }: { params: { id: string } }
   if (!session) return NextResponse.json({ error: "Forbidden" }, { status: 403 });
   try {
     const input = taskActionSchema.parse(await req.json().catch(() => ({})));
-    const task = await applyTaskAction(params.id, input, taskActorFromSession(session));
+    const actor = taskActorFromSession(session);
+    const task: any = await applyTaskAction(params.id, input, actor);
+    const verb: Record<string, string> = { complete: "Completed", start: "Started", reopen: "Reopened", cancel: "Cancelled", reassign: "Reassigned", update: "Updated" };
+    await recordStaffActivity({
+      actorId: actor.id,
+      type: `task.${input.action}`,
+      label: `${verb[input.action] || "Updated"} task: ${task?.title || "task"}`,
+      entityType: "InternalTask",
+      entityId: params.id,
+      metadata: { status: task?.status, ...(input.action === "complete" && (input as any).notes ? { note: String((input as any).notes).slice(0, 300) } : {}) },
+    });
     return NextResponse.json({ task });
   } catch (error) {
     return errorResponse(error);

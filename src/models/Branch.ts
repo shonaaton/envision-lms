@@ -42,6 +42,19 @@ export const OLD_SLOT_TIME_INDEX = "branch_1_dayOfWeek_1_startTime_1";
  * collects, the slots they sit in and what they pay. The login itself is the
  * linked `User`.
  */
+/** A change to one month that is not billed yet. */
+const BranchFeeMonthSchema = new Schema(
+  {
+    month: { type: String, required: true },
+    amount: { type: Number, min: 0 }, // paise; unset = the regular fee
+    waived: { type: Boolean, default: false },
+    reason: String,
+    setByName: String,
+    setAt: Date,
+  },
+  { _id: false }
+);
+
 const BranchStudentSchema = new Schema(
   {
     user: { type: Schema.Types.ObjectId, ref: "User", required: true, unique: true },
@@ -76,6 +89,16 @@ const BranchStudentSchema = new Schema(
     feePlan: { type: String, enum: ["monthly", "quarterly", "half_yearly", "yearly"], default: "monthly" },
     // First month ("YYYY-MM") this student is billed for.
     feeStartMonth: { type: String, required: true },
+    // Changes for months not billed yet, used when that month's bill is raised:
+    // a different fee for one month, or the month waived.
+    feeMonths: { type: [BranchFeeMonthSchema], default: undefined },
+    // A new regular fee from a future month on. Becomes `monthlyFee` once that month is billed.
+    feeChange: {
+      from: String,
+      amount: Number,
+      setByName: String,
+      setAt: Date,
+    },
     admissionDate: { type: Date, default: Date.now },
     status: { type: String, enum: ["active", "inactive"], default: "active", index: true },
     inactiveSince: Date,

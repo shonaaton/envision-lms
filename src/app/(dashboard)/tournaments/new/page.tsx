@@ -12,6 +12,7 @@ import { Chess } from "chess.js";
 import { randomBytes } from "crypto";
 import { CURRENT_RULES_VERSION } from "@/lib/tournament/scoring";
 import { academyDateTime, formatAcademyDateTime, parseAcademyDateTimeLocal } from "@/lib/academyTime";
+import { forgetCachedTournaments } from "@/lib/popups/popupService";
 
 export const dynamic = "force-dynamic";
 
@@ -224,6 +225,8 @@ async function createTournament(_: CreateTournamentState, formData: FormData): P
     return fail("The tournament could not be created. Please check the setup and try again.");
   }
   if (!firstId) return fail("The tournament could not be created because no valid session was generated.");
+  // Invitees already signed in get the register pop-up within a couple of minutes.
+  forgetCachedTournaments();
   redirect(`/tournaments/${firstId}`);
 }
 

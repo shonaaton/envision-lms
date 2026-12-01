@@ -2,8 +2,8 @@
  * Which pop-up a student sees when they open the portal. Pure; the loading
  * lives in popupService.ts. At most one pop-up per visit, in this order:
  *
- *   0. a tournament the student can still register for (every visit until
- *      they register or it can no longer be joined)
+ *   0. a tournament the account was invited to and can still register for
+ *      (3 times, at least 2 hours apart, until they register)
  *   1. a high-priority admin pop-up
  *   2. the monthly report is ready
  *   3. a new academy achievement (every account, staff too)
@@ -26,6 +26,10 @@ export const ACHIEVEMENT_FRESH_HOURS = 24;
 /** And at most this many times to one person, fewer if they close it or press its button. */
 export const ACHIEVEMENT_MAX_VIEWS = 2;
 export const ACHIEVEMENT_POPUP_LIMIT = 3;
+/** A tournament invitation is shown this many times to one person, unless they register first. */
+export const TOURNAMENT_MAX_VIEWS = 3;
+/** ...and not again within this long of the last showing, so the 3 are spread out. */
+export const TOURNAMENT_VIEW_GAP_MS = 2 * 60 * 60_000;
 
 export type PopupCandidate = {
   key: string;
@@ -41,17 +45,21 @@ export type PopupCandidate = {
   maxViews?: number | null;
 };
 
-export type PopupViewState = { seenCount?: number; dismissedAt?: Date | null; clickedAt?: Date | null };
+export type PopupViewState = { seenCount?: number; lastSeenAt?: Date | null; dismissedAt?: Date | null; clickedAt?: Date | null };
 
 /**
  * Done with: closed or acted on. A recap is a summary, not a call to action,
  * so having seen it once is enough.
  */
-export function isHandled(candidate: Pick<PopupCandidate, "kind" | "maxViews">, view?: PopupViewState | null) {
-  // A tournament invitation comes back on every visit: it is only offered
-  // while the student is not registered, and registering is what ends it.
-  if (candidate.kind === "tournament") return false;
+export function isHandled(candidate: Pick<PopupCandidate, "kind" | "maxViews">, view?: PopupViewState | null, now = new Date()) {
   if (!view) return false;
+  // A tournament invitation is only offered while the account is not
+  // registered. Closing it or pressing its button does not end it: it comes
+  // back until it has been shown 3 times, but never twice within 2 hours.
+  if (candidate.kind === "tournament") {
+    if (Number(view.seenCount || 0) >= TOURNAMENT_MAX_VIEWS) return true;
+    return Boolean(view.lastSeenAt) && now.getTime() - new Date(view.lastSeenAt as Date).getTime() < TOURNAMENT_VIEW_GAP_MS;
+  }
   if (view.dismissedAt || view.clickedAt) return true;
   if (candidate.maxViews && Number(view.seenCount || 0) >= candidate.maxViews) return true;
   return candidate.kind === "recap" && Number(view.seenCount || 0) > 0;
@@ -61,8 +69,8 @@ export function popupRank(kind: PopupKind) {
   return POPUP_KINDS.indexOf(kind);
 }
 
-export function choosePopup(candidates: PopupCandidate[], views: Map<string, PopupViewState>) {
-  const open = candidates.filter((candidate) => !isHandled(candidate, views.get(candidate.key)));
+export function choosePopup(candidates: PopupCandidate[], views: Map<string, PopupViewState>, now = new Date()) {
+  const open = candidates.filter((candidate) => !isHandled(candidate, views.get(candidate.key), now));
   open.sort((a, b) => popupRank(a.kind) - popupRank(b.kind) || time(b.createdAt) - time(a.createdAt));
   return open[0] || null;
 }

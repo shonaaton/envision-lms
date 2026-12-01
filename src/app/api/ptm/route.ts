@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { requirePtmViewer } from "@/lib/ptm/ptmAccess";
 import { ptmErrorResponse } from "@/lib/ptm/ptmHttp";
 import { getPtmSummary, listPtms, requestPtm } from "@/lib/ptm/ptmService";
+import { recordStaffActivity, subjectOf } from "@/lib/staffActivity";
 export const dynamic = "force-dynamic";
 export async function GET(req: Request) {
   const viewer = await requirePtmViewer();
@@ -14,6 +15,11 @@ export async function GET(req: Request) {
 export async function POST(req: Request) {
   const viewer = await requirePtmViewer();
   if (!viewer) return NextResponse.json({ error: "Forbidden" }, { status: 403 });
-  try { return NextResponse.json({ ptm: await requestPtm(viewer, await req.json()) }, { status: 201 }); }
+  try {
+    const ptm: any = await requestPtm(viewer, await req.json());
+    const who = subjectOf(ptm);
+    await recordStaffActivity({ actorId: (viewer as any).id, type: "ptm.created", label: `Requested a PTM${who ? ` for ${who}` : ""}`, targetUserId: ptm?.student?._id || ptm?.student, entityType: "Ptm", entityId: ptm?._id });
+    return NextResponse.json({ ptm }, { status: 201 });
+  }
   catch (error) { return ptmErrorResponse(error); }
 }

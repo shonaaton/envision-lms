@@ -150,9 +150,9 @@ const plans = {
     tagline: "Learn together, grow together",
     duration: "60 minutes per class",
     rows: [
-      ["1 month", "₹3,600", "₹3,000", "8"],
-      ["3 months", "₹9,000", "₹8,000", "24"],
-      ["6 months", "₹16,000", "₹14,000", "48"],
+      ["1 month", "₹4,000", "₹3,000", "8"],
+      ["3 months", "₹12,000", "₹8,000", "24"],
+      ["6 months", "₹24,000", "₹14,000", "48"],
     ] as PriceRow[],
     features: [
       "2 classes per week",
@@ -170,9 +170,9 @@ const plans = {
     tagline: "Personalized attention, faster progress",
     duration: "45 minutes per class",
     rows: [
-      ["1 month", "₹4,500", "₹4,000", "4"],
-      ["3 months", "₹12,000", "₹11,000", "12"],
-      ["6 months", "₹24,000", "₹20,500", "24"],
+      ["1 month", "₹5,500", "₹4,000", "4"],
+      ["3 months", "₹16,500", "₹11,000", "12"],
+      ["6 months", "₹33,000", "₹20,500", "24"],
     ] as PriceRow[],
     features: [
       "1 class per week",
@@ -380,6 +380,12 @@ const faqs = [
   },
 ];
 
+/** Whole-percent saving of a fee row's offer price against its list price. */
+function savePercent([, listPrice, offerPrice]: PriceRow) {
+  const amount = (price: string) => Number(price.replace(/[^\d]/g, ""));
+  return Math.round((1 - amount(offerPrice) / amount(listPrice)) * 100);
+}
+
 /** Poppins draws an unfamiliar ₹ and fallback fonts draw it small, so the sign is drawn to the digits' height. */
 function Rupees({ value }: { value: string }) {
   return value.startsWith("₹") ? (
@@ -576,15 +582,26 @@ export default function BookFreeDemoClassPage() {
                     </span>
                     <div className="format-main">
                       <h3>{format.plan.title}</h3>
+                      <div className="format-was">
+                        <del aria-label={`Was ${format.plan.rows[0][1]}`}>
+                          <Rupees value={format.plan.rows[0][1]} />
+                        </del>
+                        <span className="format-save">Save {savePercent(format.plan.rows[0])}%</span>
+                      </div>
                       <div className="format-price">
                         <strong><Rupees value={format.plan.rows[0][2]} /></strong>
                         <span>/ month</span>
                       </div>
                     </div>
                     <ul className="format-terms" aria-label={`${format.plan.title} longer plans`}>
-                      {format.plan.rows.slice(1).map(([duration, , offer]) => (
+                      {format.plan.rows.slice(1).map(([duration, listPrice, offer]) => (
                         <li key={duration}>
-                          <span>{duration}</span>
+                          <span>
+                            {duration}
+                            <del aria-label={`Was ${listPrice}`}>
+                              <Rupees value={listPrice} />
+                            </del>
+                          </span>
                           <b><Rupees value={offer} /></b>
                         </li>
                       ))}

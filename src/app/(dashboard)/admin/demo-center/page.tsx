@@ -66,6 +66,12 @@ const tabs: Array<{ id: DemoTab; label: string }> = [
   { id: "history", label: "History" },
 ];
 
+// Everything the signup, closed and converted cards and the lead-owner / CRM
+// lookups read from a demo or converted account - not the whole account.
+// A card that starts showing another field needs it added here.
+const DEMO_CENTER_STUDENT_FIELDS =
+  "name username email phone countryCode parentName city country studentLevel createdAt demoExpiresAt accountStatus leadOwner demoLeadDisposition demoLeadDispositionAt demoLeadDispositionReason conversionSetup batches";
+
 function contactNumber(record: { countryCode?: string; phone?: string }) {
   const phone = record.phone?.trim();
   if (!phone) return "No phone";
@@ -844,11 +850,11 @@ export default async function DemoCenterPage({ searchParams }: { searchParams?: 
   const canExportAssessments = await canExportDemoAssessments((session.user as any).id);
   const [allBookings, allDemoStudents, coaches, courses, batches, allConvertedStudents, studentsWithConvertedBooking, allDuplicateFlags] = await Promise.all([
     Booking.find({ bookingType: "demo", ...(salesOwner ? { $or: [{ salesOwner }, { salesOwner: null }] } : {}) }).populate("student instructor assignedCoach", "name email countryCode phone username accountStatus parentName city country studentLevel demoExpiresAt").sort({ createdAt: -1 }).limit(300).lean(),
-    User.find({ role: "student", accountStatus: "demo" }, { passwordHash: 0 }).sort({ createdAt: -1 }).limit(300).lean(),
+    User.find({ role: "student", accountStatus: "demo" }).select(DEMO_CENTER_STUDENT_FIELDS).sort({ createdAt: -1 }).limit(300).lean(),
     User.find({ role: "instructor", isActive: true }, { name: 1, email: 1 }).sort({ name: 1 }).lean(),
     Course.find({ isActive: { $ne: false } }).select("name level").sort({ name: 1 }).lean(),
     Batch.find({ isActive: { $ne: false } }).select("name level").sort({ name: 1 }).lean(),
-    User.find({ role: "student", "conversionSetup.convertedAt": { $exists: true } }, { passwordHash: 0 }).sort({ "conversionSetup.convertedAt": -1 }).limit(300).lean(),
+    User.find({ role: "student", "conversionSetup.convertedAt": { $exists: true } }).select(DEMO_CENTER_STUDENT_FIELDS).sort({ "conversionSetup.convertedAt": -1 }).limit(300).lean(),
     Booking.distinct("student", { bookingType: "demo", demoStatus: "CONVERTED" }),
     // Flagged accounts are not demo bookings, so they are fetched rather than
     // classified out of `bookings` - an account can be flagged before it has

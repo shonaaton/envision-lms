@@ -62,10 +62,15 @@ async function getPreview(params: Record<string, string | string[] | undefined>,
   const planType = paramValue(params, "planType");
   const student = paramValue(params, "student");
 
-  const [invoices, payments, credits] = await Promise.all([
-    Invoice.find(student ? { student } : {}).populate("student plan").sort({ createdAt: -1 }).lean(),
-    Payment.find(student ? { user: student } : {}).populate("user").sort({ createdAt: -1 }).lean(),
-    CreditLedger.find(student ? { student } : {}).populate("student invoice").sort({ createdAt: -1 }).lean(),
+  // Each report shows one of these lists, so only that one is loaded, and a
+  // student or invoice attached to a row brings only the fields it prints.
+  const showsPayments = type === "transaction" || type === "payment";
+  const showsCredits = type === "collection";
+  const showsInvoices = !showsPayments && !showsCredits;
+  const [invoices, payments, credits]: any[][] = await Promise.all([
+    showsInvoices ? Invoice.find(student ? { student } : {}).populate("student", "name username").populate("plan", "name").sort({ createdAt: -1 }).lean() : [],
+    showsPayments ? Payment.find(student ? { user: student } : {}).populate("user", "name username").sort({ createdAt: -1 }).lean() : [],
+    showsCredits ? CreditLedger.find(student ? { student } : {}).populate("student", "name username").populate("invoice", "invoiceNumber").sort({ createdAt: -1 }).lean() : [],
   ]);
 
   const filteredInvoices = (planType ? invoices.filter((invoice: any) => invoice.type === planType) : invoices)
@@ -135,7 +140,7 @@ export default async function FeeReportsPage({ searchParams }: { searchParams?: 
   const currentYear = new Date().getMonth() >= 3 ? new Date().getFullYear() : new Date().getFullYear() - 1;
   const selectedType = REPORTS[paramValue(params, "type", "fee")] ? paramValue(params, "type", "fee") : "fee";
   const selected = REPORTS[selectedType];
-  const students = await User.find({ role: "student" }, { passwordHash: 0 }).sort({ name: 1 }).lean();
+  const students = await User.find({ role: "student" }).select("name username").sort({ name: 1 }).lean();
   const range = resolveReportRange(params);
   const preview = await getPreview({ ...params, type: selectedType }, range);
   const selectedStudent = students.find((student: any) => student._id.toString() === paramValue(params, "student"));

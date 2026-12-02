@@ -704,10 +704,11 @@ export default async function FeeInvoicesPage({ searchParams }: { searchParams?:
   const invoiceFilter = { ...scopeFilter, ...statusFilter };
   const invoiceLimit = selectedStudent || selectedStatus !== "all" ? 1000 : 500;
   const [invoices, scopedStatuses, deletedInvoiceCount, students] = await Promise.all([
-    Invoice.find(invoiceFilter).populate("student plan").sort(selectedStatus === "paid" ? { paidAt: -1, createdAt: -1 } : { createdAt: -1 }).limit(invoiceLimit).lean(),
+    // The rows show only the student's name and username: not the whole account.
+    Invoice.find(invoiceFilter).populate("student", "name username").populate("plan").sort(selectedStatus === "paid" ? { paidAt: -1, createdAt: -1 } : { createdAt: -1 }).limit(invoiceLimit).lean(),
     Invoice.find(scopeFilter, { status: 1, dueDate: 1 }).lean(),
     manager ? DeletedInvoice.countDocuments(scopeFilter) : Promise.resolve(0),
-    manager ? User.find({ role: "student" }, { passwordHash: 0 }).sort({ name: 1 }).lean() : Promise.resolve([]),
+    manager ? User.find({ role: "student" }).select("name username").sort({ name: 1 }).lean() : Promise.resolve([]),
   ]);
   const sendStatus = queryValue(params, "send");
   const banner = sendBanner(sendStatus);

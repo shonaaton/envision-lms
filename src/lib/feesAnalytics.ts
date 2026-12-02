@@ -141,7 +141,9 @@ export async function getFeesAnalytics(options: { from: Date; to: Date; gst: Gst
       isSessionInstance: { $ne: true },
       classroomType: { $ne: "demo" },
     })
-      .select("title students classDate startDate status generatedSessions")
+      // Only each session's date and status are counted below; the full
+      // sessions (saved class summaries included) are far heavier.
+      .select("title students classDate startDate status generatedSessions.scheduledFor generatedSessions.status")
       .lean(),
     DeletedInvoice.find({}).populate("student", "name username").sort({ deletedAt: -1 }).lean(),
     FeePlan.find({}).lean(),

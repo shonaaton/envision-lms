@@ -181,6 +181,9 @@ export async function GET(req: Request) {
       };
 
   const classroomDocs: any[] = await Classroom.find(classroomFilter)
+    // Saved class summaries, the topic plan and removed sessions are never
+    // read here and are most of a classroom's size.
+    .select("-sessionPlan -removedSessions -generatedSessions.summary")
     .populate("coach instructor", "name username")
     .populate("generatedSessions.substituteCoach generatedSessions.assignedCoach", "name username")
     .populate("generatedSessions.students", "name username email")

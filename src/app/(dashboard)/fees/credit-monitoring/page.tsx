@@ -349,9 +349,11 @@ export default async function CreditMonitoringPage({ searchParams }: { searchPar
   const view = selectedView(value(params, "view"));
 
   const [everyAssignment, plans, ledgers] = await Promise.all([
-    FeeAssignment.find(manager ? { type: "credits" } : { type: "credits", student: userId }).populate("student plan").sort({ creditBalance: 1 }).lean(),
+    FeeAssignment.find(manager ? { type: "credits" } : { type: "credits", student: userId }).populate("student", "name username email isActive isPaused deactivatedAt").populate("plan").sort({ creditBalance: 1 }).lean(),
     FeePlan.find(manager ? { type: "credits" } : { type: "credits", isActive: true }).sort({ name: 1 }).lean(),
-    CreditLedger.find(manager ? {} : { student: userId }).populate("student invoice performedBy").sort({ createdAt: -1 }).limit(120).lean(),
+    // Only what the history rows and describeCreditMovements read.
+    CreditLedger.find(manager ? {} : { student: userId })
+      .populate("student", "name").populate("invoice", "payment").populate("performedBy", "name username role").sort({ createdAt: -1 }).limit(120).lean(),
   ]);
 
   // A student who has left or been paused is no longer being taught, so their

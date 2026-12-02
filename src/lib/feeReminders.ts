@@ -89,12 +89,16 @@ function latestDeliveryByRecipient(history: any[]) {
   return result;
 }
 
+// What the reminder list and resolveFeeReminderContact read from a student.
+const REMINDER_STUDENT_FIELDS = "name username email parentName parentEmail phone countryCode isActive isPaused";
+
 export async function getFeeReminderWorkspace(now = new Date()) {
   const [settings, creditAssignments, invoices, history] = await Promise.all([
     AcademySettings.findOne().lean(),
-    FeeAssignment.find({ type: "credits" }).populate("student plan").sort({ creditBalance: 1 }).limit(1000).lean(),
+    FeeAssignment.find({ type: "credits" }).populate("student", REMINDER_STUDENT_FIELDS).populate("plan").sort({ creditBalance: 1 }).limit(1000).lean(),
     Invoice.find({ status: { $in: ["unpaid", "overdue"] }, type: { $ne: "credits" } })
-      .populate("student plan assignment")
+      .populate("student", REMINDER_STUDENT_FIELDS)
+      .populate("plan assignment")
       .sort({ dueDate: 1 })
       .limit(1000)
       .lean(),

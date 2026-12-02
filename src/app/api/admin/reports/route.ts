@@ -152,6 +152,8 @@ export async function GET(req: Request) {
 
   if (type === "classrooms") {
     const classrooms = await Classroom.find({})
+      // Saved class summaries, plans and removed sessions are not reported on.
+      .select("-sessionPlan -removedSessions -generatedSessions.summary")
       .populate("coach instructor students batches", "name")
       .sort({ updatedAt: -1 })
       .lean();
@@ -246,6 +248,8 @@ export async function GET(req: Request) {
     });
   } else if (type === "coaching-hours") {
     const classrooms = await Classroom.find({})
+      // Saved class summaries, plans and removed sessions are not reported on.
+      .select("-sessionPlan -removedSessions -generatedSessions.summary")
       .populate("coach instructor students batches", "name")
       .populate("generatedSessions.substituteCoach generatedSessions.conductedBy generatedSessions.assignedCoach", "name")
       .sort({ updatedAt: -1 })

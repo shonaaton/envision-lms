@@ -102,6 +102,10 @@ const TIER_COLORS: Record<string, { bar: string; hex: string }> = {
 const OTHER_TIER_COLOR = { bar: "bg-slate-400", hex: "#94a3b8" };
 
 const DAY = 24 * 60 * 60 * 1000;
+// Fields no dashboard card reads but that make a classroom document heavy: each
+// past session's saved live-class summary, the topic plan and the log of
+// removed sessions. Every classroom load on this page leaves them out.
+const DASHBOARD_CLASSROOM_OMIT = "-sessionPlan -removedSessions -generatedSessions.summary";
 
 type DashboardSearchParams = {
   // Outcome of Assign Demo on the demo leads panel.
@@ -1203,6 +1207,7 @@ async function StudentDashboard({ userId, joinAllowed }: { userId: string; joinA
   const [student, classrooms, homework, submissions, tournaments, rewards, attendance, conversations, messages, studentInvoices] = await Promise.all([
     User.findById(userId).populate("batches", "name level").lean(),
     Classroom.find({ students: userId, isActive: { $ne: false }, isSessionInstance: { $ne: true }, ...visibleClassroomFilter({ role: "student", userId }) })
+      .select(DASHBOARD_CLASSROOM_OMIT)
       .populate("coach instructor", "name username")
       .populate("generatedSessions.substituteCoach generatedSessions.assignedCoach", "name username")
       .populate("batches", "name")
@@ -1222,9 +1227,14 @@ async function StudentDashboard({ userId, joinAllowed }: { userId: string; joinA
         { "access.allActiveStudents": true },
         { participants: userId },
       ],
-    }).sort({ startAt: 1 }).limit(6).lean(),
-    StudentReward.find({ student: userId }).lean(),
-    Attendance.find({ "records.student": userId }).lean(),
+    })
+      // The card shows only these; a live event also carries its chat,
+      // standings and rounds, which are far too heavy to fetch for a card.
+      .select("_id name startAt type status")
+      .sort({ startAt: 1 }).limit(6).lean(),
+    StudentReward.find({ student: userId }).select("xp coins badge").lean(),
+    // Only the attendance percentage reads these: whose record, and its status.
+    Attendance.find({ "records.student": userId }).select("classroom records.student records.status").lean(),
     AskCoachConversation.find({ $or: [{ student: userId }, { "participants.user": userId }] }).sort({ updatedAt: -1 }).limit(6).lean(),
     AskCoachMessage.find({ receiver: userId }).sort({ createdAt: -1 }).limit(10).lean(),
     Invoice.find({ student: userId, status: { $in: ["draft", "unpaid", "overdue"] } }).sort({ dueDate: 1 }).limit(6).lean(),
@@ -1646,6 +1656,7 @@ async function CoachDashboard({ userId, searchParams, joinAllowed }: { userId: s
       isSessionInstance: { $ne: true },
       ...visibleClassroomFilter({ role: "instructor", userId }),
     })
+      .select(DASHBOARD_CLASSROOM_OMIT)
       .populate("coach instructor", "name username email")
       .populate("generatedSessions.substituteCoach generatedSessions.assignedCoach", "name username email")
       .populate("students", "name username email")
@@ -1925,12 +1936,14 @@ async function CoachDashboardV2({ userId, searchParams, joinAllowed }: { userId:
       isSessionInstance: { $ne: true },
       ...visibleClassroomFilter({ role: "instructor", userId }),
     })
+      .select(DASHBOARD_CLASSROOM_OMIT)
       .populate("coach instructor", "name username email")
       .populate("generatedSessions.substituteCoach generatedSessions.assignedCoach", "name username email")
       .populate("students", "name username email")
       .populate("batches", "name")
       .lean(),
-    Homework.find({ instructor: userId }).sort({ dueAt: 1, createdAt: -1 }).limit(6).lean(),
+    // Only counted on this card, so only the ids come back - not every puzzle.
+    Homework.find({ instructor: userId }).select("_id").sort({ dueAt: 1, createdAt: -1 }).limit(6).lean(),
     AskCoachMessage.countDocuments({ receiver: userId, status: { $ne: "deleted" }, "readBy.user": { $ne: userId } }),
   ]);
   const classrooms = classroomDocs.map((classroom: any) => limitClassroomToCoachSessions(classroom, userId));
@@ -2418,6 +2431,7 @@ export default async function DashboardPage({ searchParams }: { searchParams: Da
           .lean()
       : [],
     needsClassrooms ? Classroom.find({ isSessionInstance: { $ne: true }, ...visibleClassroomFilter({ role, userId, isSuperAdmin }) })
+      .select(DASHBOARD_CLASSROOM_OMIT)
       .populate("coach instructor", "name username email")
       .populate("generatedSessions.substituteCoach generatedSessions.assignedCoach", "name username email")
       .populate("students", "name username email")

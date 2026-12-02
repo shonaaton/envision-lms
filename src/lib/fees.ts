@@ -112,6 +112,9 @@ export async function createPublicInvoiceUrl(invoiceId: string) {
 export async function updateLateFees(now = new Date()) {
   const overdue = await Invoice.find({
     status: { $in: ["unpaid", "overdue"] },
+    // overdueInvoiceUpdate never changes an invoice that is not yet past due,
+    // so those are not loaded at all (this runs on every fees page view).
+    dueDate: { $lt: now },
   }).populate("plan");
 
   for (const invoice of overdue) {
@@ -322,8 +325,18 @@ export async function setStandingDiscount(input: {
 }
 
 export async function ensureMonthlyInvoices(now = new Date()) {
-  const monthlyAssignments = await FeeAssignment.find({ type: "monthly" }).populate("plan student").lean();
+  const monthlyAssignments = await FeeAssignment.find({ type: "monthly" })
+    .populate("plan")
+    .populate("student", "isActive isPaused role")
+    .lean();
   const horizon = new Date(now.getTime() + 3 * DAY);
+  // Every monthly invoice these assignments already have, in one query. This
+  // runs on every fees page view; it used to ask once per student per month.
+  const existingKeys = new Set(
+    (await Invoice.find({ assignment: { $in: (monthlyAssignments as any[]).map((assignment) => assignment._id) }, type: "monthly" })
+      .select("assignment dueDate")
+      .lean() as any[]).map((invoice) => `${String(invoice.assignment)}:${new Date(invoice.dueDate).getTime()}`)
+  );
   for (const assignment of monthlyAssignments as any[]) {
     const student = assignment.student;
     const studentId = student?._id?.toString?.() || student?.toString?.() || "";
@@ -342,12 +355,9 @@ export async function ensureMonthlyInvoices(now = new Date()) {
       const dueDate = monthlyDueDate(start, offset);
       if (dueDate > horizon) continue;
       if (deletedDueDateKeys.has(dueDate.getTime())) continue;
-      const exists = await Invoice.exists({
-        assignment: assignment._id,
-        type: "monthly",
-        dueDate,
-      });
-      if (!exists) {
+      const key = `${String(assignment._id)}:${dueDate.getTime()}`;
+      if (!existingKeys.has(key)) {
+        existingKeys.add(key);
         await createInvoice({
           student: studentId,
           plan: assignment.plan._id.toString(),

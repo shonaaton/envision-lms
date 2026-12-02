@@ -82,6 +82,9 @@ export async function GET(req: Request) {
   const attendanceEnd = kind === "pending" ? selectedDateEnd : now;
 
   const classroomDocs: any[] = await Classroom.find({ isSessionInstance: { $ne: true } })
+    // Saved class summaries, the topic plan and removed sessions are never
+    // read here and are most of a classroom's size.
+    .select("-sessionPlan -removedSessions -generatedSessions.summary")
     .populate("coach instructor", "name username email")
     .populate("generatedSessions.substituteCoach generatedSessions.assignedCoach", "name username email")
     .populate("batches", "name")

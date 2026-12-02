@@ -72,6 +72,8 @@ export default async function AdminReportsPage() {
     User.find({ role: "instructor", isActive: { $ne: false } }, { name: 1, username: 1, email: 1 }).sort({ name: 1 }).lean(),
   ]);
   const classroomDocs = await Classroom.find({ isSessionInstance: { $ne: true } })
+    // Saved class summaries, plans and removed sessions are not reported on.
+    .select("-sessionPlan -removedSessions -generatedSessions.summary")
     .populate("coach instructor students batches", "name")
     .lean();
   const sessionRows = flattenScheduledSessions(classroomDocs);

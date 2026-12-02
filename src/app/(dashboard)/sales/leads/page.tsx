@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
-import { AlarmClock, Handshake, Search } from "lucide-react";
+import { AlarmClock, Handshake, Megaphone, Search } from "lucide-react";
 import { AddDemoLeadForm, type AddLeadFormState } from "@/components/sales/AddDemoLeadForm";
 import { DemoLeadsSheet, type DemoLeadSheetRow, type ReminderFormState } from "@/components/sales/DemoLeadsSheet";
 import { academyDateKey, academyDateTime, academyDateTimeLocalInput, parseAcademyDateTimeLocal } from "@/lib/academyTime";
@@ -20,6 +20,7 @@ import {
   getDemoLeads,
   getMyDemoLeadReminders,
   logDemoLeadCall,
+  manageDemoLeadNurture,
   parseDemoLeadFilters,
   reassignDemoLead,
   sendDemoLeadWhatsApp,
@@ -32,11 +33,18 @@ import {
   DEMO_AGE_GROUPS,
   DEMO_CHILD_LEVELS,
   DEMO_LEAD_STAGES,
+  DEMO_LEAD_TIERS,
   MANUAL_LEAD_SOURCES,
   demoAgeGroupLabel,
   demoChildLevelLabel,
+  demoCoachingFormatLabel,
+  demoFeeComfortLabel,
+  demoGoalLabel,
   demoLeadStageLabel,
+  demoLeadTierLabel,
+  demoStartTimelineLabel,
 } from "@/lib/demoRequest";
+import { NURTURE_STEPS } from "@/lib/demoNurtureRules";
 import { LEAD_CHANNELS } from "@/lib/leadSource";
 import { logSalesAction, logSalesView, requireSalesViewer } from "@/lib/salesAudit";
 
@@ -109,12 +117,12 @@ async function addLead(previous: AddLeadFormState, formData: FormData): Promise<
     owner: text("owner"),
   });
   if (!result.ok) {
-    const existingHref = result.existingId ? demoLeadsHref({ stage: "all", owner: "all", query: "", channel: "all", lead: result.existingId }) : "";
+    const existingHref = result.existingId ? demoLeadsHref({ stage: "all", owner: "all", query: "", channel: "all", tier: "all", lead: result.existingId }) : "";
     return { error: result.error, existingHref };
   }
   logSalesAction(viewer.sales, `${viewer.sales.name} added a demo lead by hand`, { lead: result.id });
   revalidatePath("/sales/leads");
-  redirect(demoLeadsHref({ stage: "all", owner: "all", query: "", channel: "all", lead: result.id }));
+  redirect(demoLeadsHref({ stage: "all", owner: "all", query: "", channel: "all", tier: "all", lead: result.id }));
 }
 
 /** Edit details: corrections and missing information, checked and logged in updateDemoLeadDetails. */
@@ -153,6 +161,20 @@ async function sendWhatsApp(previous: ReminderFormState, formData: FormData): Pr
   const result = await sendDemoLeadWhatsApp(viewer.lead, lead, which);
   if (!result.ok) return { ...previous, error: result.error };
   logSalesAction(viewer.sales, `${viewer.sales.name} sent the ${which === "welcome" ? "welcome" : "fee PDF"} WhatsApp to a demo lead`, { lead, which });
+  revalidatePath("/sales/leads");
+  return { error: "", saved: previous.saved + 1 };
+}
+
+/** Nurture sequence buttons: start, restart, stop, or send the next message now. */
+async function nurtureAction(previous: ReminderFormState, formData: FormData): Promise<ReminderFormState> {
+  "use server";
+  const viewer = await crmViewer();
+  if (!viewer?.canManage) return { ...previous, error: "You do not have permission to message this lead." };
+  const lead = String(formData.get("lead") || "");
+  const action = String(formData.get("action") || "");
+  const result = await manageDemoLeadNurture(viewer.lead, lead, action);
+  if (!result.ok) return { ...previous, error: result.error };
+  logSalesAction(viewer.sales, `${viewer.sales.name} changed a demo lead's nurture sequence (${action})`, { lead, action });
   revalidatePath("/sales/leads");
   return { error: "", saved: previous.saved + 1 };
 }
@@ -255,7 +277,7 @@ export default async function DemoLeadsPage({ searchParams }: { searchParams: Re
   logSalesView(viewer.sales, "contactEnquiries", { surface: "demoLeads", stage: filters.stage, results: data.rows.length });
 
   const { seesAll } = viewer.lead;
-  const filtered = Boolean(filters.query) || filters.owner !== "all" || filters.channel !== "all" || Boolean(filters.lead);
+  const filtered = Boolean(filters.query) || filters.owner !== "all" || filters.channel !== "all" || Boolean(filters.lead) || filters.tier !== "all";
 
   // Reminder quick picks and the earliest time the box accepts, in IST like everything else here.
   const now = new Date();
@@ -282,6 +304,36 @@ export default async function DemoLeadsPage({ searchParams }: { searchParams: Re
       verification: row.manual ? "manual" : row.whatsappVerified ? "verified" : row.otpFailed ? "failed" : "unverified",
       age: demoAgeGroupLabel(row.ageGroup),
       level: demoChildLevelLabel(row.childLevel),
+      childName: row.childName,
+      tier: row.leadTier,
+      tierLabel: demoLeadTierLabel(row.leadTier),
+      urgent: row.leadUrgent,
+      answers: {
+        goal: demoGoalLabel(row.goal),
+        format: demoCoachingFormatLabel(row.coachingFormat),
+        fees: demoFeeComfortLabel(row.feeComfort),
+        start: demoStartTimelineLabel(row.startTimeline),
+        parentConfirmed: row.parentConfirmed,
+      },
+      nurture: {
+        status: row.nurture.status,
+        summary:
+          row.nurture.status === "active"
+            ? `Running: message ${row.nurture.nextStep + 1} of ${NURTURE_STEPS.length} (${row.nurture.nextTitle})${row.nurture.nextDueAt ? ` due ${when(row.nurture.nextDueAt)}` : ""}`
+            : row.nurture.status === "completed"
+              ? "Finished: all messages done"
+              : row.nurture.status === "stopped"
+                ? `Stopped: ${row.nurture.stopReason || "no reason noted"}`
+                : row.nurture.optedOut
+                  ? "Not running: the parent asked to stop"
+                  : "Not started",
+        sent: row.nurture.sent.map((entry) => ({
+          label: `${entry.title}: ${entry.ok ? "sent" : entry.skipped ? "skipped (template off)" : `not sent (${entry.error || "error"})`}${entry.at ? ` · ${when(entry.at)}` : ""}`,
+          ok: entry.ok,
+        })),
+        booked: row.nurture.bookTappedAt ? when(row.nurture.bookTappedAt) : "",
+        optedOut: row.nurture.optedOut,
+      },
       classPreference: contactInterestLabel(row.interest),
       callTime: row.preferredTime,
       demoSlot: row.demoSlot,
@@ -344,7 +396,12 @@ export default async function DemoLeadsPage({ searchParams }: { searchParams: Re
           <div className="inline-flex items-center gap-2 rounded-full bg-amber-100 px-3 py-1 text-xs font-black uppercase tracking-[0.18em] text-amber-700">
             <Handshake size={14} /> Demo Leads CRM
           </div>
-          <h1 className="mt-2 text-3xl font-black text-brand">Demo Leads</h1>
+          <div className="mt-2 flex flex-wrap items-center justify-between gap-3">
+            <h1 className="text-3xl font-black text-brand">Demo Leads</h1>
+            <Link href="/sales/leads/nurture" className="btn-outline inline-flex items-center gap-2 text-sm">
+              <Megaphone size={16} /> Nurture campaign
+            </Link>
+          </div>
           <p className="mt-1 text-sm text-slate-600">
             {seesAll
               ? "Every lead from the free demo form or added by hand, shared between the salespeople in turn."
@@ -370,7 +427,7 @@ export default async function DemoLeadsPage({ searchParams }: { searchParams: Re
               {myReminders.map((reminder) => (
                 <li key={reminder.id}>
                   <Link
-                    href={demoLeadsHref({ stage: "all", owner: "all", query: "", channel: "all", lead: reminder.leadId })}
+                    href={demoLeadsHref({ stage: "all", owner: "all", query: "", channel: "all", tier: "all", lead: reminder.leadId })}
                     title={reminder.note || undefined}
                     className={`block rounded-lg border px-3 py-1.5 text-xs ${reminder.due ? "border-rose-300 bg-white text-rose-800" : "border-amber-200 bg-white text-slate-800"} hover:border-brand`}
                   >
@@ -394,6 +451,20 @@ export default async function DemoLeadsPage({ searchParams }: { searchParams: Re
                 }`}
               >
                 {stage === "all" ? "All" : demoLeadStageLabel(stage)} ({data.stageCounts[stage]})
+              </Link>
+            ))}
+          </nav>
+
+          <nav aria-label="Filter by lead type" className="mt-3 flex flex-wrap gap-2">
+            {[{ value: "all", label: "Every lead type" }, ...DEMO_LEAD_TIERS, { value: "urgent", label: "Starting within 7 days" }].map((tier) => (
+              <Link
+                key={tier.value}
+                href={demoLeadsHref(filters, { tier: tier.value, lead: "" })}
+                className={`rounded-full border px-3 py-1 text-xs font-bold transition ${
+                  filters.tier === tier.value ? "border-brand bg-brand/10 text-brand" : "border-slate-200 bg-white text-slate-600 hover:border-brand/40"
+                }`}
+              >
+                {tier.label}
               </Link>
             ))}
           </nav>
@@ -441,9 +512,10 @@ export default async function DemoLeadsPage({ searchParams }: { searchParams: Re
               </select>
             </label>
             {filters.stage !== "all" ? <input type="hidden" name="stage" value={filters.stage} /> : null}
+            {filters.tier !== "all" ? <input type="hidden" name="tier" value={filters.tier} /> : null}
             <button type="submit" className="btn-primary h-11">Apply</button>
             {filtered ? (
-              <Link href={demoLeadsHref(filters, { query: "", owner: "all", channel: "all", lead: "" })} className="btn-outline h-11">Clear</Link>
+              <Link href={demoLeadsHref(filters, { query: "", owner: "all", channel: "all", lead: "", tier: "all" })} className="btn-outline h-11">Clear</Link>
             ) : null}
           </form>
         </section>
@@ -473,6 +545,7 @@ export default async function DemoLeadsPage({ searchParams }: { searchParams: Re
               deleteLead={deleteLead}
               logCall={logCall}
               sendWhatsApp={sendWhatsApp}
+              nurtureAction={nurtureAction}
               setReminder={setReminder}
               cancelReminder={cancelReminder}
               reminderMin={academyDateTimeLocalInput(now)}

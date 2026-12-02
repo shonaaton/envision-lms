@@ -65,7 +65,8 @@ export const BROCHURES = {
 export function demoLeadBrochures(childLevel?: string | null): DemoLeadBrochure[] {
   const level = String(childLevel || "");
   const india =
-    level === "plays_tournaments" || level === "advanced"
+    // tournament_player: the assessment form's "Participates in tournaments / has a rating" (2026-12-02).
+    level === "tournament_player" || level === "plays_tournaments" || level === "advanced"
       ? BROCHURES.semiProPro
       : level === "fide_rated"
         ? BROCHURES.masters

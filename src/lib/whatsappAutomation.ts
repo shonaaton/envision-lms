@@ -5,6 +5,18 @@ import { renderWhatsAppTemplatePreview, resolveWhatsAppMetaTemplateName } from "
 import { isWhatsAppAutomationTemplateEnabled } from "@/lib/whatsappAutomationSettings";
 import { WhatsAppMessage } from "@/models/WhatsApp";
 import { User } from "@/models/User";
+import { isPromotionalTemplate } from "@/lib/messagingOptOutRules";
+
+// Lazy so this widely imported file does not pull the opt-out model into every caller's graph.
+async function numberOptedOut(recipient: string) {
+  try {
+    const { isPromotionallyOptedOut } = await import("@/lib/messagingOptOut");
+    return await isPromotionallyOptedOut(recipient);
+  } catch (error) {
+    console.error("opt-out lookup failed", error);
+    return false;
+  }
+}
 
 export type WhatsAppSendResult = {
   ok: boolean;
@@ -469,6 +481,16 @@ export async function sendWhatsAppTemplateMessage(input: WhatsAppTemplateInput) 
   }
 
   const { testMode, recipient } = resolveRecipient(input.to, input.testMode, countryCode);
+  // Promotional templates never go to a number that opted out (lib/messagingOptOut.ts).
+  if (isPromotionalTemplate(input.templateName) && (await numberOptedOut(recipient))) {
+    return {
+      ok: true,
+      delivered: false,
+      skipped: true,
+      recipient,
+      debug: { reason: "recipient_opted_out_of_promotional_messages", templateName: input.templateName },
+    };
+  }
   const bodyParameters = normalizeTemplateBodyParameters(input.bodyParameters || input.templateVariables || []);
   const metaTemplateName = resolveWhatsAppMetaTemplateName(input.templateName);
   if (!input.bypassN8n) {

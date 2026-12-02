@@ -2,10 +2,19 @@
 
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
-import { ChevronDown, Clock3, Loader2, Mail, MessageCircle, UserRound } from "lucide-react";
-import { ONLINE_INTEREST } from "@/lib/contactEnquiries";
+import { Baby, ChevronDown, Clock3, Loader2, MessageCircle, UserRound } from "lucide-react";
 import { captureLeadSource, readLeadSource } from "@/lib/leadSource";
-import { DEMO_AGE_GROUPS, DEMO_CHILD_LEVELS, DEMO_THANKS_PATH, DEMO_THANKS_STORAGE_KEY } from "@/lib/demoRequest";
+import {
+  DEMO_AGE_GROUPS,
+  DEMO_CHILD_LEVELS,
+  DEMO_COACHING_FORMATS,
+  DEMO_FEE_COMFORT,
+  DEMO_GOALS,
+  DEMO_START_TIMELINES,
+  DEMO_STARTING_FEE,
+  DEMO_THANKS_PATH,
+  DEMO_THANKS_STORAGE_KEY,
+} from "@/lib/demoRequest";
 import { DIAL_CODES, dialCodeEntry, exactPhoneNumberProblem } from "@/lib/phoneCountryCodes";
 import { LEGAL_LINKS } from "@/lib/publicLinks";
 import { trackConversion } from "@/lib/siteAnalytics";
@@ -14,13 +23,17 @@ const CODE_LENGTH = 6;
 
 const initialForm = {
   parentName: "",
-  email: "",
   countryCode: "+91",
   phone: "",
+  childName: "",
   ageGroup: "",
   childLevel: "",
-  interest: "",
+  goal: "",
+  coachingFormat: "",
+  feeComfort: "",
+  startTimeline: "",
   preferredTime: "",
+  parentConfirmed: false,
   website: "",
 };
 
@@ -36,9 +49,46 @@ async function post(url: string, body: unknown) {
   return { ok: response.ok, payload };
 }
 
+/** One single-select question, as a stacked list of answers: they are full sentences, too long for chips. */
+function Options({
+  name,
+  label,
+  options,
+  value,
+  onChange,
+  hint,
+}: {
+  name: string;
+  label: string;
+  options: ReadonlyArray<{ value: string; label: string }>;
+  value: string;
+  onChange: (value: string) => void;
+  hint?: string;
+}) {
+  return (
+    <fieldset className="dform-field dform-wide">
+      <legend>
+        {label} <span aria-hidden="true">*</span>
+      </legend>
+      {hint ? <small className="dform-hint">{hint}</small> : null}
+      <div className="dform-options">
+        {options.map((item) => (
+          <label className="dform-option" key={item.value}>
+            <input type="radio" name={name} required value={item.value} checked={value === item.value} onChange={() => onChange(item.value)} />
+            <span>{item.label}</span>
+          </label>
+        ))}
+      </div>
+    </fieldset>
+  );
+}
+
 /**
- * The free demo form, then the WhatsApp code, then on to the thank-you page,
- * where the family picks a demo slot.
+ * The child's assessment form (2026-12-02, Form Optimization guide: its ten
+ * parent-facing questions in its order, every qualification question
+ * required, the starting fee shown before submit; question 8 has two answers,
+ * the "lower-priced option" one removed at the user's request), then the
+ * WhatsApp code, then on to the thank-you page, where the family picks a slot.
  *
  * The real rules live in `demoRequestSchema` on the server, so what this shows
  * as an error is what the server said. The details stay in state through the
@@ -188,8 +238,8 @@ export default function DemoRequestForm({ embedded = false, titleId }: { embedde
         <div className="dform-head">
           <Title id={titleId} className="dform-title">Check your WhatsApp</Title>
           <p>
-            We sent a {CODE_LENGTH}-digit code to <strong>{sentTo}</strong>. Enter it here to send your request: we receive it only once the
-            code is entered.
+            We sent a {CODE_LENGTH}-digit code to <strong>{sentTo}</strong>. Enter it here to send your enquiry: we receive it only once the code is
+            entered.
           </p>
         </div>
         <form
@@ -247,13 +297,16 @@ export default function DemoRequestForm({ embedded = false, titleId }: { embedde
   return (
     <section className="dform-card" ref={card}>
       <div className="dform-head">
-        <Title id={titleId} className="dform-title">Please share your details</Title>
-        <p>Let&apos;s get your child started on their chess journey!</p>
+        <Title id={titleId} className="dform-title">Book Your Child&apos;s Chess Assessment</Title>
+        <p>
+          For parents interested in structured online chess coaching. Share a few details about your child so our team can recommend the right learning
+          programme and arrange an assessment.
+        </p>
       </div>
       <form className="dform-fields" onSubmit={submitDetails}>
         <div className="dform-field">
           <label htmlFor="demo-name">
-            Parent&apos;s full name <span aria-hidden="true">*</span>
+            Parent / Guardian&apos;s Full Name <span aria-hidden="true">*</span>
           </label>
           <div className="dform-input">
             <UserRound size={18} aria-hidden="true" />
@@ -262,7 +315,7 @@ export default function DemoRequestForm({ embedded = false, titleId }: { embedde
               required
               maxLength={80}
               autoComplete="name"
-              placeholder="Enter your full name"
+              placeholder="Please enter your full name"
               value={form.parentName}
               onChange={(event) => update("parentName", event.target.value)}
             />
@@ -270,30 +323,8 @@ export default function DemoRequestForm({ embedded = false, titleId }: { embedde
         </div>
 
         <div className="dform-field">
-          <label htmlFor="demo-email">
-            Email address <span aria-hidden="true">*</span>
-          </label>
-          <div className="dform-input">
-            <Mail size={18} aria-hidden="true" />
-            <input
-              id="demo-email"
-              type="email"
-              required
-              maxLength={120}
-              inputMode="email"
-              autoComplete="email"
-              autoCapitalize="none"
-              spellCheck={false}
-              placeholder="Enter your email address"
-              value={form.email}
-              onChange={(event) => update("email", event.target.value)}
-            />
-          </div>
-        </div>
-
-        <div className="dform-field">
           <label htmlFor="demo-phone">
-            WhatsApp number <span aria-hidden="true">*</span>
+            Parent / Guardian&apos;s WhatsApp Number <span aria-hidden="true">*</span>
           </label>
           <div className="dform-phone">
             {/* The native list shows country names, while the closed control shows only the code. */}
@@ -323,68 +354,88 @@ export default function DemoRequestForm({ embedded = false, titleId }: { embedde
               />
             </div>
           </div>
-          <small>We will send a code to this number on WhatsApp. Your request is sent once you enter it.</small>
+          <small>Enter an active number that our admissions team can use to contact you. Change the country code if needed.</small>
         </div>
 
-        <fieldset className="dform-field">
-          <legend>
-            Child&apos;s age <span aria-hidden="true">*</span>
-          </legend>
-          <div className="dform-chips">
-            {DEMO_AGE_GROUPS.map((item) => (
-              <label className="dform-chip" key={item.value}>
-                <input type="radio" name="ageGroup" required value={item.value} checked={form.ageGroup === item.value} onChange={() => update("ageGroup", item.value)} />
-                <span>{item.label}</span>
-              </label>
-            ))}
+        <div className="dform-field">
+          <label htmlFor="demo-child">
+            Child&apos;s Name <span aria-hidden="true">*</span>
+          </label>
+          <div className="dform-input">
+            <Baby size={18} aria-hidden="true" />
+            <input
+              id="demo-child"
+              required
+              maxLength={60}
+              autoComplete="off"
+              placeholder="Please enter your child's first name"
+              value={form.childName}
+              onChange={(event) => update("childName", event.target.value)}
+            />
           </div>
-        </fieldset>
-
-        <fieldset className="dform-field">
-          <legend>
-            Student level <span aria-hidden="true">*</span>
-          </legend>
-          <div className="dform-chips">
-            {DEMO_CHILD_LEVELS.map((item) => (
-              <label className="dform-chip" key={item.value}>
-                <input type="radio" name="childLevel" required value={item.value} checked={form.childLevel === item.value} onChange={() => update("childLevel", item.value)} />
-                <span>{item.label}</span>
-              </label>
-            ))}
-          </div>
-        </fieldset>
-
-        {/* One choice, and it starts unticked: choosing it is how a parent
-            confirms this free demo is for online classes. */}
-        <fieldset className="dform-field">
-          <legend>
-            Class preference <span aria-hidden="true">*</span>
-          </legend>
-          <div className="dform-chips">
-            <label className="dform-chip">
-              <input
-                type="radio"
-                name="interest"
-                required
-                value={ONLINE_INTEREST}
-                checked={form.interest === ONLINE_INTEREST}
-                onChange={() => update("interest", ONLINE_INTEREST)}
-              />
-              <span>Online classes</span>
-            </label>
-          </div>
-          <small>This free demo is for online classes only.</small>
-        </fieldset>
+        </div>
 
         <div className="dform-field">
-          <label htmlFor="demo-time">
-            Convenient time to connect <span aria-hidden="true">*</span>
+          <label htmlFor="demo-age">
+            Child&apos;s Age <span aria-hidden="true">*</span>
           </label>
+          <div className="dform-input dform-select">
+            <select id="demo-age" required value={form.ageGroup} onChange={(event) => update("ageGroup", event.target.value)}>
+              <option value="" disabled>
+                Select your child&apos;s age
+              </option>
+              {DEMO_AGE_GROUPS.map((item) => (
+                <option key={item.value} value={item.value}>
+                  {item.label}
+                </option>
+              ))}
+            </select>
+            <ChevronDown size={16} aria-hidden="true" />
+          </div>
+        </div>
+
+        <Options
+          name="childLevel"
+          label="What is your child's current chess level?"
+          options={DEMO_CHILD_LEVELS}
+          value={form.childLevel}
+          onChange={(value) => update("childLevel", value)}
+        />
+        <Options
+          name="goal"
+          label="What would you like your child to achieve through chess?"
+          options={DEMO_GOALS}
+          value={form.goal}
+          onChange={(value) => update("goal", value)}
+        />
+        <Options
+          name="coachingFormat"
+          label="Which coaching format are you interested in?"
+          options={DEMO_COACHING_FORMATS}
+          value={form.coachingFormat}
+          onChange={(value) => update("coachingFormat", value)}
+        />
+        <Options
+          name="feeComfort"
+          label="Are you comfortable with the programme fees?"
+          options={DEMO_FEE_COMFORT}
+          value={form.feeComfort}
+          onChange={(value) => update("feeComfort", value)}
+        />
+        <Options
+          name="startTimeline"
+          label="When are you looking to start?"
+          options={DEMO_START_TIMELINES}
+          value={form.startTimeline}
+          onChange={(value) => update("startTimeline", value)}
+        />
+
+        <div className="dform-field dform-wide">
+          <label htmlFor="demo-time">Best time to call you (optional)</label>
           <div className="dform-input">
             <Clock3 size={18} aria-hidden="true" />
             <input
               id="demo-time"
-              required
               maxLength={80}
               placeholder="e.g., 4:00 PM - 5:00 PM"
               value={form.preferredTime}
@@ -392,6 +443,19 @@ export default function DemoRequestForm({ embedded = false, titleId }: { embedde
             />
           </div>
         </div>
+
+        <fieldset className="dform-field dform-wide">
+          <legend>
+            Parent / Guardian Confirmation <span aria-hidden="true">*</span>
+          </legend>
+          <label className="dform-confirm">
+            <input type="checkbox" required checked={form.parentConfirmed} onChange={(event) => update("parentConfirmed", event.target.checked)} />
+            <span>
+              I am the child&apos;s parent or legal guardian and I am submitting this enquiry on their behalf. I understand that this assessment is for
+              families considering paid chess coaching.
+            </span>
+          </label>
+        </fieldset>
 
         {/* Hidden from people; a bot that fills it is answered as a success and dropped. */}
         <div className="dform-trap" aria-hidden="true">
@@ -408,13 +472,18 @@ export default function DemoRequestForm({ embedded = false, titleId }: { embedde
         ) : null}
 
         <div className="dform-submit">
+          {/* The guide: show the monthly starting price before the final submit, never only after the demo. */}
+          <p className="dform-price">
+            Coaching starts at <strong>{DEMO_STARTING_FEE} per month</strong> (group) and <strong>₹4,000 per month</strong> (individual).
+          </p>
           <button className="dform-btn" type="submit" disabled={busy}>
             {busy ? <Loader2 className="dform-spin" size={18} aria-hidden="true" /> : null}
-            Submit details
+            Book My Child&apos;s Assessment
           </button>
           <p className="dform-legal">
-            By submitting, you agree to our <a href={LEGAL_LINKS.privacy}>Privacy Policy</a> and <a href={LEGAL_LINKS.terms}>Terms</a>, and to hear from us on
-            WhatsApp.
+            By submitting, you agree to our <a href={LEGAL_LINKS.privacy}>Privacy Policy</a> and <a href={LEGAL_LINKS.terms}>Terms</a>, and that Envision Chess
+            Academy may contact you on WhatsApp or phone about this enquiry, including information about our coaching programme. We will send a code to your
+            WhatsApp to confirm the number. Reply STOP on WhatsApp at any time to stop programme updates.
           </p>
         </div>
       </form>

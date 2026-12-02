@@ -1,8 +1,9 @@
 import type { NextApiRequest, NextApiResponse } from "next";
 import { dbConnect } from "@/lib/db";
 import { findWhatsAppUserByPhone, normalizeWhatsAppNumber } from "@/lib/whatsappAutomation";
-import { handleOptOutReply } from "@/lib/engagement/optOut";
+import { handlePromotionalOptOutText } from "@/lib/messagingOptOut";
 import { handleDemoLeadButtonReply } from "@/lib/demoLeadWhatsApp";
+import { handleNurtureButtonReply } from "@/lib/demoNurture";
 import { handleOfflineLeadButtonReply } from "@/lib/offlineLeads";
 import { WhatsAppMessage } from "@/models/WhatsApp";
 import { whatsAppDeliveryUpdate } from "@/lib/whatsappDeliveryStatus";
@@ -168,6 +169,7 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
         );
         // First delivery only - see app/api/webhooks/whatsapp/route.ts.
         // "Confirm call-back" on the new-lead welcome (src/lib/demoLeadWhatsApp.ts). First delivery only.
+        let nurtureButton = false;
         if (stored.upsertedCount && (message.type === "button" || message.type === "interactive")) {
           await handleOfflineLeadButtonReply(message).catch((error) => {
             console.error("WhatsApp offline lead button handling failed", { error, phoneNumber });
@@ -175,9 +177,17 @@ export default async function handler(req: NextApiRequest, res: NextApiResponse)
           await handleDemoLeadButtonReply(message).catch((error) => {
             console.error("WhatsApp demo lead button handling failed", { error, phoneNumber });
           });
+          // "Book assessment" / "Stop updates" on the nurture sequence (src/lib/demoNurture.ts).
+          nurtureButton = await handleNurtureButtonReply(message).catch((error) => {
+            console.error("WhatsApp nurture button handling failed", { error, phoneNumber });
+            return false;
+          });
         }
-        if (stored.upsertedCount && (message.type === "text" || message.type === "button")) {
-          await handleOptOutReply(phoneNumber, messageText(message)).catch((error) => {
+        // STOP / START from anyone: one opt-out list per number for every promotional
+        // message (src/lib/messagingOptOut.ts). The nurture "Stop updates" tap has
+        // already done this and replied, so its button text is not read again.
+        if (stored.upsertedCount && !nurtureButton && (message.type === "text" || message.type === "button")) {
+          await handlePromotionalOptOutText(phoneNumber, messageText(message)).catch((error) => {
             console.error("WhatsApp opt-out handling failed", { error, phoneNumber });
           });
         }

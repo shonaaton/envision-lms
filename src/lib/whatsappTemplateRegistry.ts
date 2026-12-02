@@ -28,7 +28,7 @@ export type WhatsAppTemplateDefinition = {
    * A media header. Meta needs a sample file's upload handle to create one, so
    * the template bridge cannot submit these: see whatsappTemplateCreateComponents.
    */
-  header?: { format: "DOCUMENT" };
+  header?: { format: "DOCUMENT" | "IMAGE" };
   /** Buttons as Meta's template API spells them. A URL button's {{1}} is filled per message. */
   buttons?: ReadonlyArray<
     | { type: "URL"; text: string; url: string; example: readonly string[] }
@@ -1798,6 +1798,108 @@ export const WHATSAPP_TEMPLATE_DEFINITIONS = [
       { "position": 2, "key": "brochure", "sample": "our fee structure in India for the Beginner & Intermediate programme" }
     ],
     "header": { "format": "DOCUMENT" }
+  },
+  {
+    // WhatsApp nurture sequence (src/lib/demoNurture.ts, 2026-12-02). Media header link chosen per send.
+    "name": "demo_nurture_programme",
+    "language": "en",
+    "category": "MARKETING",
+    "sourceAutomation": "demoNurture.sendNurtureStep: Nurture step 1, 3 hours after a nurture lead arrives",
+    "body": "Hi {{1}}, thank you for your interest in chess coaching for {{2}}. Here is how our online programme works:\n\n♟️ Live classes with an Envision coach, from home\n👥 Group coaching: ₹3,000 per month, with children at the same level\n👤 Individual coaching: ₹4,000 per month, one-to-one\n📚 A structured curriculum, homework after each class and progress reports for parents\n\nThe first step is a short assessment, so our coach can recommend the right level. Tap Book assessment whenever you are ready.\n\nTeam Envision Chess Academy\nReply STOP to stop these updates.",
+    "variables": [
+      { "position": 1, "key": "parent_name", "sample": "Priya" },
+      { "position": 2, "key": "child_name", "sample": "Aarav" }
+    ],
+    "header": { "format": "IMAGE" },
+    "buttons": [
+      { "type": "QUICK_REPLY", "text": "Book assessment" },
+      { "type": "QUICK_REPLY", "text": "Stop updates" }
+    ]
+  },
+  {
+    // WhatsApp nurture sequence (src/lib/demoNurture.ts, 2026-12-02). Media header link chosen per send.
+    "name": "demo_nurture_portal_guide",
+    "language": "en",
+    "category": "MARKETING",
+    "sourceAutomation": "demoNurture.sendNurtureStep: Nurture step 2 (portal guide PDF), day 1",
+    "body": "Hi {{1}}, every Envision student gets their own learning portal. Attached is a short guide for parents showing what {{2}} would use between classes: live class links, homework, puzzles, practice games, monthly coach feedback and progress reports.\n\nTap Book assessment if you would like our team to call you.\n\nTeam Envision Chess Academy\nReply STOP to stop these updates.",
+    "variables": [
+      { "position": 1, "key": "parent_name", "sample": "Priya" },
+      { "position": 2, "key": "child_name", "sample": "Aarav" }
+    ],
+    "header": { "format": "DOCUMENT" },
+    "buttons": [
+      { "type": "QUICK_REPLY", "text": "Book assessment" },
+      { "type": "QUICK_REPLY", "text": "Stop updates" }
+    ]
+  },
+  {
+    // WhatsApp nurture sequence (src/lib/demoNurture.ts, 2026-12-02). Media header link chosen per send.
+    "name": "demo_nurture_coaches",
+    "language": "en",
+    "category": "MARKETING",
+    "sourceAutomation": "demoNurture.sendNurtureStep: Nurture step 3, day 2",
+    "body": "Hi {{1}}, meet some of the coaches who teach at Envision Chess Academy. Every class is live and led by an experienced, FIDE-rated coach who follows each child's progress from one lesson to the next.\n\nWould you like {{2}} to meet a coach? Tap Book assessment and we will call you.\n\nTeam Envision Chess Academy\nReply STOP to stop these updates.",
+    "variables": [
+      { "position": 1, "key": "parent_name", "sample": "Priya" },
+      { "position": 2, "key": "child_name", "sample": "Aarav" }
+    ],
+    "header": { "format": "IMAGE" },
+    "buttons": [
+      { "type": "QUICK_REPLY", "text": "Book assessment" },
+      { "type": "QUICK_REPLY", "text": "Stop updates" }
+    ]
+  },
+  {
+    // WhatsApp nurture sequence (src/lib/demoNurture.ts, 2026-12-02). Media header link chosen per send.
+    "name": "demo_nurture_learning_path",
+    "language": "en",
+    "category": "MARKETING",
+    "sourceAutomation": "demoNurture.sendNurtureStep: Nurture step 4, day 4",
+    "body": "Hi {{1}}, our curriculum takes children step by step from their first moves to tournament play, across five stages and fifteen levels. The assessment shows where {{2}} should start, so classes are never too easy or too hard.\n\nTap Book assessment to find the right level.\n\nTeam Envision Chess Academy\nReply STOP to stop these updates.",
+    "variables": [
+      { "position": 1, "key": "parent_name", "sample": "Priya" },
+      { "position": 2, "key": "child_name", "sample": "Aarav" }
+    ],
+    "header": { "format": "IMAGE" },
+    "buttons": [
+      { "type": "QUICK_REPLY", "text": "Book assessment" },
+      { "type": "QUICK_REPLY", "text": "Stop updates" }
+    ]
+  },
+  {
+    // WhatsApp nurture sequence (src/lib/demoNurture.ts, 2026-12-02). Media header link chosen per send.
+    "name": "demo_nurture_results",
+    "language": "en",
+    "category": "MARKETING",
+    "sourceAutomation": "demoNurture.sendNurtureStep: Nurture step 5, day 6",
+    "body": "Hi {{1}}, here are some of our students and what they have achieved, many of them starting as complete beginners. With regular coaching and practice, children build focus, patience and confidence, whatever their goal.\n\nTap Book assessment to start {{2}}'s chess journey with us.\n\nTeam Envision Chess Academy\nReply STOP to stop these updates.",
+    "variables": [
+      { "position": 1, "key": "parent_name", "sample": "Priya" },
+      { "position": 2, "key": "child_name", "sample": "Aarav" }
+    ],
+    "header": { "format": "IMAGE" },
+    "buttons": [
+      { "type": "QUICK_REPLY", "text": "Book assessment" },
+      { "type": "QUICK_REPLY", "text": "Stop updates" }
+    ]
+  },
+  {
+    // WhatsApp nurture sequence (src/lib/demoNurture.ts, 2026-12-02). Media header link chosen per send.
+    "name": "demo_nurture_book",
+    "language": "en",
+    "category": "MARKETING",
+    "sourceAutomation": "demoNurture.sendNurtureStep: Nurture step 6 (last), day 9",
+    "body": "Hi {{1}}, this is our last message about the chess assessment for {{2}}. It is a short one-to-one session where our coach sees your child's current level and recommends the right programme, group or individual.\n\nTo go ahead, tap Book assessment and our team will call you to fix a time. If now is not the right time, no problem: you can message us here whenever you are ready.\n\nTeam Envision Chess Academy\nReply STOP to stop these updates.",
+    "variables": [
+      { "position": 1, "key": "parent_name", "sample": "Priya" },
+      { "position": 2, "key": "child_name", "sample": "Aarav" }
+    ],
+    "header": { "format": "IMAGE" },
+    "buttons": [
+      { "type": "QUICK_REPLY", "text": "Book assessment" },
+      { "type": "QUICK_REPLY", "text": "Stop updates" }
+    ]
   },
   {
     "name": "tournament_reminder",

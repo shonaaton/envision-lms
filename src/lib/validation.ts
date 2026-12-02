@@ -1,8 +1,15 @@
 import { z } from "zod";
 import { COURSE_TIER_ENUM, COURSE_TIER_ENUM_WITH_MIXED_AND_BLANK } from "@/lib/courseTiers";
 import { exactPhoneNumberProblem, phoneNumberProblem } from "@/lib/phoneCountryCodes";
-import { CONTACT_INTEREST_VALUES, ONLINE_INTEREST } from "@/lib/contactEnquiries";
-import { DEMO_AGE_GROUP_VALUES, DEMO_CHILD_LEVEL_VALUES } from "@/lib/demoRequest";
+import { CONTACT_INTEREST_VALUES } from "@/lib/contactEnquiries";
+import {
+  DEMO_AGE_GROUP_VALUES,
+  DEMO_CHILD_LEVEL_VALUES,
+  DEMO_COACHING_FORMAT_VALUES,
+  DEMO_FEE_COMFORT_VALUES,
+  DEMO_GOAL_VALUES,
+  DEMO_START_TIMELINE_VALUES,
+} from "@/lib/demoRequest";
 
 const optionalText = (max: number) => z.preprocess((value) => (value == null || value === "" ? undefined : value), z.string().max(max).optional());
 
@@ -307,19 +314,30 @@ export const orderSchema = z.object({
  * came from a bot. The phone check is the same one registration uses, because a
  * WhatsApp number that cannot be dialled makes the whole submission worthless.
  */
+/**
+ * The child's assessment form (2026-12-02, Form Optimization guide): every
+ * qualification question is required, and so is the parent / guardian
+ * confirmation. The class is online by definition, so `interest` is set by the
+ * server, never chosen.
+ */
+const choice = (values: [string, ...string[]], message: string) => z.enum(values, { errorMap: () => ({ message }) });
+
 export const demoRequestSchema = z.object({
   parentName: z.string().trim().min(2, "Please enter your full name.").max(80),
-  email: z.string().trim().toLowerCase().max(120).email("Please enter a valid email address."),
   countryCode: z.string().trim().min(1).max(8),
   phone: z.string().trim().min(6, "Please enter a valid WhatsApp number.").max(40),
-  ageGroup: z.enum(DEMO_AGE_GROUP_VALUES, { errorMap: () => ({ message: "Please choose your child's age group." }) }),
-  childLevel: z.enum(DEMO_CHILD_LEVEL_VALUES, { errorMap: () => ({ message: "Please choose your child's level." }) }),
-  // The free demo campaign is for online classes only. The parent has to tick
-  // it themselves, so nobody books expecting a Kolkata centre.
-  interest: z.literal(ONLINE_INTEREST, {
-    errorMap: () => ({ message: "Please confirm online classes. This free demo is for online classes only." }),
+  childName: z.string().trim().min(1, "Please enter your child's first name.").max(60),
+  ageGroup: choice(DEMO_AGE_GROUP_VALUES, "Please choose your child's age."),
+  childLevel: choice(DEMO_CHILD_LEVEL_VALUES, "Please choose your child's current chess level."),
+  goal: choice(DEMO_GOAL_VALUES, "Please choose what you would like your child to achieve."),
+  coachingFormat: choice(DEMO_COACHING_FORMAT_VALUES, "Please choose a coaching format."),
+  feeComfort: choice(DEMO_FEE_COMFORT_VALUES, "Please tell us whether you are comfortable with the programme fees."),
+  startTimeline: choice(DEMO_START_TIMELINE_VALUES, "Please tell us when you are looking to start."),
+  /** Optional since 2026-12-02: the welcome WhatsApp and "Confirm call-back" use it when given. */
+  preferredTime: optionalText(80),
+  parentConfirmed: z.literal(true, {
+    errorMap: () => ({ message: "Please confirm that you are the child's parent or legal guardian." }),
   }),
-  preferredTime: z.string().trim().min(2, "Please tell us a convenient time to connect.").max(80),
   sourcePath: optionalText(200),
   /** The browser's IANA timezone, so sales see the family's clock. Checked before it is saved. */
   timeZone: optionalText(64),

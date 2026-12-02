@@ -132,60 +132,40 @@ function BrainIllustration() {
   );
 }
 
-const pillars = [
-  { num: "01 / LEARN", title: "Live, coach-led classes", detail: "Two structured live classes every week, matched to the child's current ability." },
-  { num: "02 / PRACTISE", title: "Homework and feedback", detail: "Assignments, practice tools and coach-reviewed work keep learning active between sessions." },
-  { num: "03 / COMPETE", title: "Weekly tournaments", detail: "Regular games, pairings, leaderboards and results help students apply what they learn." },
-  { num: "04 / TRACK", title: "Parent-visible progress", detail: "Attendance, assignment scores, tournament results and progress reports in one portal." },
-  { num: "05 / PROGRESS", title: "A clear learning pathway", detail: "Five stages and fifteen levels take students from beginner foundations towards advanced play." },
-  { num: "06 / SUPPORT", title: "Ask the coach", detail: "Students can share positions and questions with their coach between scheduled sessions." },
-];
-
 type PriceRow = [duration: string, listPrice: string, offerPrice: string, classes: string];
 
 const plans = {
   group: {
-    symbol: "●●●",
     title: "Group Classes",
-    tagline: "Learn together, grow together",
-    duration: "60 minutes per class",
     rows: [
       ["1 month", "₹4,000", "₹3,000", "8"],
       ["3 months", "₹12,000", "₹8,000", "24"],
       ["6 months", "₹24,000", "₹14,000", "48"],
     ] as PriceRow[],
-    features: [
-      "2 classes per week",
-      "Live online classes",
-      "Structured curriculum and small batch size",
-      "Practice tournaments (4 per week)",
-      "Worksheets and study material",
-      "Class recordings, subject to availability",
-      "Certificate of completion",
-    ],
   },
   individual: {
-    symbol: "♛",
     title: "Individual Classes",
-    tagline: "Personalized attention, faster progress",
-    duration: "45 minutes per class",
     rows: [
       ["1 month", "₹5,500", "₹4,000", "4"],
       ["3 months", "₹16,500", "₹11,000", "12"],
       ["6 months", "₹33,000", "₹20,500", "24"],
     ] as PriceRow[],
-    features: [
-      "1 class per week",
-      "One-to-one live online classes",
-      "Fully customized learning plan",
-      "Flexible scheduling, subject to availability",
-      "Practice tournaments (4 per week)",
-      "Personalized worksheets and study material",
-      "Class recordings, subject to availability",
-      "Certificate and direct mentor support",
-    ],
   },
 };
+
+/** "What's included": feature, then Group and Individual (true = tick, false = dash, text = a short note). */
+const included: [feature: string, group: string | boolean, individual: string | boolean][] = [
+  ["Live online classes", "Small batch", "One-to-one"],
+  ["Classes per week", "2", "1"],
+  ["Class length", "60 min", "45 min"],
+  ["Structured curriculum", true, "Customised plan"],
+  ["Practice tournaments", "4 a week", "4 a week"],
+  ["Worksheets", true, "Personalised"],
+  ["Class recordings*", true, true],
+  ["Flexible timings*", false, true],
+  ["Mentor support", false, true],
+  ["Certificate", true, true],
+];
 
 /** The three promises under the hero headline. */
 const heroPoints = [
@@ -221,6 +201,85 @@ const heroPoints = [
 ];
 
 /** The hero's fee strip: the same `plans` the fees section shows, so the two never disagree. */
+/**
+ * The section under the hero: the five programme deliverables, then the portal
+ * tools a family uses between classes. Only tools that exist in the student
+ * portal today are listed (Chess Openings stays off until it goes on sale).
+ */
+const deliverables = [
+  {
+    title: "Live instructor-led sessions",
+    detail: "Real-time classes with an Envision coach who watches your child think, move by move.",
+    icon: (
+      <>
+        <rect x="3" y="4" width="18" height="12" rx="2" />
+        <circle cx="12" cy="9" r="2.4" />
+        <path d="M8.5 14a3.5 3.5 0 0 1 7 0M8 20h8M12 16v4" />
+      </>
+    ),
+  },
+  {
+    title: "Structured chess curriculum",
+    detail: "Five stages and fifteen levels, each class building on the one before it.",
+    icon: (
+      <>
+        <path d="M12 3 2 8l10 5 10-5-10-5Z" />
+        <path d="m2 12 10 5 10-5" />
+        <path d="m2 16 10 5 10-5" />
+      </>
+    ),
+  },
+  {
+    title: "Individual performance assessment",
+    detail: "A level check at the demo, level exams in the Exam Center and written coach feedback every month.",
+    icon: (
+      <>
+        <rect x="5" y="3" width="14" height="18" rx="2" />
+        <path d="M9 3h6v3H9zM8.5 12l2 2 4-4.5M8.5 17.5h7" />
+      </>
+    ),
+  },
+  {
+    title: "Practice assignments",
+    detail: "Homework after each class, checked by the coach, so learning keeps going between sessions.",
+    icon: (
+      <>
+        <path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9Z" />
+        <path d="M14 3v6h6M8 13h8M8 17h5" />
+      </>
+    ),
+  },
+  {
+    title: "Progress tracking",
+    detail: "Attendance, homework scores, exam results and tournament games, all in the parent portal.",
+    icon: (
+      <>
+        <path d="M3 3v18h18" />
+        <path d="m7 15 4-4 3 3 6-7" />
+        <path d="M16 7h4v4" />
+      </>
+    ),
+  },
+];
+
+/** Portal tools, as [name, what it does]. */
+const practiceTools: [string, string][] = [
+  ["Tactics Trainer", "Puzzles matched to their level"],
+  ["Learn Chess lessons", "Interactive step-by-step lessons"],
+  ["Play vs Computer", "Practice games at any strength"],
+  ["Analysis Board", "Replay and study their games"],
+  ["King Hunt", "Checkmate drills"],
+  ["Square Trainer", "Board vision and coordinates"],
+];
+const parentTools: [string, string][] = [
+  ["Weekly tournaments", "Rated games, standings and results"],
+  ["Ask the Coach", "Send a position or question any time"],
+  ["Monthly coach feedback", "A written report on how they are doing"],
+  ["Exam Center", "Level exams with certificates"],
+  ["Parent-teacher meetings", "Talk through progress with the coach"],
+  ["Chess profile", "Ratings, games and progress in one place"],
+];
+
 const heroFormats = [
   {
     kind: "group",
@@ -249,10 +308,6 @@ const heroFormats = [
   },
 ];
 
-const pricedStages = [
-  { id: "beginner", stage: "Stage 01 · Foundation", name: "Beginner", detail: "Build strong foundations with guided lessons, practical exercises and a structured learning path." },
-  { id: "intermediate", stage: "Stage 02 · Tactics", name: "Intermediate", detail: "Develop tactical awareness, calculation and confidence in handling complex positions." },
-];
 
 /**
  * The road from first move to a FIDE rating. The goals are the academy's own
@@ -442,43 +497,30 @@ function SectionCta() {
   );
 }
 
-function PlanCard({ plan, kind }: { plan: (typeof plans)["group"]; kind: "group" | "individual" }) {
+/** A tick, a dash or a short note in the "What's included" table. */
+function IncludedCell({ value }: { value: string | boolean }) {
+  if (value === true) {
+    return (
+      <span role="cell" className="inc-yes">
+        <svg viewBox="0 0 24 24" aria-hidden="true">
+          <path d="m5 12.5 4.5 4.5L19 7.5" />
+        </svg>
+        <span className="sr-only">Included</span>
+      </span>
+    );
+  }
+  if (value === false) {
+    return (
+      <span role="cell" className="inc-no">
+        <span aria-hidden="true">–</span>
+        <span className="sr-only">Not included</span>
+      </span>
+    );
+  }
   return (
-    <div className={`pricing-option ${kind}-plan`}>
-      <div className="plan-heading">
-        <span className="plan-symbol" aria-hidden="true">
-          {plan.symbol}
-        </span>
-        <div>
-          <h4>{plan.title}</h4>
-          <p>{plan.tagline}</p>
-        </div>
-      </div>
-      <div className="duration">{plan.duration}</div>
-      <div className="price-table" role="table" aria-label={`${plan.title} fees`}>
-        <div className="price-row price-head" role="row">
-          <span role="columnheader">Duration</span>
-          <span role="columnheader">Total amount</span>
-          <span role="columnheader">Offer price</span>
-          <span role="columnheader">Classes</span>
-        </div>
-        {plan.rows.map(([duration, listPrice, offerPrice, classes]) => (
-          <div className="price-row" role="row" key={duration}>
-            <b role="cell">{duration}</b>
-            <span role="cell">
-              <del>{listPrice}</del>
-            </span>
-            <strong role="cell">{offerPrice}</strong>
-            <span role="cell">{classes}</span>
-          </div>
-        ))}
-      </div>
-      <ul className="plan-features">
-        {plan.features.map((feature) => (
-          <li key={feature}>{feature}</li>
-        ))}
-      </ul>
-    </div>
+    <span role="cell" className="inc-text">
+      {value}
+    </span>
   );
 }
 
@@ -501,9 +543,9 @@ export default function BookFreeDemoClassPage() {
             <Image src={academyLogoUrl()} alt="Envision Chess Academy" width={190} height={64} priority unoptimized />
           </div>
           <nav className="navlinks" aria-label="Page sections">
-            <a href="#approach">Our approach</a>
+            <a href="#programme">Programme</a>
             <a href="#curriculum">Curriculum</a>
-            <a href="#pricing">Fees</a>
+            <a href="#fees">Fees</a>
             <a href="#students">Student achievements</a>
             <Link className="btn small" href={demoHref}>
               Book free demo
@@ -569,7 +611,7 @@ export default function BookFreeDemoClassPage() {
               </div>
             </div>
 
-            <div className="hero-formats hero-in" style={{ "--d": 8 } as CSSProperties}>
+            <div className="hero-formats hero-in" id="fees" style={{ "--d": 8 } as CSSProperties}>
               <div className="formats-head">
                 <span className="formats-title">Choose your learning format</span>
                 <span className="formats-tag">Beginner &amp; Intermediate levels</span>
@@ -625,6 +667,60 @@ export default function BookFreeDemoClassPage() {
               <li>Level recommendation</li>
               <li>No obligation</li>
             </ul>
+          </div>
+        </section>
+
+        <section className="section deliver-section" id="programme">
+          <div className="wrap">
+            <SectionHead eyebrow="Inside every Envision programme" title="Classes, practice and progress, all in one place.">
+              Every enrolment comes with live coaching, a clear curriculum, regular assessment and a learning portal your
+              child uses between classes.
+            </SectionHead>
+            <ol className="deliver-grid">
+              {deliverables.map((item, index) => (
+                <li key={item.title} data-reveal style={{ "--d": index } as CSSProperties}>
+                  <span className="deliver-no">{String(index + 1).padStart(2, "0")}</span>
+                  <span className="deliver-icon" aria-hidden="true">
+                    <svg viewBox="0 0 24 24">{item.icon}</svg>
+                  </span>
+                  <h3>{item.title}</h3>
+                  <p>{item.detail}</p>
+                </li>
+              ))}
+            </ol>
+
+            <div className="portal-panel" data-reveal>
+              <div className="portal-head">
+                <span className="portal-tag">Learning portal</span>
+                <h3>The learning carries on after class.</h3>
+                <p>Every student gets a login to the Envision portal, with practice tools and a view for parents.</p>
+              </div>
+              <div className="portal-cols">
+                <div>
+                  <h4>After-class practice</h4>
+                  <ul className="portal-list">
+                    {practiceTools.map(([name, detail]) => (
+                      <li key={name}>
+                        <b>{name}</b>
+                        <span>{detail}</span>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+                <div>
+                  <h4>Coach support and progress</h4>
+                  <ul className="portal-list">
+                    {parentTools.map(([name, detail]) => (
+                      <li key={name}>
+                        <b>{name}</b>
+                        <span>{detail}</span>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              </div>
+            </div>
+            <SectionCta />
           </div>
         </section>
 
@@ -689,64 +785,38 @@ export default function BookFreeDemoClassPage() {
           </div>
         </section>
 
-        <section className="section" id="pricing">
+        <section className="section" id="included">
           <div className="wrap">
-            <SectionHead eyebrow="Fees" title="Start the journey. Pick how you learn.">
-              Beginner and Intermediate fees below. For Semi-Pro, Pro and Masters, ask us during your free demo.
+            <SectionHead eyebrow="What's included" title="Two ways to learn. Everything a learner needs.">
+              The same structured curriculum in both formats. Fees are shown at the top of the page.
             </SectionHead>
-
-            {/* On a phone only one stage and one plan show at a time; these
-                radios pick which, with CSS alone. Wider screens show all four. */}
-            <div className="pricing" data-reveal>
-              <input type="radio" name="bfd-stage" id="bfd-stage-beginner" defaultChecked />
-              <input type="radio" name="bfd-stage" id="bfd-stage-intermediate" />
-              <input type="radio" name="bfd-plan" id="bfd-plan-group" defaultChecked />
-              <input type="radio" name="bfd-plan" id="bfd-plan-individual" />
-              <div className="toggles">
-                <div className="seg seg-stage" role="group" aria-label="Stage">
-                  <label htmlFor="bfd-stage-beginner">Beginner</label>
-                  <label htmlFor="bfd-stage-intermediate">Intermediate</label>
+            <div className="included" data-reveal role="table" aria-label="What each class format includes">
+              <div className="inc-row inc-head" role="row">
+                <span role="columnheader">
+                  <span className="sr-only">Feature</span>
+                </span>
+                <span role="columnheader">
+                  <svg viewBox="0 0 24 24" aria-hidden="true">{heroFormats[0].icon}</svg>
+                  Group
+                </span>
+                <span role="columnheader" className="inc-ind">
+                  <svg viewBox="0 0 24 24" aria-hidden="true">{heroFormats[1].icon}</svg>
+                  Individual
+                </span>
+              </div>
+              {included.map(([feature, group, individual]) => (
+                <div className="inc-row" role="row" key={feature}>
+                  <span role="rowheader">{feature}</span>
+                  <IncludedCell value={group} />
+                  <IncludedCell value={individual} />
                 </div>
-                <div className="seg seg-plan" role="group" aria-label="Class type">
-                  <label htmlFor="bfd-plan-group">Group</label>
-                  <label htmlFor="bfd-plan-individual">Individual</label>
-                </div>
-              </div>
-              <div className="pricing-levels">
-                {pricedStages.map((stage) => (
-                  <article className={`pricing-level stage-${stage.id}`} key={stage.id}>
-                    <div className="stage-no">{stage.stage}</div>
-                    <h3>{stage.name}</h3>
-                    <p>{stage.detail}</p>
-                    <div className="pricing-options">
-                      <PlanCard plan={plans.group} kind="group" />
-                      <PlanCard plan={plans.individual} kind="individual" />
-                    </div>
-                  </article>
-                ))}
-              </div>
+              ))}
             </div>
-          </div>
-        </section>
-
-        <section className="final-cta">
-          <div className="wrap">
-            <div className="cta-panel" data-reveal>
-              <span className="cta-knight" aria-hidden="true">
-                ♞
-              </span>
-              <div>
-                <div className="eyebrow">Make their next screen session count</div>
-                <h2>Replace passive scrolling with a challenge that makes them think.</h2>
-                <p>
-                  Book a free demo. Meet an Envision coach, understand your child&apos;s current level and get a clear
-                  recommendation. No obligation to enrol.
-                </p>
-              </div>
-              <Link className="btn shine" href={demoHref}>
-                Book a free demo
-              </Link>
-            </div>
+            <p className="inc-note" data-reveal>
+              * Subject to availability. Semi-Pro, Pro and Masters fees are shared during your free demo, once the coach
+              has seen your child play.
+            </p>
+            <SectionCta />
           </div>
         </section>
 
@@ -773,23 +843,6 @@ export default function BookFreeDemoClassPage() {
               ))}
             </div>
             <SectionCta />
-          </div>
-        </section>
-
-        <section className="section dark-section" id="approach">
-          <div className="wrap">
-            <SectionHead eyebrow="The Envision approach" title="Not just online chess lessons. A complete learning system." />
-            <div className="pillars">
-              {pillars.map((pillar, index) => (
-                <article className="pillar" key={pillar.num} data-reveal style={{ "--d": index % 3 } as CSSProperties}>
-                  <div className="num">{pillar.num}</div>
-                  <div>
-                    <h3>{pillar.title}</h3>
-                    <p>{pillar.detail}</p>
-                  </div>
-                </article>
-              ))}
-            </div>
           </div>
         </section>
 

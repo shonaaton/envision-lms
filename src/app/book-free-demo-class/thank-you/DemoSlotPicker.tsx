@@ -122,24 +122,24 @@ export default function DemoSlotPicker() {
       <span className="dthx-success" aria-hidden="true">
         <Check size={34} strokeWidth={3} />
       </span>
-      <p className="dthx-eyebrow">Registration successful</p>
-      <h1>{handoff?.firstName ? `Thank you, ${handoff.firstName}!` : "Thank you for registering!"}</h1>
+      <p className="dthx-eyebrow">Enquiry received</p>
+      <h1>{handoff?.firstName ? `Thank you for your enquiry, ${handoff.firstName}!` : "Thank you for your enquiry!"}</h1>
       <p className="dthx-intro">
-        We&apos;re excited to be part of your child&apos;s chess journey.{" "}
+        Our team has received your details. We&apos;ll contact you on WhatsApp or phone to understand your child&apos;s current chess level, recommend the
+        right programme and confirm an assessment slot. Please keep your phone available.
         {canPick || !ready ? (
           <>
-            <strong>Your free demo is the next move.</strong> Select a convenient date and an available time slot below.
+            {" "}
+            <strong>If you like, pick a time that suits you below</strong> and we will try to confirm it.
           </>
-        ) : (
-          "Our team will contact you on WhatsApp to arrange your free demo."
-        )}
+        ) : null}
       </p>
 
       {ready && !canPick ? (
         <div className="dthx-booking dthx-restart">
-          <p>Have you not shared your details yet? It takes a minute, and then you can choose your demo slot.</p>
+          <p>Have you not shared your details yet? It takes two minutes.</p>
           <Link className="dform-btn" href="/book-free-demo-class/form">
-            Book a free demo
+            Book My Child&apos;s Assessment
           </Link>
         </div>
       ) : (
@@ -148,12 +148,12 @@ export default function DemoSlotPicker() {
             <span aria-hidden="true">
               <CalendarDays size={18} />
             </span>
-            <h2>Schedule your free demo</h2>
+            <h2>Preferred assessment time</h2>
           </div>
-          <p className="dthx-sub">Choose a date to see the demo times available on that day.</p>
+          <p className="dthx-sub">Choose a date to see the assessment times available on that day.</p>
 
           <div className="dthx-date">
-            <label htmlFor="demo-slot-date">Select demo date</label>
+            <label htmlFor="demo-slot-date">Select a date</label>
             <div className="dform-input dform-select">
               <select
                 id="demo-slot-date"
@@ -199,7 +199,7 @@ export default function DemoSlotPicker() {
                   ))}
                 </div>
               ) : (
-                <p className="dthx-none">No demo slots are available on this date. Please select another date.</p>
+                <p className="dthx-none">No slots are available on this date. Please select another date.</p>
               )}
               <p className="dthx-zone">All times are in Indian Standard Time (IST).</p>
 
@@ -217,15 +217,14 @@ export default function DemoSlotPicker() {
               <p className="dthx-status" role="status" aria-live="polite">
                 {isSaved && saved ? (
                   <span>
-                    Your preferred demo slot is {demoSlotLabel(saved.date, saved.time)}. Our team will contact you on WhatsApp with the demo details and
-                    confirmation.
+                    Your preferred assessment slot is {demoSlotLabel(saved.date, saved.time)}. Our team will confirm it with you on WhatsApp or phone.
                   </span>
                 ) : null}
               </p>
             </div>
           ) : null}
 
-          {isSaved ? null : <p className="dthx-note">Our team will contact you on WhatsApp with your demo details.</p>}
+          {isSaved ? null : <p className="dthx-note">Our team will contact you on WhatsApp or phone to confirm your assessment slot.</p>}
         </div>
       )}
     </section>

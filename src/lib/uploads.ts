@@ -80,7 +80,9 @@ export async function readUpload(segments: string[]) {
   if (segments.length !== 2) return null;
   const [area, filename] = segments;
   if (!(UPLOAD_AREAS as readonly string[]).includes(area) || !isSafeUploadFilename(filename)) return null;
-  const contentType = CONTENT_TYPES[path.extname(filename).toLowerCase()];
+  const extension = path.extname(filename).toLowerCase();
+  // PDFs only in the nurture area (portal guides and brochures sent on WhatsApp).
+  const contentType = extension === ".pdf" ? (area === "nurture" ? "application/pdf" : undefined) : CONTENT_TYPES[extension];
   if (!contentType) return null;
   try {
     return { data: await readFile(path.join(uploadsRoot(), area, filename)), contentType };

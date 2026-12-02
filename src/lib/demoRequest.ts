@@ -25,17 +25,32 @@ export const DEMO_AGE_GROUPS = [
   { value: "5-8", label: "5–8 years" },
   { value: "9-12", label: "9–12 years" },
   { value: "13-15", label: "13–15 years" },
+  { value: "16-17", label: "16–17 years" },
 ] as const;
 
+/**
+ * The child's level, as the assessment form asks it since 2026-12-02 (the
+ * Form Optimization guide). The labels are the parent's words; `short` is for
+ * the CRM's narrow columns.
+ */
 export const DEMO_CHILD_LEVELS = [
-  { value: "fresher", label: "Fresher" },
-  { value: "intermediate", label: "Intermediate" },
-  { value: "plays_tournaments", label: "Plays tournaments" },
-  { value: "fide_rated", label: "FIDE rated" },
+  { value: "complete_beginner", label: "Complete beginner", short: "Complete beginner" },
+  { value: "knows_rules", label: "Knows the basic rules and moves", short: "Knows the rules" },
+  { value: "full_game", label: "Can play a full game", short: "Plays a full game" },
+  { value: "plays_regularly", label: "Plays regularly / has coaching experience", short: "Plays regularly" },
+  { value: "tournament_player", label: "Participates in tournaments / has a rating", short: "Tournaments / rated" },
 ] as const;
 
-/** Levels the form offered before 2026-11-10. Saved requests still carry them. */
-const RETIRED_CHILD_LEVELS: Record<string, string> = { beginner: "Beginner", advanced: "Advanced" };
+/** Levels the form offered before. Saved requests still carry them. */
+const RETIRED_CHILD_LEVELS: Record<string, string> = {
+  beginner: "Beginner",
+  advanced: "Advanced",
+  // 2026-11-10 to 2026-12-02.
+  fresher: "Fresher",
+  intermediate: "Intermediate",
+  plays_tournaments: "Plays tournaments",
+  fide_rated: "FIDE rated",
+};
 
 export const DEMO_AGE_GROUP_VALUES = DEMO_AGE_GROUPS.map((item) => item.value) as [string, ...string[]];
 export const DEMO_CHILD_LEVEL_VALUES = DEMO_CHILD_LEVELS.map((item) => item.value) as [string, ...string[]];
@@ -44,8 +59,87 @@ export function demoAgeGroupLabel(value?: string | null) {
   return DEMO_AGE_GROUPS.find((item) => item.value === value)?.label || "Not specified";
 }
 
+/** The CRM's (short) name for a level; retired levels keep their old names. */
 export function demoChildLevelLabel(value?: string | null) {
-  return DEMO_CHILD_LEVELS.find((item) => item.value === value)?.label || RETIRED_CHILD_LEVELS[String(value)] || "Not specified";
+  return DEMO_CHILD_LEVELS.find((item) => item.value === value)?.short || RETIRED_CHILD_LEVELS[String(value)] || "Not specified";
+}
+
+// ---------------------------------------------------------------------------
+// Qualification questions (2026-12-02, Form Optimization guide, user: "in
+// question number 8 remove the third question", so fee comfort has two answers).
+// ---------------------------------------------------------------------------
+
+export const DEMO_GOALS = [
+  { value: "extracurricular", label: "Learn chess as a structured extracurricular activity", short: "Structured activity" },
+  { value: "strategic_thinking", label: "Build chess skills and improve strategic thinking", short: "Skills + strategic thinking" },
+  { value: "tournaments", label: "Prepare for tournaments and competitions", short: "Tournament prep" },
+  { value: "competitive", label: "Develop towards competitive chess", short: "Competitive chess" },
+] as const;
+
+/** The prices here are the published starting fees the form discloses before submit. */
+export const DEMO_STARTING_FEE = "₹3,000";
+export const DEMO_COACHING_FORMATS = [
+  { value: "group", label: "Group coaching — ₹3,000 per month", short: "Group (₹3,000/mo)" },
+  { value: "individual", label: "Individual coaching — ₹4,000 per month", short: "Individual (₹4,000/mo)" },
+  { value: "recommend", label: "I would like the team to recommend a suitable option", short: "Team to recommend" },
+] as const;
+
+export const DEMO_FEE_COMFORT = [
+  { value: "comfortable", label: `Yes, I am comfortable with fees starting at ${DEMO_STARTING_FEE} per month.`, short: "Comfortable with fees" },
+  { value: "understand_first", label: "I would like to understand the programme and what is included before deciding.", short: "Wants details first" },
+] as const;
+
+export const DEMO_START_TIMELINES = [
+  { value: "asap", label: "As soon as a suitable programme is recommended", short: "As soon as possible" },
+  { value: "within_7_days", label: "Within the next 7 days", short: "Within 7 days" },
+  { value: "within_30_days", label: "Within the next 30 days", short: "Within 30 days" },
+  { value: "exploring", label: "I am only exploring options at the moment", short: "Only exploring" },
+] as const;
+
+type Choice = { value: string; label: string; short: string };
+const valuesOf = (list: readonly Choice[]) => list.map((item) => item.value) as [string, ...string[]];
+const shortOf = (list: readonly Choice[], value?: string | null) => list.find((item) => item.value === value)?.short || "";
+
+export const DEMO_GOAL_VALUES = valuesOf(DEMO_GOALS);
+export const DEMO_COACHING_FORMAT_VALUES = valuesOf(DEMO_COACHING_FORMATS);
+export const DEMO_FEE_COMFORT_VALUES = valuesOf(DEMO_FEE_COMFORT);
+export const DEMO_START_TIMELINE_VALUES = valuesOf(DEMO_START_TIMELINES);
+
+export const demoGoalLabel = (value?: string | null) => shortOf(DEMO_GOALS, value);
+export const demoCoachingFormatLabel = (value?: string | null) => shortOf(DEMO_COACHING_FORMATS, value);
+export const demoFeeComfortLabel = (value?: string | null) => shortOf(DEMO_FEE_COMFORT, value);
+export const demoStartTimelineLabel = (value?: string | null) => shortOf(DEMO_START_TIMELINES, value);
+
+/**
+ * Lead routing (guide section 3):
+ *
+ * - priority: comfortable with the fees and not only exploring. Personal
+ *   WhatsApp / phone follow-up and demo scheduling.
+ * - nurture: wants to understand the programme first. Programme details, class
+ *   format, coaches and fees go out on WhatsApp before the demo ask.
+ * - long_nurture: only exploring. Useful programme information over a longer
+ *   time; not an immediate sale.
+ *
+ * `urgent` (starting at once or within 7 days) raises the follow-up whatever
+ * the tier. A lead with no fee answer (older form, added by hand) has no tier.
+ */
+export const DEMO_LEAD_TIERS = [
+  { value: "priority", label: "Priority" },
+  { value: "nurture", label: "Nurture" },
+  { value: "long_nurture", label: "Long nurture" },
+] as const;
+export type DemoLeadTier = (typeof DEMO_LEAD_TIERS)[number]["value"];
+
+export function demoLeadTier(answers: { feeComfort?: string | null; startTimeline?: string | null }): { tier: DemoLeadTier | ""; urgent: boolean } {
+  const urgent = answers.startTimeline === "asap" || answers.startTimeline === "within_7_days";
+  if (!answers.feeComfort && !answers.startTimeline) return { tier: "", urgent };
+  if (answers.startTimeline === "exploring") return { tier: "long_nurture", urgent };
+  if (answers.feeComfort === "comfortable") return { tier: "priority", urgent };
+  return { tier: "nurture", urgent };
+}
+
+export function demoLeadTierLabel(value?: string | null) {
+  return DEMO_LEAD_TIERS.find((item) => item.value === value)?.label || "";
 }
 
 /**

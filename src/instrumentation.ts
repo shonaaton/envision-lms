@@ -40,6 +40,7 @@ export async function register() {
   const { canAccessFeature } = await import("@/lib/featureAccess");
   const { processDueDemoLeadReminders } = await import("@/lib/demoLeadReminders");
   const { processDueDemoLeadWhatsApp } = await import("@/lib/demoLeadWhatsApp");
+  const { processDueDemoNurture } = await import("@/lib/demoNurture");
   const { processDueOfflineLeadReminders } = await import("@/lib/offlineLeads");
   const { processInviteReminders } = await import("@/lib/careers/inviteService");
 
@@ -175,6 +176,12 @@ export async function register() {
       name: "demo_lead_whatsapp",
       intervalMs: 60_000,
       run: () => processDueDemoLeadWhatsApp(),
+    },
+    {
+      /** WhatsApp nurture sequence (src/lib/demoNurture.ts): due steps, while the campaign switch is on. */
+      name: "demo_nurture_whatsapp",
+      intervalMs: 60_000,
+      run: () => processDueDemoNurture(),
     },
     {
       /** Day-5 and day-10 WhatsApp follow-ups for unresolved offline leads. */

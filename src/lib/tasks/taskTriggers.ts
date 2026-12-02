@@ -2,7 +2,16 @@ import "server-only";
 
 import { formatAcademyDateTime } from "@/lib/academyTime";
 import { contactInterestLabel } from "@/lib/contactEnquiries";
-import { demoAgeGroupLabel, demoChildLevelLabel, manualLeadSourceLabel } from "@/lib/demoRequest";
+import {
+  demoAgeGroupLabel,
+  demoChildLevelLabel,
+  demoCoachingFormatLabel,
+  demoFeeComfortLabel,
+  demoGoalLabel,
+  demoLeadTierLabel,
+  demoStartTimelineLabel,
+  manualLeadSourceLabel,
+} from "@/lib/demoRequest";
 import { demoSlotLabel } from "@/lib/demoRequestSlots";
 import { leadSourceLine } from "@/lib/leadSource";
 import {
@@ -236,28 +245,72 @@ function demoRequestDetails(lead: any) {
     `WhatsApp: ${[lead?.countryCode, lead?.phone].filter(Boolean).join(" ")} (${manual ? "added by hand" : lead?.whatsappVerifiedAt ? "verified" : "not verified"})`,
     `Email: ${lead?.email || "Not given"}`,
     `Source: ${manual ? `Added by hand by ${lead?.addedByName || "a colleague"} (${manualLeadSourceLabel(lead?.manualSource)})` : leadSourceLine(lead?.leadSource)}`,
+    ...(lead?.leadTier ? [`Lead type: ${demoLeadTierLabel(lead.leadTier)}${lead.leadUrgent ? " (wants to start within 7 days)" : ""}`] : []),
+    ...(lead?.childName ? [`Child: ${lead.childName}`] : []),
     `Child's age: ${demoAgeGroupLabel(lead?.ageGroup)}`,
     `Child's level: ${demoChildLevelLabel(lead?.childLevel)}`,
+    ...(lead?.goal ? [`Goal: ${demoGoalLabel(lead.goal)}`] : []),
+    ...(lead?.coachingFormat ? [`Format: ${demoCoachingFormatLabel(lead.coachingFormat)}`] : []),
+    ...(lead?.feeComfort ? [`Fees: ${demoFeeComfortLabel(lead.feeComfort)}`] : []),
+    ...(lead?.startTimeline ? [`Start: ${demoStartTimelineLabel(lead.startTimeline)}`] : []),
     `Class preference: ${contactInterestLabel(lead?.interest)}`,
     `Convenient time to call: ${lead?.preferredTime || "Not given"}`,
     `Demo slot asked for: ${demoSlotLabel(lead?.demoSlotDate, lead?.demoSlotTime) || "Not chosen yet"}`,
   ].join("\n");
 }
 
+/**
+ * Lead routing (Form Optimization guide, 2026-12-02): a priority lead (fine
+ * with the fees) or one wanting to start within 7 days is a high-priority call;
+ * a nurture lead is a normal one, while the WhatsApp nurture sequence sends the
+ * programme details; a family only exploring is low. Older leads with no
+ * answers stay high, as before.
+ */
+export function demoRequestTaskPriority(lead: any): "low" | "normal" | "high" {
+  if (!lead?.leadTier || lead.leadTier === "priority" || lead.leadUrgent) return "high";
+  return lead.leadTier === "long_nurture" ? "low" : "normal";
+}
+
 export function raiseDemoRequestTask(lead: any) {
+  const tier = lead?.leadTier ? `${demoLeadTierLabel(lead.leadTier)}${lead.leadUrgent ? ", urgent" : ""}` : "";
   return raise({
     kind: "contact_enquiry",
     referenceType: "ContactEnquiry",
     referenceId: idOf(lead),
-    title: `Call ${nameOf(lead, "a parent")} about their free demo request`,
+    title: `Call ${nameOf(lead, "a parent")} about their ${lead?.feeComfort ? "assessment enquiry" : "free demo request"}${tier ? ` (${tier})` : ""}`,
     details: demoRequestDetails(lead),
     // The lead's owner in the Demo Leads CRM. A lead nobody could be given goes to the sales pool.
     assignedTo: lead?.salesOwner || undefined,
     pool: "sales",
-    priority: "high",
+    priority: demoRequestTaskPriority(lead),
     actionHref: "/sales/leads",
     metadata: { contactMessageId: idOf(lead) },
   });
+}
+
+/**
+ * The parent tapped "Book assessment" on a WhatsApp nurture message
+ * (src/lib/demoNurture.ts): the lead's owner calls to fix the assessment.
+ * Settled with the lead's other call tasks when a call is logged.
+ */
+export function raiseNurtureBookTask(lead: any) {
+  return raise({
+    kind: "contact_enquiry",
+    referenceType: "DemoNurtureBook",
+    referenceId: idOf(lead),
+    title: `Call ${nameOf(lead, "a parent")}: tapped Book assessment on WhatsApp`,
+    details: [`${nameOf(lead, "The parent")} asked to book the assessment from the nurture messages. Call them to fix a time.`, "", demoRequestDetails(lead)].join("\n"),
+    assignedTo: lead?.salesOwner || undefined,
+    pool: "sales",
+    priority: "high",
+    actionHref: `/sales/leads?lead=${idOf(lead)}`,
+    metadata: { contactMessageId: idOf(lead) },
+  });
+}
+
+/** A call was logged on the lead: the Book assessment task is done. */
+export function settleNurtureBookTask(leadId: unknown, by?: unknown) {
+  return settle("DemoNurtureBook", leadId, by, "Call logged in the Demo Leads CRM.");
 }
 
 /** The lead changed hands in the Demo Leads CRM: its open call task follows. */

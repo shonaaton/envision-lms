@@ -12,6 +12,13 @@ export const OFF_UNTIL_ENABLED_TEMPLATES: ReadonlySet<string> = new Set<string>(
   // New-lead welcome + fee PDFs (2026-11-20): nothing is sent until Meta approves both and an admin switches them on.
   "demo_lead_welcome",
   "demo_lead_brochure",
+  // WhatsApp nurture sequence (2026-12-02): MARKETING, off until Meta approves each one and an admin switches it on.
+  "demo_nurture_programme",
+  "demo_nurture_portal_guide",
+  "demo_nurture_coaches",
+  "demo_nurture_learning_path",
+  "demo_nurture_results",
+  "demo_nurture_book",
   // Careers (2026-11-24): off until Meta approves them; email goes out meanwhile.
   "career_application_received",
   "career_shortlisted",

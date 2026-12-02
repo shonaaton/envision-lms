@@ -24,8 +24,8 @@ describe("normalizeLeadDetails", () => {
   });
 
   it("fills in empty fields and tidies the name and number", () => {
-    const result = normalizeLeadDetails(form({ name: "  Priya   Sharma ", email: "Priya@Example.com ", phone: "+91 90000 00001", ageGroup: "9-12", childLevel: "fresher" }), saved, false);
-    expect(result.ok && result.details).toMatchObject({ name: "Priya Sharma", email: "priya@example.com", phone: "9000000001", ageGroup: "9-12", childLevel: "fresher" });
+    const result = normalizeLeadDetails(form({ name: "  Priya   Sharma ", email: "Priya@Example.com ", phone: "+91 90000 00001", ageGroup: "9-12", childLevel: "complete_beginner" }), saved, false);
+    expect(result.ok && result.details).toMatchObject({ name: "Priya Sharma", email: "priya@example.com", phone: "9000000001", ageGroup: "9-12", childLevel: "complete_beginner" });
   });
 
   it("refuses a missing name, a short number, a bad email or a half demo slot", () => {

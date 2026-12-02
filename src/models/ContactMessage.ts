@@ -75,6 +75,52 @@ const ContactMessageSchema = new Schema(
     childLevel: { type: String, trim: true },
     preferredTime: { type: String, trim: true },
     /**
+     * The child's assessment form (2026-12-02, Form Optimization guide): the
+     * child's first name and the qualification answers, values from
+     * src/lib/demoRequest.ts. `leadTier` / `leadUrgent` are worked out from fee
+     * comfort and start timeline on save (demoLeadTier) and route the lead:
+     * priority → personal follow-up, nurture / long_nurture → the WhatsApp
+     * nurture sequence (src/lib/demoNurture.ts).
+     */
+    childName: { type: String, trim: true },
+    goal: { type: String, trim: true },
+    coachingFormat: { type: String, trim: true },
+    feeComfort: { type: String, trim: true },
+    startTimeline: { type: String, trim: true },
+    parentConfirmedAt: Date,
+    leadTier: { type: String, trim: true, index: true },
+    leadUrgent: Boolean,
+    /**
+     * The WhatsApp nurture sequence (src/lib/demoNurture.ts): which step goes
+     * next and when. `claimedAt` is the send lock, so a step goes once.
+     */
+    nurture: {
+      _id: false,
+      status: { type: String, enum: ["active", "completed", "stopped"] },
+      startedAt: Date,
+      startedByName: { type: String, trim: true },
+      nextStep: Number,
+      nextDueAt: { type: Date, index: true },
+      claimedAt: Date,
+      stoppedAt: Date,
+      stopReason: { type: String, trim: true },
+      /** The parent tapped "Book assessment" on a nurture message. */
+      bookTappedAt: Date,
+      sent: [
+        {
+          _id: false,
+          step: { type: String, trim: true },
+          at: Date,
+          ok: Boolean,
+          skipped: Boolean,
+          error: { type: String, trim: true },
+          byName: { type: String, trim: true },
+        },
+      ],
+    },
+    /** The parent asked for no more programme messages (STOP, or the Stop button). Never auto-cleared except by START. */
+    nurtureOptOutAt: Date,
+    /**
      * True from "Submit details" until the code is entered (or could not be sent).
      * Such a request is not a lead yet: see SUBMITTED_DEMO_REQUEST in src/lib/demoRequest.ts.
      */
@@ -163,7 +209,7 @@ const ContactMessageSchema = new Schema(
     leadLog: [
       {
         _id: false,
-        kind: { type: String, enum: ["note", "stage", "owner", "call", "reminder", "details", "whatsapp"], default: "note" },
+        kind: { type: String, enum: ["note", "stage", "owner", "call", "reminder", "details", "whatsapp", "nurture"], default: "note" },
         /** Calls only: one of DEMO_LEAD_CALL_OUTCOMES. */
         outcome: { type: String, trim: true },
         text: { type: String, trim: true },

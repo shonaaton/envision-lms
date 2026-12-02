@@ -12,6 +12,7 @@ import { sendLibraryTemplate } from "./whatsappLibrarySend";
 import { withWhatsAppSendRequest } from "./whatsappSendRequest";
 import { WhatsAppMetaError } from "./whatsappMeta";
 import { syncCampaignDelivery } from "./whatsappCampaignDelivery";
+import { isPromotionallyOptedOut, promotionallyOptedOut } from "./messagingOptOut";
 
 // Loaded when first used: the scheduler in instrumentation.ts reaches this file,
 // and Next.js compiles that for the Edge runtime too, where a static
@@ -55,6 +56,9 @@ export async function campaignPreview(input: any, template: LibraryTemplate) {
   const recipients = new Map<string, { phoneNumber: string; name: string; userId?: unknown; values: string[]; preview: string }>();
   const excluded: { name: string; reason: string }[] = [];
   const optedOut = new Set(users.filter((user) => user.engagementOptOut?.optedOut).map((user) => normalizeWhatsAppRecipient(user.phone, user.countryCode)));
+  if (template.category === "MARKETING") {
+    for (const digits of await promotionallyOptedOut(users.map((user) => normalizeWhatsAppRecipient(user.phone, user.countryCode)))) optedOut.add(digits);
+  }
   for (const user of users) {
     const phoneNumber = normalizeWhatsAppRecipient(user.phone, user.countryCode);
     if (!/^\d{7,15}$/.test(phoneNumber)) { excluded.push({ name: user.name || user.phone || "Unknown", reason: "Missing or invalid phone number" }); continue; }
@@ -125,7 +129,7 @@ export async function processWhatsAppCampaigns(authorize?: (actor: any) => Promi
       if (!(await WhatsAppCampaign.exists({ _id: campaign._id, status: "running" }))) break;
       const recipient: any = await WhatsAppCampaignRecipient.findOneAndUpdate({ campaignId: campaign._id, $or: [{ state: "pending" }, { state: "processing", claimedAt: { $lt: new Date(Date.now() - 10 * 60_000) } }] }, { $set: { state: "processing", claimedAt: new Date() } }, { sort: { _id: 1 }, new: true }).lean();
       if (!recipient) break;
-      if (template.category === "MARKETING" && await User.exists({ phone: { $in: whatsAppPhoneVariants(recipient.phoneNumber) }, branch: null, "engagementOptOut.optedOut": true })) {
+      if (template.category === "MARKETING" && (await isPromotionallyOptedOut(recipient.phoneNumber) || await User.exists({ phone: { $in: whatsAppPhoneVariants(recipient.phoneNumber) }, branch: null, "engagementOptOut.optedOut": true }))) {
         await WhatsAppCampaignRecipient.updateOne({ _id: recipient._id, attempt: recipient.attempt }, { $set: { state: "cancelled", error: "Contact opted out of updates after this preview was saved." } });
         processed++; continue;
       }

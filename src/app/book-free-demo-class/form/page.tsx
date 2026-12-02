@@ -13,8 +13,8 @@ import "./form.css";
  */
 export const metadata = publicMetadata({
   path: "/book-free-demo-class/form",
-  title: "Share Your Details | Free Demo Class | Envision Chess Academy",
-  description: "Share a few details and verify your WhatsApp number to book a free chess demo class with Envision Chess Academy.",
+  title: "Book Your Child's Chess Assessment | Envision Chess Academy",
+  description: "For parents interested in structured online chess coaching: share a few details about your child to book a chess assessment with Envision Chess Academy.",
   noindex: true,
 });
 

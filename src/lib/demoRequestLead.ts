@@ -4,7 +4,8 @@ import { contactInterestLabel } from "@/lib/contactEnquiries";
 import { resolvePublicAppUrl } from "@/lib/appUrl";
 import { assignDemoLeadOwner } from "@/lib/demoLeadCrm";
 import { leadSourceLine } from "@/lib/leadSource";
-import { demoAgeGroupLabel, demoChildLevelLabel, demoRequestEventId } from "@/lib/demoRequest";
+import { demoAgeGroupLabel, demoChildLevelLabel, demoFeeComfortLabel, demoLeadTierLabel, demoRequestEventId, demoStartTimelineLabel } from "@/lib/demoRequest";
+import { enrolDemoLeadInNurture, getNurtureSettings } from "@/lib/demoNurture";
 import { metaRequestContext, sendMetaLead } from "@/lib/metaConversionsApi";
 import { getClientIp } from "@/lib/requestSecurity";
 import { raiseDemoRequestTask } from "@/lib/tasks/taskTriggers";
@@ -44,6 +45,13 @@ export async function announceDemoRequest(leadId: string, request: Request) {
   // The welcome WhatsApp waits a few minutes for the thank-you page's demo slot.
   await queueDemoLeadWelcome(leadId);
 
+  // Nurture and long-nurture leads (wants details first / only exploring) get
+  // the WhatsApp programme sequence. Priority leads get the personal call.
+  // An admin can include priority leads too (Nurture campaign page).
+  const nurtureTier = lead.leadTier === "nurture" || lead.leadTier === "long_nurture";
+  const includePriority = lead.leadTier === "priority" && (await getNurtureSettings().then((settings) => settings.includePriority).catch(() => false));
+  if (nurtureTier || includePriority) await enrolDemoLeadInNurture(leadId, "Form answers");
+
   // The server copy of the form's Lead event (the thank-you page's pixel sends
   // the same id, and Meta keeps one). Runs once, inside the announcedAt claim.
   await sendDemoLeadToMeta(lead, metaContext, siteUrl);
@@ -64,7 +72,9 @@ export async function announceDemoRequest(leadId: string, request: Request) {
       `Age: ${demoAgeGroupLabel(lead.ageGroup)}`,
       `Level: ${demoChildLevelLabel(lead.childLevel)}`,
       `Preference: ${contactInterestLabel(lead.interest)}`,
-      `Convenient time: ${lead.preferredTime}`,
+      ...(lead.leadTier ? [`Lead type: ${demoLeadTierLabel(lead.leadTier)}`, `Fees: ${demoFeeComfortLabel(lead.feeComfort)}`, `Start: ${demoStartTimelineLabel(lead.startTimeline)}`] : []),
+      ...(lead.childName ? [`Child: ${lead.childName}`] : []),
+      `Convenient time: ${lead.preferredTime || "Not given"}`,
       lead.whatsappVerifiedAt ? "WhatsApp verified" : "WhatsApp not verified",
     ].join(" | "),
   });

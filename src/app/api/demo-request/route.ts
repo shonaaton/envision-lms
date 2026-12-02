@@ -3,7 +3,8 @@ import { NextResponse } from "next/server";
 import { ZodError } from "zod";
 import { dbConnect } from "@/lib/db";
 import { leadChannel, sanitizeLeadSource } from "@/lib/leadSource";
-import { DEMO_REQUEST_KIND, demoRequestEventId } from "@/lib/demoRequest";
+import { ONLINE_INTEREST } from "@/lib/contactEnquiries";
+import { DEMO_REQUEST_KIND, demoLeadTier, demoRequestEventId } from "@/lib/demoRequest";
 import { announceDemoRequest } from "@/lib/demoRequestLead";
 import { exactNationalNumber } from "@/lib/phoneCountryCodes";
 import { consumeRateLimit, getClientIp, jsonRateLimitHeaders } from "@/lib/requestSecurity";
@@ -14,7 +15,7 @@ import { ContactMessage } from "@/models/ContactMessage";
 export const dynamic = "force-dynamic";
 
 /**
- * The free demo form's "Submit details". Saves the details, then sends the WhatsApp code.
+ * The child's assessment form's "Book My Child's Assessment". Saves the details, then sends the WhatsApp code.
  *
  * The form is not submitted yet: the saved request carries `awaitingCode`, so it
  * is no lead, has no owner and is listed nowhere until the code is entered
@@ -40,17 +41,27 @@ export async function POST(req: Request) {
     // The schema already refused a number of the wrong length, so this is never empty.
     const phone = exactNationalNumber(data.phone, data.countryCode);
     const source = sanitizeLeadSource(data.source);
+    // Lead routing (Form Optimization guide, section 3): priority, nurture or long nurture.
+    const route = demoLeadTier(data);
     const fields = {
       kind: DEMO_REQUEST_KIND,
       awaitingCode: true,
       name: data.parentName,
-      email: data.email,
       countryCode: data.countryCode,
       phone,
+      childName: data.childName,
       ageGroup: data.ageGroup,
       childLevel: data.childLevel,
-      interest: data.interest,
-      preferredTime: data.preferredTime,
+      goal: data.goal,
+      coachingFormat: data.coachingFormat,
+      feeComfort: data.feeComfort,
+      startTimeline: data.startTimeline,
+      leadTier: route.tier,
+      leadUrgent: route.urgent,
+      parentConfirmedAt: new Date(),
+      // The assessment is for structured online coaching; the form says so up front.
+      interest: ONLINE_INTEREST,
+      preferredTime: data.preferredTime || "",
       sourcePath: data.sourcePath,
       ...(isValidTimeZone(data.timeZone) ? { timeZone: data.timeZone } : {}),
       leadSource: source,

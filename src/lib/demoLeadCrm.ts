@@ -4,6 +4,8 @@ import { Types } from "mongoose";
 import { dbConnect } from "@/lib/db";
 import { ownerCandidates } from "@/lib/demoLeadOwner";
 import { queueDemoLeadWelcome, sendDemoLeadWhatsAppNow } from "@/lib/demoLeadWhatsApp";
+import { enrolDemoLeadInNurture, sendNextNurtureStepNow, stopDemoLeadNurture } from "@/lib/demoNurture";
+import { NURTURE_STEPS, nurtureStep, nurtureStopsAtStage } from "@/lib/demoNurtureRules";
 import { demoLeadOwnerForTurn, demoLeadRotationNames, resolveDemoLeadRotation, withoutStaffOnLeave } from "@/lib/demoLeadRotation";
 import { LeaveRequest } from "@/models/Leave";
 import { crmPhoneNumber } from "@/lib/crm/identity";
@@ -14,6 +16,7 @@ import {
   DEMO_LEAD_META_EVENTS,
   DEMO_CHILD_LEVEL_VALUES,
   DEMO_LEAD_STAGE_VALUES,
+  DEMO_LEAD_TIERS,
   DEMO_REQUEST_KIND,
   MANUAL_LEAD_SOURCES,
   SUBMITTED_DEMO_REQUEST,
@@ -46,6 +49,7 @@ import {
   reassignDemoRequestTask,
   refreshDemoRequestTask,
   resolveDemoLeadCallTask,
+  settleNurtureBookTask,
   resolveDemoLeadReminderTasks,
 } from "@/lib/tasks/taskTriggers";
 import { ContactMessage, DemoLeadRotation } from "@/models/ContactMessage";
@@ -155,7 +159,8 @@ async function assignLeadsWithoutOwner() {
 }
 
 /** `lead` opens one lead on its own: the link in a reminder email and task. */
-export type DemoLeadFilters = { stage: DemoLeadStage | "all"; owner: string; query: string; channel: LeadChannel | "all"; lead: string };
+/** `tier`: lead routing from the assessment form (priority / nurture / long_nurture), "urgent" for a start within 7 days, or "all". */
+export type DemoLeadFilters = { stage: DemoLeadStage | "all"; owner: string; query: string; channel: LeadChannel | "all"; lead: string; tier: string };
 
 export function parseDemoLeadFilters(params: Record<string, string | string[] | undefined>): DemoLeadFilters {
   const single = (key: string) => {
@@ -166,12 +171,14 @@ export function parseDemoLeadFilters(params: Record<string, string | string[] | 
   const owner = single("owner");
   const channel = single("source");
   const lead = single("lead");
+  const tier = single("tier");
   return {
     stage: (DEMO_LEAD_STAGE_VALUES as readonly string[]).includes(stage) ? (stage as DemoLeadStage) : "all",
     owner: owner === "none" || Types.ObjectId.isValid(owner) ? owner : "all",
     query: single("q").slice(0, 80),
     channel: LEAD_CHANNELS.some((item) => item.value === channel) ? (channel as LeadChannel) : "all",
     lead: Types.ObjectId.isValid(lead) ? lead : "",
+    tier: tier === "urgent" || DEMO_LEAD_TIERS.some((item) => item.value === tier) ? tier : "all",
   };
 }
 
@@ -183,6 +190,7 @@ export function demoLeadsHref(filters: DemoLeadFilters, change: Partial<DemoLead
   if (next.query) params.set("q", next.query);
   if (next.channel !== "all") params.set("source", next.channel);
   if (next.lead) params.set("lead", next.lead);
+  if (next.tier && next.tier !== "all") params.set("tier", next.tier);
   const search = params.toString();
   return search ? `/sales/leads?${search}` : "/sales/leads";
 }
@@ -203,6 +211,26 @@ export type DemoLeadRow = {
   childLevel: string;
   interest: string;
   preferredTime: string;
+  /** The assessment form's answers (2026-12-02); "" on older and hand-added leads. */
+  childName: string;
+  goal: string;
+  coachingFormat: string;
+  feeComfort: string;
+  startTimeline: string;
+  leadTier: string;
+  leadUrgent: boolean;
+  parentConfirmed: boolean;
+  /** The WhatsApp nurture sequence (src/lib/demoNurture.ts). */
+  nurture: {
+    status: "" | "active" | "completed" | "stopped";
+    nextStep: number;
+    nextTitle: string;
+    nextDueAt: string;
+    stopReason: string;
+    sent: Array<{ title: string; at: string; ok: boolean; skipped: boolean; error: string }>;
+    bookTappedAt: string;
+    optedOut: boolean;
+  };
   demoSlot: string;
   /** The raw slot and manual source, for the edit form's starting values. */
   demoSlotDate: string;
@@ -356,6 +384,8 @@ export async function getDemoLeads(viewer: DemoLeadViewer, filters: DemoLeadFilt
   if (filters.stage !== "all") where.leadStage = stageMatch(filters.stage);
   // Leads from before sources were recorded have no channel and count as "Not recorded".
   if (filters.channel !== "all") where.leadChannel = filters.channel === "unknown" ? { $in: ["unknown", null] } : filters.channel;
+  if (filters.tier === "urgent") where.leadUrgent = true;
+  else if (filters.tier !== "all") where.leadTier = filters.tier;
   if (filters.query) {
     const pattern = new RegExp(filters.query.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), "i");
     where.$or = [
@@ -365,6 +395,7 @@ export async function getDemoLeads(viewer: DemoLeadViewer, filters: DemoLeadFilt
       { "leadSource.utm_campaign": pattern },
       { "leadSource.utm_term": pattern },
       { "leadSource.utm_content": pattern },
+      { childName: pattern },
     ];
   }
 
@@ -426,6 +457,30 @@ export async function getDemoLeads(viewer: DemoLeadViewer, filters: DemoLeadFilt
     childLevel: String(doc.childLevel || ""),
     interest: String(doc.interest || ""),
     preferredTime: String(doc.preferredTime || ""),
+    childName: String(doc.childName || ""),
+    goal: String(doc.goal || ""),
+    coachingFormat: String(doc.coachingFormat || ""),
+    feeComfort: String(doc.feeComfort || ""),
+    startTimeline: String(doc.startTimeline || ""),
+    leadTier: String(doc.leadTier || ""),
+    leadUrgent: Boolean(doc.leadUrgent),
+    parentConfirmed: Boolean(doc.parentConfirmedAt),
+    nurture: {
+      status: doc.nurture?.status || "",
+      nextStep: Number(doc.nurture?.nextStep) || 0,
+      nextTitle: doc.nurture?.status === "active" ? NURTURE_STEPS[Number(doc.nurture?.nextStep) || 0]?.title || "" : "",
+      nextDueAt: doc.nurture?.status === "active" && doc.nurture?.nextDueAt ? new Date(doc.nurture.nextDueAt).toISOString() : "",
+      stopReason: String(doc.nurture?.stopReason || ""),
+      sent: ((doc.nurture?.sent || []) as any[]).map((entry) => ({
+        title: nurtureStep(entry.step)?.title || String(entry.step || ""),
+        at: entry.at ? new Date(entry.at).toISOString() : "",
+        ok: Boolean(entry.ok),
+        skipped: Boolean(entry.skipped),
+        error: String(entry.error || ""),
+      })),
+      bookTappedAt: doc.nurture?.bookTappedAt ? new Date(doc.nurture.bookTappedAt).toISOString() : "",
+      optedOut: Boolean(doc.nurtureOptOutAt),
+    },
     demoSlot: demoSlotLabel(doc.demoSlotDate, doc.demoSlotTime),
     demoSlotDate: String(doc.demoSlotDate || ""),
     demoSlotTime: String(doc.demoSlotTime || ""),
@@ -487,6 +542,7 @@ export async function setDemoLeadStage(viewer: DemoLeadViewer, leadId: string, s
   );
   if (!result.modifiedCount) return false;
   if (stage !== "new") await resolveDemoLeadCallTask(leadId, viewer.id);
+  if (nurtureStopsAtStage(stage)) await stopDemoLeadNurture(leadId, `lead moved to ${demoLeadStageLabel(stage)}`, viewer.name, viewer.id);
   queueDemoLeadStageEvent(leadId, stage as DemoLeadStage);
   return true;
 }
@@ -514,6 +570,7 @@ export async function setDemoLeadOffline(viewer: DemoLeadViewer, leadId: string,
   ).lean();
   if (!lead) return { ok: false, error: "This lead is not yours to move." };
   await resolveDemoLeadCallTask(leadId, viewer.id);
+  await stopDemoLeadNurture(leadId, "lead moved to Offline lead", viewer.name, viewer.id);
   if (branch === "bowbazar") {
     const { leadFromContactForm } = await import("@/lib/branch/leads");
     await leadFromContactForm("bowbazar", lead, { via: `Sent from Demo Leads by ${viewer.name}` });
@@ -583,6 +640,7 @@ export async function convertDemoLead(viewer: DemoLeadViewer, leadId: string, in
   );
   if (!result.modifiedCount) return { ok: false, error: "This lead is already converted." };
   await resolveDemoLeadCallTask(leadId, viewer.id);
+  await stopDemoLeadNurture(leadId, "lead converted", viewer.name, viewer.id);
   queueDemoLeadStageEvent(leadId, "converted");
   return { ok: true };
 }
@@ -677,7 +735,10 @@ export async function logDemoLeadCall(viewer: DemoLeadViewer, leadId: string, ou
   if (!result.modifiedCount) return false;
   await DemoLeadReminder.updateMany({ lead: leadId, status: "sent" }, { $set: { status: "done", doneAt: now } });
   await resolveDemoLeadReminderTasks(leadId, viewer.id);
-  if (outcome === "picked_up") await resolveDemoLeadCallTask(leadId, viewer.id);
+  if (outcome === "picked_up") {
+    await resolveDemoLeadCallTask(leadId, viewer.id);
+    await settleNurtureBookTask(leadId, viewer.id);
+  }
 
   if (outcome === "missed") {
     const at = missedCallReminderTime(parseMissedCallReminderChoice(remindChoice), now);
@@ -1044,4 +1105,20 @@ export async function sendDemoLeadWhatsApp(viewer: DemoLeadViewer, leadId: strin
   const lead: any = await ContactMessage.findOne(match).lean();
   if (!lead) return { ok: false, error: "Lead not found." };
   return sendDemoLeadWhatsAppNow(lead, which, viewer);
+}
+
+/**
+ * The CRM's nurture buttons (2026-12-02): start / restart the WhatsApp nurture
+ * sequence, stop it, or send its next message now, on a lead this viewer may touch.
+ */
+export async function manageDemoLeadNurture(viewer: DemoLeadViewer, leadId: string, action: string): Promise<{ ok: true } | { ok: false; error: string }> {
+  const match = ownLead(viewer, leadId);
+  if (!match) return { ok: false, error: "Lead not found." };
+  await dbConnect();
+  const lead: any = await ContactMessage.findOne(match).select("_id nurture nurtureOptOutAt").lean();
+  if (!lead) return { ok: false, error: "Lead not found." };
+  if (action === "start" || action === "restart") return enrolDemoLeadInNurture(lead._id, viewer.name, { restart: action === "restart", by: viewer.id });
+  if (action === "stop") return (await stopDemoLeadNurture(lead._id, "stopped from the CRM", viewer.name, viewer.id)) ? { ok: true } : { ok: false, error: "The sequence is not running." };
+  if (action === "next") return sendNextNurtureStepNow(lead._id, viewer.name);
+  return { ok: false, error: "Unknown action." };
 }

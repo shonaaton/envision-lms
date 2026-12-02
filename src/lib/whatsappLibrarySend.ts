@@ -1,3 +1,4 @@
+import { isPromotionallyOptedOut } from "./messagingOptOut";
 import { WhatsAppMessage } from "@/models/WhatsApp";
 import { findWhatsAppUserByPhone } from "./whatsappAutomation";
 import { renderTemplateBody, type LibraryTemplate } from "./whatsappTemplateRules";
@@ -9,6 +10,9 @@ export async function sendLibraryTemplate(input: { template: LibraryTemplate; ph
   if (!/^\d{7,15}$/.test(phoneNumber)) throw new WhatsAppMetaError("A valid international phone number is required.", 400);
   if (values.length !== template.variables.length || values.some((value) => !value.trim() || value.length > 1024)) throw new WhatsAppMetaError("Fill every template variable before sending.", 400);
   if (values.some((value) => /[\r\n\t]| {5,}/.test(value))) throw new WhatsAppMetaError("Template fields must use one line, without tabs or more than four consecutive spaces.", 400);
+  if (String((template as any).category || "").toUpperCase() === "MARKETING" && (await isPromotionallyOptedOut(phoneNumber))) {
+    throw new WhatsAppMetaError("This number has opted out of promotional messages. Send a utility template or reply inside an open conversation instead.", 409);
+  }
   const contact: any = await findWhatsAppUserByPhone(phoneNumber);
   let outcome: { ok: boolean; status: string; metaMessageId?: string; payload?: unknown; error?: string; uncertain?: boolean };
   try {

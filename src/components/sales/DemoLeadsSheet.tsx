@@ -40,6 +40,14 @@ export type DemoLeadSheetRow = {
   verification: "verified" | "failed" | "unverified" | "manual";
   age: string;
   level: string;
+  /** The assessment form (2026-12-02): child's first name, routing and answers, as labels. "" on older leads. */
+  childName: string;
+  tier: string;
+  tierLabel: string;
+  urgent: boolean;
+  answers: { goal: string; format: string; fees: string; start: string; parentConfirmed: boolean };
+  /** The WhatsApp nurture sequence, as labels. */
+  nurture: { status: string; summary: string; sent: Array<{ label: string; ok: boolean }>; booked: string; optedOut: boolean };
   classPreference: string;
   callTime: string;
   demoSlot: string;
@@ -103,6 +111,8 @@ type Props = {
   logCall: Action;
   /** "Send welcome" / "Send fee PDFs"; same state shape as the reminder form. */
   sendWhatsApp: ReminderAction;
+  /** Nurture sequence: start, restart, stop, send next now. */
+  nurtureAction: ReminderAction;
   setReminder: ReminderAction;
   cancelReminder: Action;
   /** The earliest value the reminder box accepts (now, IST). */
@@ -142,6 +152,29 @@ const VERIFICATION: Record<DemoLeadSheetRow["verification"], { label: string; st
   manual: { label: "Added by hand", style: "bg-slate-200 text-slate-700" },
 };
 
+const TIER_STYLES: Record<string, string> = {
+  priority: "bg-emerald-100 text-emerald-900",
+  nurture: "bg-sky-100 text-sky-900",
+  long_nurture: "bg-slate-200 text-slate-700",
+};
+
+/** Lead type from the assessment form, the answers that decided it, and whether the nurture messages are running. */
+function IntentSummary({ row }: { row: DemoLeadSheetRow }) {
+  if (!row.tier) return <span className="text-slate-400">Not asked</span>;
+  return (
+    <span className="block space-y-1 text-[11px] leading-4">
+      <span className="flex flex-wrap gap-1">
+        <span className={`rounded-full px-1.5 py-0.5 text-[10px] font-black uppercase tracking-[0.04em] ${TIER_STYLES[row.tier] || "bg-slate-100"}`}>{row.tierLabel}</span>
+        {row.urgent ? <span className="rounded-full bg-rose-100 px-1.5 py-0.5 text-[10px] font-black uppercase tracking-[0.04em] text-rose-800">Urgent</span> : null}
+      </span>
+      <span className="block text-slate-700">{row.answers.fees}</span>
+      <span className="block text-slate-500">{row.answers.format} · {row.answers.start}</span>
+      {row.nurture.status === "active" ? <span className="block font-semibold text-sky-800">Nurture running</span> : null}
+      {row.nurture.booked ? <span className="block font-semibold text-emerald-800">Tapped Book assessment</span> : null}
+    </span>
+  );
+}
+
 const OUTCOME_STYLES: Record<string, string> = {
   picked_up: "bg-emerald-100 text-emerald-800",
   missed: "bg-rose-100 text-rose-800",
@@ -157,8 +190,20 @@ function leadCopyFields(row: DemoLeadSheetRow, stages: Props["stages"], seesAll:
     { label: "WhatsApp", value: row.phoneLabel },
     { label: "Email", value: row.email || "Not given" },
     { label: "Received", value: row.received },
+    ...(row.childName ? [{ label: "Child", value: row.childName }] : []),
     { label: "Age", value: row.age },
     { label: "Level", value: row.level },
+    ...(row.tier
+      ? [
+          { label: "Lead type", value: `${row.tierLabel}${row.urgent ? " (urgent)" : ""}` },
+          { label: "Goal", value: row.answers.goal },
+          { label: "Coaching format", value: row.answers.format },
+          { label: "Fees", value: row.answers.fees },
+          { label: "Start", value: row.answers.start },
+          { label: "Parent confirmed", value: row.answers.parentConfirmed ? "Yes" : "No" },
+        ]
+      : []),
+    { label: "Nurture WhatsApp", value: row.nurture.summary },
     { label: "Class preference", value: row.classPreference },
     { label: "Time to call", value: row.callTime || "Not given" },
     { label: "Demo slot", value: row.demoSlot || "Not chosen" },
@@ -792,6 +837,63 @@ function WhatsAppPanel({ row, sendWhatsApp }: Pick<Shared, "sendWhatsApp"> & { r
   );
 }
 
+function NurtureButton({ action, label, tone = "outline" }: { action: string; label: string; tone?: "outline" | "danger" }) {
+  const { pending } = useFormStatus();
+  return (
+    <button name="action" value={action} disabled={pending} className={`${tone === "danger" ? "btn-outline border-rose-200 text-rose-700" : "btn-outline"} text-xs disabled:opacity-60`}>
+      {pending ? "Working..." : label}
+    </button>
+  );
+}
+
+/**
+ * The WhatsApp nurture sequence (2026-12-02): where it stands, what went out,
+ * and buttons to start, stop or push the next message.
+ */
+function NurturePanel({ row, nurtureAction }: Pick<Shared, "nurtureAction"> & { row: DemoLeadSheetRow }) {
+  const [state, action] = useFormState(nurtureAction, { error: "", saved: 0 });
+  const nurture = row.nurture;
+  return (
+    <form action={action} className="rounded-xl border border-slate-200 bg-white p-3">
+      <input type="hidden" name="lead" value={row.id} />
+      <p className={SECTION_LABEL}>Nurture WhatsApp sequence</p>
+      <p className="text-xs text-slate-900">{nurture.summary}</p>
+      {nurture.booked ? <p className="mt-1 text-xs font-semibold text-emerald-800">Parent tapped Book assessment {nurture.booked}.</p> : null}
+      {nurture.sent.length ? (
+        <ul className="mt-2 space-y-0.5 text-[11px]">
+          {nurture.sent.map((entry, index) => (
+            <li key={index} className={entry.ok ? "text-slate-700" : "text-amber-800"}>
+              {index + 1}. {entry.label}
+            </li>
+          ))}
+        </ul>
+      ) : null}
+      {nurture.optedOut ? (
+        <p className="mt-2 rounded-lg bg-rose-50 p-2 text-[11px] font-semibold text-rose-900">
+          This number opted out of promotional WhatsApp, so no nurture or offer messages go to it. Class, fee and other service messages still do.{" "}
+          <a href="/admin/whatsapp/opt-outs" className="underline">
+            Opt-out list
+          </a>
+        </p>
+      ) : (
+        <div className="mt-3 flex flex-wrap gap-2">
+          {nurture.status === "active" ? (
+            <>
+              <NurtureButton action="next" label="Send next message now" />
+              <NurtureButton action="stop" label="Stop sequence" tone="danger" />
+            </>
+          ) : nurture.status ? (
+            <NurtureButton action="restart" label="Restart from message 1" />
+          ) : (
+            <NurtureButton action="start" label="Start nurture sequence" />
+          )}
+        </div>
+      )}
+      {state.error ? <p className="mt-2 text-xs font-semibold text-red-700">{state.error}</p> : state.saved ? <p className="mt-2 text-xs font-semibold text-emerald-700">Done.</p> : null}
+    </form>
+  );
+}
+
 /** Calls, reminders, where the lead came from, its history and the note box: the sheet's expanded row and the card's open panel. */
 function LeadDetails({ row, shared }: { row: DemoLeadSheetRow; shared: Shared }) {
   const { canManage, addNote } = shared;
@@ -813,6 +915,7 @@ function LeadDetails({ row, shared }: { row: DemoLeadSheetRow; shared: Shared })
       </details>
       {canManage ? <EditDetailsPanel row={row} editLead={shared.editLead} editOptions={shared.editOptions} /> : null}
       {canManage ? <WhatsAppPanel row={row} sendWhatsApp={shared.sendWhatsApp} /> : null}
+      {canManage ? <NurturePanel row={row} nurtureAction={shared.nurtureAction} /> : null}
       {canManage ? (
         <div className="grid gap-3 lg:grid-cols-2">
           <CallLogForm row={row} logCall={shared.logCall} />
@@ -907,8 +1010,13 @@ function LeadDetailsModal({ row, shared, onClose }: { row: DemoLeadSheetRow; sha
             <h2 id={`lead-details-${row.id}`} className="break-words text-lg font-black text-slate-950">{row.name}</h2>
             <p className="mt-0.5 flex flex-wrap items-center gap-x-2 text-xs text-slate-600">
               <span className="font-bold text-slate-800">{row.phoneLabel}</span>
-              <span>{row.age} · {row.level}</span>
+              <span>{row.childName ? `${row.childName}, ` : ""}{row.age} · {row.level}</span>
             </p>
+            {row.tier ? (
+              <div className="mt-1.5">
+                <IntentSummary row={row} />
+              </div>
+            ) : null}
             <div className="mt-1.5">
               <CallSummary row={row} />
             </div>
@@ -973,7 +1081,13 @@ function LeadCard({ row, openDetails, shared }: { row: DemoLeadSheetRow; openDet
       <dl className="mt-3 grid grid-cols-2 gap-x-3 gap-y-2 text-xs">
         <div>
           <dt className="text-[10px] font-black uppercase tracking-[0.06em] text-slate-500">Child</dt>
-          <dd className="text-slate-900">{row.age} · {row.level}</dd>
+          <dd className="text-slate-900">{row.childName ? `${row.childName}, ` : ""}{row.age} · {row.level}</dd>
+        </div>
+        <div className="col-span-2">
+          <dt className="text-[10px] font-black uppercase tracking-[0.06em] text-slate-500">Lead type</dt>
+          <dd>
+            <IntentSummary row={row} />
+          </dd>
         </div>
         <div>
           <dt className="text-[10px] font-black uppercase tracking-[0.06em] text-slate-500">Time to call</dt>
@@ -1039,19 +1153,19 @@ export function DemoLeadsSheet({ rows, initialOpen = null, ...shared }: Props) {
 
       <div className="hidden overflow-x-auto rounded-2xl border border-slate-200 bg-white shadow-sm md:block">
         {/* Fixed column shares and wrapping cells: every column, the delete button included, is on screen without scrolling sideways. */}
-        <table className="w-full min-w-[860px] table-fixed border-collapse text-xs text-slate-800">
+        <table className="w-full min-w-[960px] table-fixed border-collapse text-xs text-slate-800">
           <colgroup>
             <col style={{ width: "7%" }} />
-            <col style={{ width: "12%" }} />
+            <col style={{ width: "10%" }} />
+            <col style={{ width: "10%" }} />
+            <col style={{ width: "9%" }} />
             <col style={{ width: "11%" }} />
-            <col style={{ width: "5%" }} />
-            <col style={{ width: "7%" }} />
-            <col style={{ width: "11%" }} />
+            <col style={{ width: "9%" }} />
             <col style={{ width: "7%" }} />
             <col style={{ width: "7%" }} />
             <col style={{ width: "9%" }} />
             {seesAll ? <col style={{ width: "9%" }} /> : null}
-            <col style={{ width: "12%" }} />
+            <col style={{ width: "10%" }} />
             {canDelete ? <col style={{ width: "3%" }} /> : null}
           </colgroup>
           <thead>
@@ -1059,8 +1173,8 @@ export function DemoLeadsSheet({ rows, initialOpen = null, ...shared }: Props) {
               <th className={TH}>Received</th>
               <th className={TH}>Parent</th>
               <th className={TH}>WhatsApp</th>
-              <th className={TH}>Age</th>
-              <th className={TH}>Level</th>
+              <th className={TH}>Child</th>
+              <th className={TH}>Lead type</th>
               <th className={TH}>Source</th>
               <th className={TH}>Time to call</th>
               <th className={TH}>Demo slot</th>
@@ -1107,8 +1221,14 @@ export function DemoLeadsSheet({ rows, initialOpen = null, ...shared }: Props) {
                         <LocalTime info={row.localTime} edit={{ target: "lead", id: row.id }} />
                       </span>
                     </td>
-                    <td className={TD}>{row.age}</td>
-                    <td className={TD}>{row.level}</td>
+                    <td className={TD}>
+                      {row.childName ? <span className="block font-semibold text-slate-950">{row.childName}</span> : null}
+                      <span className="block">{row.age}</span>
+                      <span className="block text-slate-600">{row.level}</span>
+                    </td>
+                    <td className={TD}>
+                      <IntentSummary row={row} />
+                    </td>
                     <td className={TD}>
                       <SourceDetails row={row} />
                     </td>

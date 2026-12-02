@@ -358,7 +358,7 @@ export default async function Home() {
             </p>
             <div className="hero-actions">
               <Link href={demoHref} className="btn-accent hero-cta">
-                Book Free Demo Class
+                Book a Chess Assessment
               </Link>
               <p className="hero-cta-note">Free &middot; No obligation &middot; Level report for your child</p>
             </div>
@@ -481,7 +481,7 @@ export default async function Home() {
                     href={track.coursePath ? `/${track.coursePath}` : demoHref}
                     className="inline-flex items-center gap-1 text-sm font-black text-brand hover:underline"
                   >
-                    {track.coursePath ? `See all ${track.totalSessions} sessions` : "Book Free Demo Class"} <ArrowRight size={16} />
+                    {track.coursePath ? `See all ${track.totalSessions} sessions` : "Book a Chess Assessment"} <ArrowRight size={16} />
                   </Link>
                 </div>
               </article>
@@ -496,7 +496,7 @@ export default async function Home() {
               Online chess classes for kids
             </Link>
             <Link href={demoHref} className="btn border border-brand/25 bg-white text-brand shadow-sm shadow-brand-900/5 hover:border-brand/50 hover:bg-brand-50">
-              Book Free Demo Class
+              Book a Chess Assessment
             </Link>
           </div>
 
@@ -885,7 +885,7 @@ export default async function Home() {
             </p>
           </div>
           <div className="mt-6 flex flex-col gap-3 sm:flex-row lg:mt-0">
-            <Link href={demoHref} className="btn-accent">Book Free Demo Class</Link>
+            <Link href={demoHref} className="btn-accent">Book a Chess Assessment</Link>
             <Link href="/contact-us" className="btn border border-brand/25 bg-white text-brand hover:border-brand/50 hover:bg-brand-50">Contact Us</Link>
             <Link href="#platform" className="btn border border-brand/25 bg-white text-brand hover:border-brand/50 hover:bg-brand-50">Explore Learning Portal</Link>
           </div>

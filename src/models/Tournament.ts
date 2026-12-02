@@ -188,6 +188,8 @@ const TournamentSchema = new Schema(
     ],
     createdBy: { type: Schema.Types.ObjectId, ref: "User", required: true, index: true },
     parentTournament: { type: Schema.Types.ObjectId, ref: "Tournament", index: true },
+    /** The recurring series this event belongs to (models/TournamentSeries.ts). */
+    series: { type: Schema.Types.ObjectId, ref: "TournamentSeries", index: true },
   },
   { timestamps: true }
 );

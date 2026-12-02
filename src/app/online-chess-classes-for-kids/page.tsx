@@ -249,7 +249,7 @@ export default function OnlineChessClassesForKidsPage() {
     <main className="marketing-site min-h-screen bg-white text-brand-900">
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(schema) }} />
 
-      <MarketingHeader demoHref={demoHref} ctaLabel="Book Free Trial Class" />
+      <MarketingHeader demoHref={demoHref} ctaLabel="Book a Chess Assessment" />
 
       {/* ------------------------------------------------------------- hero */}
       <section className="marketing-hero relative isolate overflow-hidden bg-[#f5edf8] text-brand-900">
@@ -279,7 +279,7 @@ export default function OnlineChessClassesForKidsPage() {
             </p>
             <div className="mt-6 flex flex-col gap-3 sm:flex-row">
               <Link href={demoHref} className="btn-accent min-h-11 whitespace-nowrap px-5 shadow-lg shadow-accent-600/20">
-                Book a Free Trial Class <ArrowRight size={18} />
+                Book a Chess Assessment <ArrowRight size={18} />
               </Link>
               <Link href="#stages" className="btn min-h-11 whitespace-nowrap border border-brand/25 bg-white px-5 text-brand shadow-sm shadow-brand-900/5 hover:border-brand/50 hover:bg-brand-50">
                 See what your child would learn
@@ -336,7 +336,7 @@ export default function OnlineChessClassesForKidsPage() {
                 weekly academy tournament with real pairings. You see every bit of it from your own parent login.
               </p>
               <div className="mt-6 flex flex-wrap gap-3">
-                <Link href={demoHref} className="btn-accent">Book a Free Trial Class <ArrowRight size={16} /></Link>
+                <Link href={demoHref} className="btn-accent">Book a Chess Assessment <ArrowRight size={16} /></Link>
                 <Link href={`/${courseHub.slug}`} className="btn border border-brand/25 bg-white text-brand shadow-sm shadow-brand-900/5 hover:border-brand/50 hover:bg-brand-50">
                   Read the full syllabus
                 </Link>
@@ -547,7 +547,7 @@ export default function OnlineChessClassesForKidsPage() {
             </p>
           </div>
           <div className="mt-6 flex flex-col gap-3 sm:flex-row lg:mt-0">
-            <Link href={demoHref} className="btn-accent">Book a Free Trial Class</Link>
+            <Link href={demoHref} className="btn-accent">Book a Chess Assessment</Link>
             <Link href="/contact-us" className="btn border border-brand/25 bg-white text-brand hover:border-brand/50 hover:bg-brand-50">
               Ask a question first
             </Link>

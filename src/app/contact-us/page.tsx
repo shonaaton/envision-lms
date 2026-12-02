@@ -213,7 +213,7 @@ export default function ContactUsPage() {
             </p>
           </div>
           <div className="mt-6 flex flex-col gap-3 sm:flex-row lg:mt-0">
-            <Link href="/book-free-demo-class" className="btn-accent">Book Free Demo Class <ArrowRight size={16} /></Link>
+            <Link href="/book-free-demo-class" className="btn-accent">Book a Chess Assessment <ArrowRight size={16} /></Link>
             <Link href={`/${centreHub.slug}`} className="btn border border-brand/25 bg-white text-brand hover:border-brand/50 hover:bg-brand-50">
               {centreHub.navLabel}
             </Link>

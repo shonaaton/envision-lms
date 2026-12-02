@@ -144,7 +144,7 @@ const post: BlogPost = {
       heading: "New to Envision?",
       text: "Book a free demo class and meet a coach before you join. Every enrolled family gets 12 PTMs a year.",
       href: "/book-free-demo-class",
-      label: "Book a free demo class",
+      label: "Book a Chess Assessment",
     },
   ],
   faqs: [

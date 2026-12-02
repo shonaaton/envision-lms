@@ -1,6 +1,7 @@
 import "server-only";
 
 import { formatAcademyDateTime } from "@/lib/academyTime";
+import { resolvePublicAppUrl } from "@/lib/appUrl";
 import { contactInterestLabel } from "@/lib/contactEnquiries";
 import {
   demoAgeGroupLabel,
@@ -25,6 +26,7 @@ import {
 import { dbConnect } from "@/lib/db";
 import { loginIdentifierFilter } from "@/lib/loginIdentity";
 import { OPEN_TASK_STATUSES } from "@/lib/tasks/taskRules";
+import { notifyTaskCreated } from "@/lib/tasks/taskNotifications";
 import { InternalTask } from "@/models/InternalTask";
 import { User } from "@/models/User";
 
@@ -1044,4 +1046,142 @@ export function resolveTournamentRequestTask(requestId: unknown, by?: unknown) {
 
 export function cancelTournamentRequestTask(requestId: unknown, reason: string) {
   return withdraw("TournamentDetailsRequest", requestId, reason);
+}
+
+// ---------------------------------------------------------------------------
+// Tournament messages (Saptarshi)
+// ---------------------------------------------------------------------------
+
+/**
+ * Every new tournament gives the tournament messages owner (Saptarshi, the
+ * same TOURNAMENT_REQUEST_OWNER) three tasks, each its own record:
+ *   1. send the first announcement - due a day after creation, or an hour
+ *      before the start when that is sooner;
+ *   2. send the 30-minute reminder - due 30 minutes before the start;
+ *   3. send the 5-minute reminder - due 5 minutes before the start.
+ * The reminder tasks are raised quietly and pinged at their due time by
+ * `processDueTournamentMessagePings`, so the alert lands when the message is
+ * due rather than days early. A reminder whose time has already passed when
+ * the tournament is created is not raised.
+ */
+export const TOURNAMENT_MESSAGE_TASKS = [
+  { key: "announce", referenceType: "TournamentAnnounce", minutesBefore: null, label: "Send tournament message" },
+  { key: "reminder30", referenceType: "TournamentReminder30", minutesBefore: 30, label: "Send 30-min reminder" },
+  { key: "reminder5", referenceType: "TournamentReminder5", minutesBefore: 5, label: "Send 5-min reminder" },
+] as const;
+
+const TOURNAMENT_TASK_TYPES = TOURNAMENT_MESSAGE_TASKS.map((task) => task.referenceType);
+
+function tournamentTaskDue(spec: (typeof TOURNAMENT_MESSAGE_TASKS)[number], tournament: any, now = new Date()) {
+  const start = new Date(tournament.startAt).getTime();
+  if (spec.minutesBefore === null) {
+    const due = Math.min(now.getTime() + 24 * 3600_000, start - 60 * 60_000);
+    return new Date(Math.max(due, now.getTime()));
+  }
+  return new Date(start - spec.minutesBefore * 60_000);
+}
+
+function tournamentTaskDetails(spec: (typeof TOURNAMENT_MESSAGE_TASKS)[number], tournament: any) {
+  const start = when(tournament.startAt);
+  const base = String(resolvePublicAppUrl(undefined, { allowRequestHeaders: false }) || "").replace(/\/$/, "");
+  const memberLink = `${base}/tournaments/${idOf(tournament)}`;
+  const guestLink = tournament.externalInvite?.enabled && tournament.externalInvite?.token
+    ? `${base}/tournament-join/${encodeURIComponent(String(tournament.externalInvite.token))}`
+    : "";
+  const link = guestLink || memberLink;
+  const lead = spec.minutesBefore === null
+    ? `Send the first message about ${tournament.name} to the students' and parents' groups.`
+    : `Send the ${spec.minutesBefore}-minute reminder for ${tournament.name} (starts ${start}).`;
+  const draft = spec.minutesBefore === null
+    ? `♟️ ${tournament.name}\nStarts: ${start}\nFormat: ${tournament.type === "arena" ? `Arena, ${Number(tournament.arenaDurationMinutes || 0)} minutes` : `Swiss, ${Number(tournament.rounds || 0)} rounds`}\nRegister and play: ${link}`
+    : `⏰ ${tournament.name} starts in ${spec.minutesBefore} minutes! Open the tournament page now and keep it open: ${link}`;
+  return [lead, "", "Suggested message:", draft, "", `Portal page: ${memberLink}`, guestLink ? `Guest invite link: ${guestLink}` : ""]
+    .filter((line, index, all) => line || all[index - 1] !== "")
+    .join("\n")
+    .trim();
+}
+
+export async function raiseTournamentMessageTasks(tournament: any, now = new Date()) {
+  if (!tournament?._id || !tournament.startAt) return;
+  if (["cancelled", "completed", "finished"].includes(String(tournament.status || ""))) return;
+  const ownerId = await activeUserIdFor(tournamentRequestOwner());
+  for (const spec of TOURNAMENT_MESSAGE_TASKS) {
+    const dueAt = tournamentTaskDue(spec, tournament, now);
+    if (spec.minutesBefore !== null && dueAt.getTime() <= now.getTime()) continue;
+    await raise({
+      kind: `tournament_${spec.key}`,
+      referenceType: spec.referenceType,
+      referenceId: idOf(tournament),
+      title: `${spec.label} — ${tournament.name}`,
+      details: tournamentTaskDetails(spec, tournament),
+      ...(ownerId ? { assignedTo: ownerId } : { pool: "admins" as const }),
+      priority: spec.minutesBefore === null ? "normal" : "high",
+      dueAt,
+      actionHref: `/tournaments/${idOf(tournament)}`,
+      metadata: { tournamentId: idOf(tournament), minutesBefore: spec.minutesBefore },
+      // The reminders are pinged when they fall due, not now.
+      notify: spec.minutesBefore === null,
+    });
+  }
+}
+
+/**
+ * A tournament moved to a new time or renamed: open tasks follow it (due
+ * times, title, suggested message) and a reminder pinged for the old time is
+ * pinged again. A reminder that did not exist because its time had passed is
+ * raised now if the new time leaves room for it.
+ */
+export async function refreshTournamentMessageTasks(tournament: any, now = new Date()) {
+  try {
+    if (!tournament?._id) return;
+    await dbConnect();
+    for (const spec of TOURNAMENT_MESSAGE_TASKS) {
+      const dueAt = tournamentTaskDue(spec, tournament, now);
+      await InternalTask.updateOne(
+        { referenceType: spec.referenceType, referenceId: tournament._id, status: { $in: OPEN_TASK_STATUSES } },
+        {
+          $set: {
+            title: `${spec.label} — ${tournament.name}`.slice(0, 200),
+            details: tournamentTaskDetails(spec, tournament).slice(0, 4000),
+            dueAt,
+            overdueNotifiedAt: null,
+            "metadata.pingedAt": null,
+          },
+        }
+      );
+    }
+    await raiseTournamentMessageTasks(tournament, now);
+  } catch (error) {
+    console.error("[tasks] could not refresh tournament message tasks", error);
+  }
+}
+
+export async function cancelTournamentMessageTasks(tournamentId: unknown, reason: string) {
+  for (const referenceType of TOURNAMENT_TASK_TYPES) await withdraw(referenceType, tournamentId, reason);
+}
+
+/**
+ * Pings the owner when a 30- or 5-minute reminder task falls due (once each,
+ * claimed on `metadata.pingedAt`). The hourly overdue sweep is too slow for a
+ * message that has to go out within minutes. Runs every minute.
+ */
+export async function processDueTournamentMessagePings(now = new Date()) {
+  await dbConnect();
+  const due: any[] = await InternalTask.find({
+    referenceType: { $in: ["TournamentReminder30", "TournamentReminder5"] },
+    status: { $in: OPEN_TASK_STATUSES },
+    dueAt: { $lte: new Date(now.getTime() + 60_000), $gte: new Date(now.getTime() - 30 * 60_000) },
+    "metadata.pingedAt": { $in: [null] },
+  }).limit(50).lean();
+  let pinged = 0;
+  for (const task of due) {
+    const claimed = await InternalTask.updateOne(
+      { _id: task._id, "metadata.pingedAt": { $in: [null] } },
+      { $set: { "metadata.pingedAt": now } }
+    );
+    if (!claimed.modifiedCount) continue;
+    await notifyTaskCreated(task, undefined, `due:${new Date(task.dueAt).getTime()}`).catch(() => undefined);
+    pinged += 1;
+  }
+  return { pinged };
 }

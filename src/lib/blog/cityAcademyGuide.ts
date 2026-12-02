@@ -150,7 +150,7 @@ export function cityAcademyGuide(input: CityAcademyGuideInput): BlogPost {
       heading: `Try a live online chess class from ${city.city}`,
       text: "Book a free online demo class. A coach assesses your child and recommends the exact session to start from - no travel, no payment and no obligation.",
       href: "/book-free-demo-class",
-      label: "Book a Free Demo Class",
+      label: "Book a Chess Assessment",
     },
   ];
 

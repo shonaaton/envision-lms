@@ -4,6 +4,7 @@ import { auth } from "@/lib/auth";
 import { dbConnect } from "@/lib/db";
 import { Tournament } from "@/models/Tournament";
 import { recordActivity } from "@/lib/activity";
+import { cancelTournamentMessageTasks, refreshTournamentMessageTasks } from "@/lib/tasks/taskTriggers";
 import { randomBytes } from "crypto";
 import { emitTournamentUpdate } from "@/lib/tournamentSocketServer";
 import { TournamentGame } from "@/models/TournamentGame";
@@ -144,6 +145,10 @@ export async function PATCH(req: Request, { params }: { params: { id: string } }
     createdAt: new Date(),
   }];
   await tournament.save();
+  // New time or name: Saptarshi's message tasks follow it.
+  if (Object.prototype.hasOwnProperty.call(body, "startAt") || Object.prototype.hasOwnProperty.call(body, "name")) {
+    await refreshTournamentMessageTasks(tournament);
+  }
   await recordActivity({
     actor: (session!.user as any).id,
     type: "tournament.edited",
@@ -176,6 +181,7 @@ export async function DELETE(_req: Request, { params }: { params: { id: string }
   }
   await TournamentGame.deleteMany({ tournament: tournament._id });
   await Tournament.deleteOne({ _id: tournament._id });
+  await cancelTournamentMessageTasks(tournament._id, "Tournament deleted.");
   await recordActivity({
     actor: user.id,
     type: "tournament.deleted",

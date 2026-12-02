@@ -243,7 +243,7 @@ const post: BlogPost = {
       heading: "Not an Envision student yet?",
       text: "Book a free demo class with one of our coaches. Every level ends with an exam like this one and a certificate for your child.",
       href: "/book-free-demo-class",
-      label: "Book a free demo class",
+      label: "Book a Chess Assessment",
     },
   ],
   faqs: [

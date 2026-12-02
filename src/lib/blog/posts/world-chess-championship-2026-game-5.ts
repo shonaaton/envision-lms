@@ -206,7 +206,7 @@ const post: BlogPost = {
       heading: "Want your child to master endgames like these?",
       text: "Book a free demo class and our coaches will find the right level and batch for your child, from first moves to tournament play.",
       href: "/book-free-demo-class",
-      label: "Book a free demo class",
+      label: "Book a Chess Assessment",
     },
   ],
   faqs: [

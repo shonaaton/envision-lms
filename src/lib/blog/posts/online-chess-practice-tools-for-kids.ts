@@ -132,7 +132,7 @@ const post: BlogPost = {
       heading: "Try the portal with a free demo class",
       text: "Book a free demo with one of our coaches. Demo accounts can try the puzzles and games too.",
       href: "/book-free-demo-class",
-      label: "Book a free demo class",
+      label: "Book a Chess Assessment",
     },
   ],
   faqs: [

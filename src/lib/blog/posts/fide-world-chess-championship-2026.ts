@@ -189,7 +189,7 @@ const post: BlogPost = {
       heading: "Inspired by the World Championship?",
       text: "Book a free demo class and let one of our coaches find the right level and batch for your child.",
       href: "/book-free-demo-class",
-      label: "Book a free demo class",
+      label: "Book a Chess Assessment",
     },
   ],
   faqs: [

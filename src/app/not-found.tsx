@@ -161,7 +161,7 @@ export default function NotFound() {
                   href="/book-free-demo-class"
                   className="inline-flex items-center gap-2 rounded-xl bg-accent px-5 py-3 text-sm font-black text-brand-900 shadow-sm shadow-brand-900/10 transition hover:-translate-y-0.5 hover:bg-accent-300"
                 >
-                  Book a free demo class
+                  Book a Chess Assessment
                   <ArrowRight size={16} />
                 </Link>
               </div>

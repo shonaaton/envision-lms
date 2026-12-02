@@ -81,7 +81,7 @@ export const contactLink: RelatedLink = {
 
 export const demoLink: RelatedLink = {
   href: "/book-free-demo-class",
-  label: "Book a Free Demo Class",
+  label: "Book a Chess Assessment",
   detail: "A real assessment class with a coach that ends in a level recommendation.",
 };
 

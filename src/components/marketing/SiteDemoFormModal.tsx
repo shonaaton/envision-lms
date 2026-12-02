@@ -10,7 +10,7 @@ const FORM_PATH = "/book-free-demo-class/form";
 /**
  * The free demo form as a pop-up on every public page.
  *
- * Every "Book Free Demo Class" button, header CTA, footer link and blog CTA
+ * Every "Book a Chess Assessment" button, header CTA, footer link and blog CTA
  * links to the landing page or the form page. A normal click on either opens
  * this pop-up instead, so a parent fills the form without leaving the page.
  * The hrefs stay as they are: crawlers keep following the indexed landing page,

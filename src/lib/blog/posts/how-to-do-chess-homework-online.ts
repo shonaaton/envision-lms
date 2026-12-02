@@ -156,7 +156,7 @@ const post: BlogPost = {
       heading: "Want to see how our classes and homework work?",
       text: "Book a free demo class. Your child gets a live lesson with a coach and a sample homework in the portal.",
       href: "/book-free-demo-class",
-      label: "Book a free demo class",
+      label: "Book a Chess Assessment",
     },
   ],
   faqs: [

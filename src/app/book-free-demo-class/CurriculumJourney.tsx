@@ -175,7 +175,7 @@ export default function CurriculumJourney({
               step up the board.
             </p>
             <Link className="btn shine" href={demoHref}>
-              Make the first move: book a free demo
+              Make the first move: book a chess assessment
             </Link>
           </div>
         </li>

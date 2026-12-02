@@ -12,6 +12,8 @@ import { TournamentDetailClient } from "@/components/tournaments/TournamentDetai
 import { SelectOnFocusInput } from "@/components/tournaments/SelectOnFocusInput";
 import { TournamentGame } from "@/models/TournamentGame";
 import { playerKeyForUser } from "@/lib/tournamentEngine";
+import { seriesSummaryFor } from "@/lib/tournament/series";
+import { TournamentSeriesCard } from "@/components/tournaments/TournamentSeriesCard";
 
 export const dynamic = "force-dynamic";
 
@@ -132,9 +134,15 @@ export default async function TournamentDetailPage({ params }: { params: { id: s
    * a header, a join button and a nine-tile stat grid rendered here as well.
    */
   const eventOpen = !["completed", "finished", "cancelled"].includes(String(tournament.status || ""));
+  const series = role === "admin" ? await seriesSummaryFor(tournament).catch(() => null) : null;
   return (
     <div>
       {role === "admin" && eventOpen ? <StudentAccessWarning className="mx-auto max-w-6xl px-4 pt-5 sm:px-6 lg:px-8" /> : null}
+      {series ? (
+        <div className="mx-auto max-w-6xl px-4 pt-5 sm:px-6 lg:px-8">
+          <TournamentSeriesCard tournamentId={params.id} summary={series} />
+        </div>
+      ) : null}
       {role === "admin" && externalInviteUrl ? (
         <div className="mx-auto max-w-6xl px-4 pt-5 sm:px-6 lg:px-8">
           <div className="card border-brand/20 bg-brand-50/50">

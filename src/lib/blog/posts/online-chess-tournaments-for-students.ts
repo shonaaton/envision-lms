@@ -129,7 +129,7 @@ const post: BlogPost = {
       heading: "Want your child to play in our tournaments?",
       text: "Book a free demo class. Enrolled students can join the academy's online tournaments every week.",
       href: "/book-free-demo-class",
-      label: "Book a free demo class",
+      label: "Book a Chess Assessment",
     },
   ],
   faqs: [

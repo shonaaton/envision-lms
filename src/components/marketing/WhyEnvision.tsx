@@ -13,7 +13,7 @@ import { academyReasons } from "@/lib/academyReasons";
 export default function WhyEnvision({
   demoHref,
   secondary,
-  ctaLabel = "Book Free Demo Class",
+  ctaLabel = "Book a Chess Assessment",
   heading = "Why parents choose Envision Chess Academy.",
   intro = "Not a set of loose classes. A structured path, a coach who knows where your child is, and a portal that shows you the progress.",
 }: {

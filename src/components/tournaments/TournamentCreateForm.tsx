@@ -193,7 +193,7 @@ export default function TournamentCreateForm({
     repeatEnabled: false,
     repeatUntilDate: "",
     repeatDays: "",
-    repeatCount: "1",
+    repeatCount: "",
     repeatDaily: false,
     startingPositionType: "normal",
     customFen: "",
@@ -452,10 +452,22 @@ export default function TournamentCreateForm({
             <Field label="Start Time" description="The local start time students will see." error={mergedErrors.startTime}>
               <input value={draft.startTime} onChange={(event) => update("startTime", event.target.value)} type="time" className={textInputClass(Boolean(mergedErrors.startTime))} />
             </Field>
-            <Field label="Repeat Tournament Option" description="Enable if this tournament should be generated on multiple dates.">
-              <select value={draft.repeatEnabled ? "yes" : "no"} onChange={(event) => update("repeatEnabled", event.target.value === "yes")} className={textInputClass()}>
+            <Field label="Repeat" description="A repeating tournament creates each next event automatically, 3 days before it starts.">
+              <select
+                value={draft.repeatEnabled ? "yes" : "no"}
+                onChange={(event) => {
+                  const on = event.target.value === "yes";
+                  update("repeatEnabled", on);
+                  // Start with the weekday of the chosen start date ticked.
+                  if (on && !draft.repeatDaily && !draft.repeatDays && draft.startDate) {
+                    const [y, m, d] = draft.startDate.split("-").map(Number);
+                    update("repeatDays", String(new Date(Date.UTC(y, m - 1, d)).getUTCDay()));
+                  }
+                }}
+                className={textInputClass()}
+              >
                 <option value="no">Do not repeat</option>
-                <option value="yes">Repeat tournament</option>
+                <option value="yes">Repeat (recurring tournament)</option>
               </select>
             </Field>
           </div>
@@ -497,24 +509,50 @@ export default function TournamentCreateForm({
 
           {draft.repeatEnabled && (
             <div className="mt-4 rounded-md bg-slate-50 p-4">
-              <h3 className="mb-3 font-semibold">Repeat Tournament Settings</h3>
-              <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-4">
-                <Field label="Repeat Until Date" description="Stop generating repeated tournaments after this date.">
-                  <input value={draft.repeatUntilDate} onChange={(event) => update("repeatUntilDate", event.target.value)} type="date" className={textInputClass()} />
-                </Field>
-                <Field label="Repeat on Selected Days" description="Use numbers 0-6 for Sun-Sat, comma separated.">
-                  <input value={draft.repeatDays} onChange={(event) => update("repeatDays", event.target.value)} className={textInputClass()} placeholder="1,3,5" />
-                </Field>
-                <Field label="Number of Times to Repeat" description="Maximum number of tournament copies to create.">
-                  <input value={draft.repeatCount} onChange={(event) => update("repeatCount", event.target.value)} type="number" min="1" className={textInputClass()} placeholder="5" />
-                </Field>
-                <Field label="Daily Repeat Option" description="Choose yes to repeat every day.">
-                  <select value={draft.repeatDaily ? "yes" : "no"} onChange={(event) => update("repeatDaily", event.target.value === "yes")} className={textInputClass()}>
-                    <option value="no">No</option>
-                    <option value="yes">Yes</option>
+              <h3 className="font-semibold">Repeat settings</h3>
+              <p className="mb-3 mt-1 text-xs text-slate-500">
+                Only the first tournament is created now. Each next one is created automatically 3 days before it starts, at the same time, with the same settings and invite list (new students included). Stop it any time from the tournament page.
+              </p>
+              <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">
+                <Field label="How often" description="Every day, or on the days you tick.">
+                  <select value={draft.repeatDaily ? "daily" : "weekly"} onChange={(event) => update("repeatDaily", event.target.value === "daily")} className={textInputClass()}>
+                    <option value="weekly">Every week on the days below</option>
+                    <option value="daily">Every day</option>
                   </select>
                 </Field>
+                <Field label="Stop after date (optional)" description="No events after this date. Leave empty to keep repeating." error={mergedErrors.repeatUntilDate}>
+                  <input value={draft.repeatUntilDate} onChange={(event) => update("repeatUntilDate", event.target.value)} type="date" className={textInputClass(Boolean(mergedErrors.repeatUntilDate))} />
+                </Field>
+                <Field label="Number of events (optional)" description="Total, the first one included. Leave empty for no limit." error={mergedErrors.repeatCount}>
+                  <input value={draft.repeatCount} onChange={(event) => update("repeatCount", event.target.value)} type="number" min="2" className={textInputClass(Boolean(mergedErrors.repeatCount))} placeholder="No limit" />
+                </Field>
               </div>
+              {!draft.repeatDaily ? (
+                <div className="mt-4">
+                  <div className="text-sm font-medium text-slate-700">Repeat on</div>
+                  <div className="mt-2 flex flex-wrap gap-2">
+                    {["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"].map((label, day) => {
+                      const selected = draft.repeatDays.split(",").filter(Boolean).map(Number);
+                      const on = selected.includes(day);
+                      return (
+                        <label key={label} className={`flex cursor-pointer items-center gap-1.5 rounded-md border px-3 py-1.5 text-sm ${on ? "border-brand bg-brand-50 font-semibold text-brand-700" : "border-slate-200 bg-white text-slate-700"}`}>
+                          <input
+                            type="checkbox"
+                            className="sr-only"
+                            checked={on}
+                            onChange={() => {
+                              const next = on ? selected.filter((value) => value !== day) : [...selected, day];
+                              update("repeatDays", next.sort((a, b) => a - b).join(","));
+                            }}
+                          />
+                          {label}
+                        </label>
+                      );
+                    })}
+                  </div>
+                  {mergedErrors.repeatDays ? <p className="mt-1 text-xs text-red-600">{mergedErrors.repeatDays}</p> : null}
+                </div>
+              ) : null}
             </div>
           )}
         </section>

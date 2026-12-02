@@ -43,6 +43,8 @@ export async function register() {
   const { processDueDemoNurture } = await import("@/lib/demoNurture");
   const { processDueOfflineLeadReminders } = await import("@/lib/offlineLeads");
   const { processInviteReminders } = await import("@/lib/careers/inviteService");
+  const { processDueTournamentSeries } = await import("@/lib/tournament/series");
+  const { processDueTournamentMessagePings } = await import("@/lib/tasks/taskTriggers");
 
   installRuntimeProcessLogging();
   installRuntimeStderrCapture();
@@ -314,6 +316,24 @@ export async function register() {
       name: "crm_demo_stage_reconcile",
       intervalMs: 60 * 60_000,
       run: () => processCrmDemoStageReconcile(),
+    },
+    {
+      /**
+       * Recurring tournaments: each next event is created 3 days before it
+       * starts, copying the latest one (lib/tournament/series.ts).
+       */
+      name: "tournament_series",
+      intervalMs: 30 * 60_000,
+      run: () => processDueTournamentSeries(),
+    },
+    {
+      /**
+       * Pings Saptarshi when a tournament's 30- or 5-minute reminder task
+       * falls due; the hourly overdue sweep is too slow for those.
+       */
+      name: "tournament_message_pings",
+      intervalMs: 60_000,
+      run: () => processDueTournamentMessagePings(),
     },
     {
       /**

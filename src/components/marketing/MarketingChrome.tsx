@@ -126,7 +126,7 @@ const centreChildren: NavItem[] = kolkataCentres.map((centre) => [centre.slug ==
  * primary button at the contact form and relabel it. Every other page keeps the
  * default and nothing about them changes.
  */
-export function MarketingHeader({ demoHref, ctaLabel = "Book Free Demo Class" }: { demoHref: string; ctaLabel?: string }) {
+export function MarketingHeader({ demoHref, ctaLabel = "Book a Chess Assessment" }: { demoHref: string; ctaLabel?: string }) {
   return (
     <header className="marketing-header sticky top-0 z-50 border-b border-brand-700 bg-brand/95 text-white backdrop-blur-xl">
       <div className="mx-auto flex max-w-7xl items-center justify-between gap-3 px-4 py-3 sm:px-6 lg:px-8">
@@ -208,7 +208,7 @@ const academyLinks: NavItem[] = [
   ["Student Achievements", "/#achievements"],
   ["Student Success Stories", "/success-stories"],
   ["Parent Reviews", "/#reviews"],
-  ["Book a Free Demo Class", "/book-free-demo-class"],
+  ["Book a Chess Assessment", "/book-free-demo-class"],
   ["Careers", "/careers"],
   ["Contact Us", "/contact-us"],
   ["Student Login", "/login"],

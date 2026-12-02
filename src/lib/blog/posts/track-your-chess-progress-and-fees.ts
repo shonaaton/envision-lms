@@ -157,7 +157,7 @@ const post: BlogPost = {
       heading: "See the portal for yourself",
       text: "Book a free demo class. You get a live lesson with a coach and a look at the student portal.",
       href: "/book-free-demo-class",
-      label: "Book a free demo class",
+      label: "Book a Chess Assessment",
     },
   ],
   faqs: [

@@ -28,7 +28,7 @@ export default function CoursePage({ config }: { config: CoursePageConfig }) {
   const levels = curriculumLevels(config.tier);
   const totalSessions = levels.reduce((total, level) => total + level.sessions.length, 0);
   const pageUrl = `${MARKETING_BASE_URL}/${config.slug}`;
-  const ctaLabel = config.ctaLabel ?? "Book Demo Class";
+  const ctaLabel = config.ctaLabel ?? "Book a Chess Assessment";
   const stageName = config.eyebrow.replace(" Stage", "").toLowerCase();
   const guides = guidesForCourse(config.slug);
 

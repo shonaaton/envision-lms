@@ -122,7 +122,7 @@ export default function CityPage({ config }: { config: CityPageConfig }) {
             ))}
             <div className="mt-6 flex flex-col gap-3 sm:flex-row">
               <Link href={demoHref} className="btn-accent min-h-11 whitespace-nowrap px-5 shadow-lg shadow-accent-600/20">
-                Book a Free Demo Class <ArrowRight size={18} />
+                Book a Chess Assessment <ArrowRight size={18} />
               </Link>
               <Link href="#courses" className="btn min-h-11 whitespace-nowrap border border-brand/25 bg-white px-5 text-brand shadow-sm shadow-brand-900/5 hover:border-brand/50 hover:bg-brand-50">
                 See the course ladder
@@ -321,7 +321,7 @@ export default function CityPage({ config }: { config: CityPageConfig }) {
             </p>
           </div>
           <div className="mt-6 flex flex-col gap-3 sm:flex-row lg:mt-0">
-            <Link href={demoHref} className="btn-accent">Book a Free Demo Class</Link>
+            <Link href={demoHref} className="btn-accent">Book a Chess Assessment</Link>
             <Link href="/contact-us" className="btn border border-brand/25 bg-white text-brand hover:border-brand/50 hover:bg-brand-50">
               <MonitorSmartphone size={16} /> Ask a question
             </Link>

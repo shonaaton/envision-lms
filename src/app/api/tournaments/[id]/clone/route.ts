@@ -5,6 +5,7 @@ import { auth } from "@/lib/auth";
 import { dbConnect } from "@/lib/db";
 import { Tournament } from "@/models/Tournament";
 import { recordActivity } from "@/lib/activity";
+import { raiseTournamentMessageTasks } from "@/lib/tasks/taskTriggers";
 
 export const dynamic = "force-dynamic";
 
@@ -40,6 +41,7 @@ export async function POST(_: Request, { params }: { params: { id: string } }) {
     createdBy: (session!.user as any).id,
     parentTournament: source._id,
   });
+  await raiseTournamentMessageTasks(clone);
   await recordActivity({ actor: (session!.user as any).id, type: "tournament.cloned", label: `Cloned tournament ${source.name}`, entityType: "Tournament", entityId: clone._id.toString() });
   return NextResponse.json({ ok: true, tournamentId: clone._id.toString() });
 }

@@ -177,7 +177,7 @@ const post: BlogPost = {
       heading: "Visit an Envision centre - or try a class online",
       text: "Book a free demo class at any of our four Kolkata centres or online. A coach assesses your child and recommends the exact session to start from, with no obligation.",
       href: "/book-free-demo-class",
-      label: "Book a Free Demo Class",
+      label: "Book a Chess Assessment",
     },
   ],
   faqs: [

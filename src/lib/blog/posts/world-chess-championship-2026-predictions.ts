@@ -273,7 +273,7 @@ const post: BlogPost = {
       heading: "Caught World Championship fever?",
       text: "Book a free demo class and one of our coaches will assess your child's level and suggest the right batch.",
       href: "/book-free-demo-class",
-      label: "Book a free demo class",
+      label: "Book a Chess Assessment",
     },
   ],
   faqs: [

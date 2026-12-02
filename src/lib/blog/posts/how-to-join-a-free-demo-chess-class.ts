@@ -206,7 +206,7 @@ const post: BlogPost = {
       heading: "Not booked yet?",
       text: "Book a free demo class with a real coach on the live interactive board. No card needed.",
       href: "/book-free-demo-class",
-      label: "Book a free demo class",
+      label: "Book a Chess Assessment",
     },
   ],
   faqs: [

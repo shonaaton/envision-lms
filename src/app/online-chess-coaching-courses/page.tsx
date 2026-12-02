@@ -118,7 +118,7 @@ export default function CourseHubPage() {
             <p className="mt-4 max-w-lg text-sm leading-7 text-brand-900/70 sm:text-[0.95rem]">{courseHub.intro}</p>
             <div className="mt-6 flex flex-col gap-3 sm:flex-row">
               <Link href={demoHref} className="btn-accent min-h-11 px-5 shadow-lg shadow-accent-600/20">
-                Book Free Demo Class <ArrowRight size={18} />
+                Book a Chess Assessment <ArrowRight size={18} />
               </Link>
               <Link href="/login" className="btn min-h-11 border border-brand/25 bg-white px-5 text-brand shadow-sm shadow-brand-900/5 hover:border-brand/50 hover:bg-brand-50">
                 <MonitorSmartphone size={18} /> Explore Portal
@@ -272,7 +272,7 @@ export default function CourseHubPage() {
             </p>
           </div>
           <div className="mt-6 flex flex-col gap-3 sm:flex-row lg:mt-0">
-            <Link href={demoHref} className="btn-accent">Book Free Demo Class</Link>
+            <Link href={demoHref} className="btn-accent">Book a Chess Assessment</Link>
             <Link href="/login" className="btn border border-brand/25 bg-white text-brand hover:border-brand/50 hover:bg-brand-50">Explore Portal</Link>
           </div>
         </div>

@@ -142,7 +142,7 @@ const post: BlogPost = {
       heading: "See an online chess class for yourself",
       text: "Book a free demo class. A coach plays through a few positions with your child, explains the course ladder, and recommends the exact session to start from - with no obligation.",
       href: "/book-free-demo-class",
-      label: "Book a Free Demo Class",
+      label: "Book a Chess Assessment",
     },
   ],
   faqs: [

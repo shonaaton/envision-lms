@@ -5,6 +5,7 @@ import { dbConnect } from "@/lib/db";
 import { Tournament } from "@/models/Tournament";
 import { TournamentGame } from "@/models/TournamentGame";
 import { recordActivity } from "@/lib/activity";
+import { cancelTournamentMessageTasks } from "@/lib/tasks/taskTriggers";
 import { notifyTournamentUsers } from "@/lib/tournamentNotifications";
 import { emitTournamentUpdate } from "@/lib/tournamentSocketServer";
 
@@ -30,6 +31,7 @@ export async function POST(req: Request, { params }: { params: { id: string } })
     createdAt: new Date(),
   }];
   await tournament.save();
+  await cancelTournamentMessageTasks(tournament._id, "Tournament cancelled.");
   await notifyTournamentUsers(tournament, {
     type: "tournament.cancelled",
     title: "Tournament cancelled",

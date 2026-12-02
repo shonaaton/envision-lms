@@ -11,7 +11,11 @@ import { redirect } from "next/navigation";
 import { Chess } from "chess.js";
 import { randomBytes } from "crypto";
 import { CURRENT_RULES_VERSION } from "@/lib/tournament/scoring";
-import { academyDateTime, formatAcademyDateTime, parseAcademyDateTimeLocal } from "@/lib/academyTime";
+import { academyDateKey, academyDateTime, parseAcademyDateTimeLocal } from "@/lib/academyTime";
+import { resolveTournamentAccess, type TournamentAccessInput } from "@/lib/tournament/accessUsers";
+import { parseRepeatDays, seriesRuleFromStart, seriesRuleIsValid } from "@/lib/tournament/seriesSchedule";
+import { createTournamentSeries, tournamentDatedName } from "@/lib/tournament/series";
+import { raiseTournamentMessageTasks } from "@/lib/tasks/taskTriggers";
 import { forgetCachedTournaments } from "@/lib/popups/popupService";
 
 export const dynamic = "force-dynamic";
@@ -27,15 +31,6 @@ type CreateTournamentState = {
 // and a half hours after the time on the form.
 function combineDateTime(date: string, time: string) {
   return academyDateTime(date, time || "00:00");
-}
-
-// en-IN picks the format, not the timezone, so these read the server's clock.
-// The name is stamped into the tournament permanently, so it has to be the same
-// academy time the schedule shows.
-function datedName(name: string, date: Date) {
-  const day = formatAcademyDateTime(date, { day: "2-digit", month: "long", year: "numeric", hour: undefined, minute: undefined });
-  const time = formatAcademyDateTime(date, { day: undefined, month: undefined, year: undefined, hour: "numeric", minute: "2-digit" });
-  return `${name} - ${day} - ${time}`;
 }
 
 async function createTournament(_: CreateTournamentState, formData: FormData): Promise<CreateTournamentState> {
@@ -108,17 +103,6 @@ async function createTournament(_: CreateTournamentState, formData: FormData): P
   const selectedStudentIds = formData.getAll("students").map(String).filter(Boolean);
   const selectedCourseIds = formData.getAll("courses").map(String).filter(Boolean);
   const selectedLevels = formData.getAll("levels").map(String).filter(Boolean);
-  const [activeStudents, inactiveStudents, coaches, batches, selectedStudents, selectedCourses, branchStudents] = await Promise.all([
-    // Tournaments are shared with the offline branch: "all active students"
-    // means every branch too (lib/branch/scope.ts hides them otherwise).
-    formData.get("allActiveStudents") === "yes" ? User.find({ role: "student", isActive: { $ne: false } }).setOptions({ allBranches: true }).lean() : [],
-    formData.get("includeInactiveStudents") === "yes" ? User.find({ role: "student", isActive: false }).lean() : [],
-    formData.get("includeCoaches") === "yes" ? User.find({ role: "instructor", isActive: { $ne: false } }).lean() : [],
-    selectedBatchIds.length ? Batch.find({ _id: { $in: selectedBatchIds } }).lean() : [],
-    selectedStudentIds.length ? User.find({ _id: { $in: selectedStudentIds }, role: "student" }).lean() : [],
-    selectedCourseIds.length ? Course.find({ _id: { $in: selectedCourseIds } }).lean() : [],
-    formData.get("includeBranchStudents") === "yes" ? User.find({ role: "student", branch: "bowbazar", isActive: { $ne: false } }).lean() : [],
-  ]);
   if (
     formData.get("allActiveStudents") !== "yes" &&
     formData.get("includeInactiveStudents") !== "yes" &&
@@ -133,42 +117,40 @@ async function createTournament(_: CreateTournamentState, formData: FormData): P
   ) {
     return fail("Select at least one access group or enable external invitation access.", { access: "Select at least one access group or enable external invitation access." });
   }
-  const batchStudentIds = batches.flatMap((batch: any) => (batch.students || []).map((id: any) => id.toString()));
-  const courseLevelTargets = selectedCourses
-    .map((course: any) => String(course.level || ""))
-    .filter((level) => level && level !== "mixed");
-  const levelTargets = Array.from(new Set([...selectedLevels, ...courseLevelTargets]));
-  const levelStudents = levelTargets.length ? await User.find({ role: "student", studentLevel: { $in: levelTargets }, isActive: { $ne: false } }).lean() : [];
-  const accessUsers = Array.from(new Set(
-    [...activeStudents, ...inactiveStudents, ...coaches, ...selectedStudents, ...levelStudents, ...branchStudents]
-      .map((user: any) => user._id.toString())
-      .concat(batchStudentIds)
-  ));
+  const accessInput: TournamentAccessInput = {
+    allActiveStudents: formData.get("allActiveStudents") === "yes",
+    includeInactiveStudents: formData.get("includeInactiveStudents") === "yes",
+    includeCoaches: formData.get("includeCoaches") === "yes",
+    includeBranchStudents: formData.get("includeBranchStudents") === "yes",
+    batchIds: selectedBatchIds,
+    studentIds: selectedStudentIds,
+    courseIds: selectedCourseIds,
+    levels: selectedLevels,
+  };
+  const { users: accessUsers, levels: levelTargets } = await resolveTournamentAccess(accessInput);
   const baseStart = combineDateTime(startDate, startTime);
   if (Number.isNaN(baseStart.getTime())) return fail("The tournament start date or time is invalid.", { startDate: "Start date or time is invalid." });
-  const repeatEnabled = formData.get("repeatEnabled") === "yes";
-  const repeatCount = repeatEnabled ? Math.max(1, Number(formData.get("repeatCount") || 1)) : 1;
-  const repeatDaily = formData.get("repeatDaily") === "yes";
-  const repeatUntil = formData.get("repeatUntilDate") ? new Date(String(formData.get("repeatUntilDate"))) : null;
-  const repeatDays = String(formData.get("repeatDays") || "").split(",").map((day) => Number(day.trim())).filter((day) => Number.isInteger(day) && day >= 0 && day <= 6);
 
-  const starts: Date[] = [];
-  for (let offset = 0; starts.length < repeatCount && offset < 370; offset += 1) {
-    const date = new Date(baseStart);
-    date.setDate(baseStart.getDate() + offset);
-    if (repeatUntil && date > repeatUntil) break;
-    if (!repeatEnabled && offset > 0) break;
-    if (offset === 0 || repeatDaily || repeatDays.includes(date.getDay())) starts.push(date);
-  }
-  if (!starts.length) {
-    return fail("No valid tournament dates could be generated from the repeat settings.", { repeatCount: "Repeat settings produced no valid dates." });
+  // Recurring: only this first event is created now. The series job creates
+  // each later one 3 days before it starts (lib/tournament/series.ts).
+  const repeatEnabled = formData.get("repeatEnabled") === "yes";
+  const repeatDaily = formData.get("repeatDaily") === "yes";
+  const repeatDays = parseRepeatDays(formData.get("repeatDays"));
+  const repeatUntilKey = /^\d{4}-\d{2}-\d{2}$/.test(String(formData.get("repeatUntilDate") || "")) ? String(formData.get("repeatUntilDate")) : null;
+  const repeatCountRaw = Math.floor(Number(formData.get("repeatCount") || 0));
+  const repeatCount = Number.isFinite(repeatCountRaw) && repeatCountRaw > 0 ? repeatCountRaw : null;
+  const seriesRule = seriesRuleFromStart(baseStart, { daily: repeatDaily, days: repeatDays, untilDateKey: repeatUntilKey, maxCount: repeatCount });
+  if (repeatEnabled) {
+    if (!seriesRuleIsValid(seriesRule)) return fail("Pick the days the tournament repeats on, or choose every day.", { repeatDays: "Pick at least one day." });
+    if (repeatUntilKey && repeatUntilKey < academyDateKey(baseStart)) return fail("The repeat end date is before the first tournament.", { repeatUntilDate: "End date is before the first tournament." });
+    if (repeatCount === 1) return fail("A repeating tournament needs at least 2 events. Choose \"Do not repeat\" for a single one.", { repeatCount: "Use 2 or more, or leave it empty." });
   }
 
   let firstId = "";
   try {
-    for (const startAt of starts) {
+    for (const startAt of [baseStart]) {
       const doc = await Tournament.create({
-        name: repeatEnabled ? datedName(name, startAt) : name,
+        name: repeatEnabled ? tournamentDatedName(name, startAt) : name,
         description: String(formData.get("description") || "").trim(),
         type,
         status: initialStatus,
@@ -188,10 +170,10 @@ async function createTournament(_: CreateTournamentState, formData: FormData): P
         startAt,
         repeat: {
           enabled: repeatEnabled,
-          untilDate: repeatUntil,
-          selectedDays: repeatDays,
-          repeatCount,
-          daily: repeatDaily,
+          untilDate: repeatUntilKey ? academyDateTime(repeatUntilKey, "23:59") : null,
+          selectedDays: repeatEnabled ? seriesRule.days : [],
+          repeatCount: repeatEnabled ? repeatCount || 0 : 1,
+          daily: repeatEnabled && repeatDaily,
         },
         startingPosition: {
           type: startingPositionType,
@@ -219,9 +201,24 @@ async function createTournament(_: CreateTournamentState, formData: FormData): P
         createdBy: (session!.user as any).id,
       });
       if (!firstId) firstId = doc._id.toString();
+      // Saptarshi's three tasks: first message, 30-min and 5-min reminders.
+      await raiseTournamentMessageTasks(doc);
+      if (repeatEnabled) {
+        const expiry = externalInviteEnabled && externalInviteExpiresAt ? parseAcademyDateTimeLocal(externalInviteExpiresAt) : null;
+        await createTournamentSeries({
+          firstTournament: doc,
+          name,
+          rule: seriesRule,
+          accessInput,
+          initialStatus,
+          inviteExpiryOffsetMs: expiry && !Number.isNaN(expiry.getTime()) ? expiry.getTime() - startAt.getTime() : null,
+          createdBy: String((session!.user as any).id),
+        });
+      }
     }
   } catch (error) {
     console.error("Tournament creation failed", error);
+    if (firstId) redirect(`/tournaments/${firstId}`);
     return fail("The tournament could not be created. Please check the setup and try again.");
   }
   if (!firstId) return fail("The tournament could not be created because no valid session was generated.");

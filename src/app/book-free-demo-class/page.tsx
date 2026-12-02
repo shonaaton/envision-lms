@@ -491,7 +491,7 @@ function SectionCta() {
   return (
     <div className="section-cta" data-reveal>
       <Link className="btn shine" href={demoHref}>
-        Book a free demo
+        Book a Chess Assessment
       </Link>
     </div>
   );
@@ -548,7 +548,7 @@ export default function BookFreeDemoClassPage() {
             <a href="#fees">Fees</a>
             <a href="#students">Student achievements</a>
             <Link className="btn small" href={demoHref}>
-              Book free demo
+              Book a Chess Assessment
             </Link>
           </nav>
         </div>
@@ -656,7 +656,7 @@ export default function BookFreeDemoClassPage() {
 
             <div className="hero-actions hero-in" style={{ "--d": 9 } as CSSProperties}>
               <Link className="btn shine" href={demoHref}>
-                Book a free demo class
+                Book a Chess Assessment
                 <svg className="btn-arrow" viewBox="0 0 24 24" aria-hidden="true">
                   <path d="M4 12h15M13 6l6 6-6 6" />
                 </svg>

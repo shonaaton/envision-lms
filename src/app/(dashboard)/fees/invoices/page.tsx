@@ -704,8 +704,10 @@ export default async function FeeInvoicesPage({ searchParams }: { searchParams?:
   const invoiceFilter = { ...scopeFilter, ...statusFilter };
   const invoiceLimit = selectedStudent || selectedStatus !== "all" ? 1000 : 500;
   const [invoices, scopedStatuses, deletedInvoiceCount, students] = await Promise.all([
-    // The rows show only the student's name and username: not the whole account.
-    Invoice.find(invoiceFilter).populate("student", "name username").populate("plan").sort(selectedStatus === "paid" ? { paidAt: -1, createdAt: -1 } : { createdAt: -1 }).limit(invoiceLimit).lean(),
+    // The list, the page count and the total need only these fields; the ten
+    // rows on screen are loaded in full below. Reading every invoice whole
+    // made "All" and "Paid" take ~4 s on prod (2026-12-03).
+    Invoice.find(invoiceFilter).select("_id status dueDate totalAmount").sort(selectedStatus === "paid" ? { paidAt: -1, createdAt: -1 } : { createdAt: -1 }).limit(invoiceLimit).lean(),
     Invoice.find(scopeFilter, { status: 1, dueDate: 1 }).lean(),
     manager ? DeletedInvoice.countDocuments(scopeFilter) : Promise.resolve(0),
     manager ? User.find({ role: "student" }).select("name username").sort({ name: 1 }).lean() : Promise.resolve([]),
@@ -719,7 +721,13 @@ export default async function FeeInvoicesPage({ searchParams }: { searchParams?:
   const filteredInvoices = invoices.filter((invoice: any) => invoiceMatchesStatus(invoice, selectedStatus));
   const totalPages = Math.max(1, Math.ceil(filteredInvoices.length / perPage));
   const safePage = Math.min(currentPage, totalPages);
-  const pageInvoices = filteredInvoices.slice((safePage - 1) * perPage, safePage * perPage);
+  const pageIds = filteredInvoices.slice((safePage - 1) * perPage, safePage * perPage).map((invoice: any) => String(invoice._id));
+  // The rows show only the student's name and username: not the whole account.
+  const pageDocs: any[] = pageIds.length
+    ? await Invoice.find({ _id: { $in: pageIds } }).populate("student", "name username").populate("plan").lean()
+    : [];
+  const pageDocById = new Map(pageDocs.map((invoice: any) => [String(invoice._id), invoice]));
+  const pageInvoices = pageIds.map((id) => pageDocById.get(id)).filter(Boolean);
   const allCount = scopedStatuses.length;
   const paidCount = scopedStatuses.filter((invoice: any) => invoice.status === "paid").length;
   const dueCount = scopedStatuses.filter((invoice: any) => invoiceMatchesStatus(invoice, "due")).length;

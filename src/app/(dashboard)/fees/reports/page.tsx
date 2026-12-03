@@ -68,9 +68,11 @@ async function getPreview(params: Record<string, string | string[] | undefined>,
   const showsCredits = type === "collection";
   const showsInvoices = !showsPayments && !showsCredits;
   const [invoices, payments, credits]: any[][] = await Promise.all([
-    showsInvoices ? Invoice.find(student ? { student } : {}).populate("student", "name username").populate("plan", "name").sort({ createdAt: -1 }).lean() : [],
-    showsPayments ? Payment.find(student ? { user: student } : {}).populate("user", "name username").sort({ createdAt: -1 }).lean() : [],
-    showsCredits ? CreditLedger.find(student ? { student } : {}).populate("student", "name username").populate("invoice", "invoiceNumber").sort({ createdAt: -1 }).lean() : [],
+    // Only the fields the report columns, its date and its GST test read: the
+    // database connection is slow per byte (~4 s for whole invoices, 2026-12-03).
+    showsInvoices ? Invoice.find(student ? { student } : {}).select("invoiceNumber student plan type status amount lateFee gstAmount totalAmount dueDate taxableAmount gstPercentage cgstAmount sgstAmount invoiceMode issueDate createdAt").populate("student", "name username").populate("plan", "name").sort({ createdAt: -1 }).lean() : [],
+    showsPayments ? Payment.find(student ? { user: student } : {}).select("user purpose amount status paidAt invoiceNumber createdAt").populate("user", "name username").sort({ createdAt: -1 }).lean() : [],
+    showsCredits ? CreditLedger.find(student ? { student } : {}).select("type student credits balanceAfter invoice createdAt note").populate("student", "name username").populate("invoice", "invoiceNumber").sort({ createdAt: -1 }).lean() : [],
   ]);
 
   const filteredInvoices = (planType ? invoices.filter((invoice: any) => invoice.type === planType) : invoices)

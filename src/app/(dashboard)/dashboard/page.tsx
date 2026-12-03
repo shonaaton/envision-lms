@@ -28,7 +28,7 @@ import {
   isJoinWindowOpen,
   isSessionUpcomingLike,
 } from "@/lib/classroomSessions";
-import { effectiveSessionCoachId, summarizeCoachSessions } from "@/lib/teachingStats";
+import { summarizeCoachSessions } from "@/lib/teachingStats";
 import JoinScheduledSessionButton from "@/components/classroom/JoinScheduledSessionButton";
 import FutureClassDetailsButton from "@/components/classroom/FutureClassDetailsButton";
 import { DataPanel, EmptyState as CommonEmptyState, FilterBar } from "@/components/common/PageHeader";
@@ -80,6 +80,7 @@ import { redirect } from "next/navigation";
 import { canAccessFeature, isSuperAdminSession } from "@/lib/featureAccess";
 import { retentionCounts } from "@/lib/retention/retentionService";
 import { visibleClassroomFilter } from "@/lib/classroomVisibility";
+import { attachClassroomSessions, sessionInWindows } from "@/lib/classroomSessionWindow";
 import { classroomsAsSeenByStudent } from "@/lib/classroomStudentExits";
 import { studentHomeworkFilter } from "@/lib/studentHomeworkVisibility";
 import { getAcademyRankRows, rankFromRows } from "@/lib/studentRankings";
@@ -106,6 +107,18 @@ const DAY = 24 * 60 * 60 * 1000;
 // past session's saved live-class summary, the topic plan and the log of
 // removed sessions. Every classroom load on this page leaves them out.
 const DASHBOARD_CLASSROOM_OMIT = "-sessionPlan -removedSessions -generatedSessions.summary";
+
+/**
+ * The admin dashboard shows the selected range, the focus day and its week,
+ * and the last 30 days - never a classroom's whole history (~6 s on prod,
+ * 2026-12-03). See lib/classroomSessionWindow.ts.
+ */
+function attachWindowSessions(classrooms: any[], windows: Array<[Date, Date]>) {
+  return attachClassroomSessions(classrooms, sessionInWindows(windows), [
+    { path: "generatedSessions.substituteCoach", select: "name username email" },
+    { path: "generatedSessions.assignedCoach", select: "name username email" },
+  ]);
+}
 
 type DashboardSearchParams = {
   // Outcome of Assign Demo on the demo leads panel.
@@ -2431,9 +2444,9 @@ export default async function DashboardPage({ searchParams }: { searchParams: Da
           .lean()
       : [],
     needsClassrooms ? Classroom.find({ isSessionInstance: { $ne: true }, ...visibleClassroomFilter({ role, userId, isSuperAdmin }) })
-      .select(DASHBOARD_CLASSROOM_OMIT)
+      // Classes come back separately, cut to the dates shown (attachWindowSessions).
+      .select("-sessionPlan -removedSessions -generatedSessions")
       .populate("coach instructor", "name username email")
-      .populate("generatedSessions.substituteCoach generatedSessions.assignedCoach", "name username email")
       .populate("students", "name username email")
       .populate("batches", "name level course")
       .lean() : [],
@@ -2463,6 +2476,17 @@ export default async function DashboardPage({ searchParams }: { searchParams: Da
     other: students.filter((student: any) => student.gender === "other").length,
     notAvailable: students.filter((student: any) => !student.gender || student.gender === "not_available").length,
   };
+  {
+    // Every date the page reads a class on: the range, the focus day's Monday-
+    // to-Sunday week, and the last 30 days for "Recent Completed Classes".
+    // Two days of slack each side: a class's start is its date plus its time.
+    const weekMonday = new Date(focusFrom);
+    weekMonday.setDate(focusFrom.getDate() - ((focusFrom.getDay() + 6) % 7));
+    const now = Date.now();
+    const lo = Math.min(from.getTime(), focusFrom.getTime(), weekMonday.getTime()) - 2 * DAY;
+    const hi = Math.max(to.getTime(), focusTo.getTime(), weekMonday.getTime() + 7 * DAY) + 2 * DAY;
+    await attachWindowSessions(classrooms as any[], [[new Date(lo), new Date(hi)], [new Date(now - 30 * DAY), new Date(now + 2 * DAY)]]);
+  }
   const activeClassrooms = classrooms.filter((classroom: any) => classroom.isActive !== false);
   const publishedHomework = homework.filter((item: any) => item.isPublished !== false);
   const paidRevenue = payments.reduce((sum: number, payment: any) => sum + (payment.amount || 0), 0);
@@ -2558,7 +2582,8 @@ export default async function DashboardPage({ searchParams }: { searchParams: Da
     // Demo classrooms are left out of a coach's classes, students and hours.
     const coachClasses = classrooms.filter((classroom: any) => classroom.classroomType !== "demo").filter((classroom: any) =>
       objectId(classroom.coach || classroom.instructor) === cid ||
-      (classroom.generatedSessions || []).some((session: any) => effectiveSessionCoachId(session, classroom) === cid)
+      // Any date, not just the loaded window (attachWindowSessions).
+      (classroom.sessionCoachIds || []).includes(cid)
     );
     const studentIds = new Set(coachClasses.flatMap((classroom: any) => (classroom.students || []).map(objectId)));
     const coachHomework = homework.filter((item: any) => objectId(item.instructor) === cid);

@@ -3,6 +3,7 @@ import { auth } from "@/lib/auth";
 import { dbConnect } from "@/lib/db";
 import { Attendance } from "@/models/Attendance";
 import { Classroom } from "@/models/Classroom";
+import { attachClassroomSessions, sessionInWindows } from "@/lib/classroomSessionWindow";
 import { deriveScheduledSessionStatus, getSessionStart, isSessionOffSchedule } from "@/lib/classroomSessions";
 import { canAccessFeature } from "@/lib/featureAccess";
 import { academyDateKey, academyDayBounds } from "@/lib/academyTime";
@@ -82,14 +83,35 @@ export async function GET(req: Request) {
   const attendanceEnd = kind === "pending" ? selectedDateEnd : now;
 
   const classroomDocs: any[] = await Classroom.find({ isSessionInstance: { $ne: true } })
-    // Saved class summaries, the topic plan and removed sessions are never
-    // read here and are most of a classroom's size.
-    .select("-sessionPlan -removedSessions -generatedSessions.summary")
+    // Classes come back separately, below. The topic plan and removed
+    // sessions are never read here.
+    .select("-sessionPlan -removedSessions -generatedSessions")
     .populate("coach instructor", "name username email")
-    .populate("generatedSessions.substituteCoach generatedSessions.assignedCoach", "name username email")
     .populate("batches", "name")
     .sort({ createdAt: -1 })
     .lean();
+  // Every list here is of classes that went by (completed or missed), so the
+  // classes still ahead are left in the database: a class is "missed" by the
+  // clock only once it has ended, and its start is its date plus a time of
+  // day, hence the 2-day slack. "Pending" lists one day only. See
+  // lib/classroomSessionWindow.ts (this took ~6 s on prod, 2026-12-03).
+  const pastOrSettled = {
+    $or: [
+      { $lte: ["$$s.scheduledFor", new Date(now.getTime() + 2 * 86400000)] },
+      { $in: ["$$s.status", ["completed", "missed"]] },
+      { $ne: [{ $ifNull: ["$$s.actualEndedAt", null] }, null] },
+    ],
+  };
+  await attachClassroomSessions(
+    classroomDocs,
+    kind === "pending"
+      ? { $and: [pastOrSettled, sessionInWindows([[new Date(selectedDateStart.getTime() - 2 * 86400000), new Date(selectedDateEnd.getTime() + 2 * 86400000)]])] }
+      : pastOrSettled,
+    [
+      { path: "generatedSessions.substituteCoach", select: "name username email" },
+      { path: "generatedSessions.assignedCoach", select: "name username email" },
+    ],
+  );
 
   const attendanceDocs: any[] = await Attendance.find({ sessionDate: { $gte: lookbackStart, $lte: attendanceEnd } })
     .select("classroom scheduledSessionId sessionDate coachStatus records markedBy createdAt")

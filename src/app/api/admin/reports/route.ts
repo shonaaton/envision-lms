@@ -3,6 +3,8 @@ import { dbConnect } from "@/lib/db";
 import { requireAdminApiAccess } from "@/lib/adminApiAccess";
 import { Attendance } from "@/models/Attendance";
 import { Classroom } from "@/models/Classroom";
+import { User } from "@/models/User";
+import { attachClassroomSessions, sessionOverlapsRange, sessionStartInRange } from "@/lib/classroomSessionWindow";
 import { Tournament } from "@/models/Tournament";
 import { TournamentGame } from "@/models/TournamentGame";
 import { deriveScheduledSessionStatus, isSessionUpcomingLike } from "@/lib/classroomSessions";
@@ -150,13 +152,18 @@ export async function GET(req: Request) {
   let headers: string[] = [];
   let rows: unknown[][] = [];
 
+  // With a date range, each classroom's classes are cut to it in the database
+  // instead of loading the academy's whole teaching history (~16 s on prod,
+  // 2026-12-03; lib/classroomSessionWindow.ts). Without one, everything loads.
+  const hasRange = Boolean(range.from || range.to);
   if (type === "classrooms") {
     const classrooms = await Classroom.find({})
       // Saved class summaries, plans and removed sessions are not reported on.
-      .select("-sessionPlan -removedSessions -generatedSessions.summary")
+      .select(hasRange ? "-sessionPlan -removedSessions -generatedSessions" : "-sessionPlan -removedSessions -generatedSessions.summary")
       .populate("coach instructor students batches", "name")
       .sort({ updatedAt: -1 })
       .lean();
+    if (hasRange) await attachClassroomSessions(classrooms, sessionStartInRange(range.from, range.to));
     const selectedClassrooms = coachId
       ? classrooms.filter((classroom: any) => [classroom.coach, classroom.instructor].map(objectId).includes(coachId))
       : classrooms;
@@ -247,13 +254,36 @@ export async function GET(req: Request) {
       ];
     });
   } else if (type === "coaching-hours") {
-    const classrooms = await Classroom.find({})
-      // Saved class summaries, plans and removed sessions are not reported on.
-      .select("-sessionPlan -removedSessions -generatedSessions.summary")
-      .populate("coach instructor students batches", "name")
-      .populate("generatedSessions.substituteCoach generatedSessions.conductedBy generatedSessions.assignedCoach", "name")
-      .sort({ updatedAt: -1 })
-      .lean();
+    const sessionCoachPaths = "generatedSessions.substituteCoach generatedSessions.conductedBy generatedSessions.assignedCoach";
+    const classrooms: any[] = hasRange
+      ? await Classroom.find({})
+        .select("-sessionPlan -removedSessions -generatedSessions")
+        .populate("coach instructor students batches", "name")
+        .sort({ updatedAt: -1 })
+        .lean()
+      : await Classroom.find({})
+        // Saved class summaries, plans and removed sessions are not reported on.
+        .select("-sessionPlan -removedSessions -generatedSessions.summary")
+        .populate("coach instructor students batches", "name")
+        .populate(sessionCoachPaths, "name")
+        .sort({ updatedAt: -1 })
+        .lean();
+    if (hasRange) {
+      await attachClassroomSessions(
+        classrooms,
+        sessionOverlapsRange(range.from || new Date("2000-01-01"), range.to || new Date("2100-12-31")),
+        sessionCoachPaths.split(" ").map((path) => ({ path, select: "name" })),
+      );
+    }
+    // A coach is grouped with a classroom for a class on any date, not just
+    // the range: with a range that comes from sessionCoachIds.
+    const coachNames = hasRange
+      ? new Map(
+        ((await User.find({ _id: { $in: Array.from(new Set(classrooms.flatMap((classroom: any) => classroom.sessionCoachIds || []))) } })
+          .select("name")
+          .lean()) as any[]).map((coach: any) => [String(coach._id), coach]),
+      )
+      : null;
 
     const coachGroups = new Map<string, { coachName: string; classrooms: any[] }>();
     const addCoachGroup = (coach: any, classroom: any) => {
@@ -268,6 +298,10 @@ export async function GET(req: Request) {
 
     classrooms.forEach((classroom: any) => {
       addCoachGroup(classroom.coach || classroom.instructor, classroom);
+      if (coachNames) {
+        (classroom.sessionCoachIds || []).forEach((id: string) => addCoachGroup(coachNames.get(id), classroom));
+        return;
+      }
       (classroom.generatedSessions || []).forEach((session: any) => {
         const effectiveCoachId = effectiveSessionCoachId(session, classroom);
         const effectiveCoach = [session.conductedBy, session.substituteCoach, session.assignedCoach, classroom.coach, classroom.instructor]

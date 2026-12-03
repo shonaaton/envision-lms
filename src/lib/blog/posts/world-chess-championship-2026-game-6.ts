@@ -43,6 +43,7 @@ const post: BlogPost = {
   updatedAt: "2026-12-01",
   relatedCourses: ["intermediate-chess-course", "semi-pro-chess-course"],
   relatedPosts: [
+    "world-chess-championship-2026-game-7",
     "world-chess-championship-2026-game-5",
     "world-chess-championship-2026-game-4",
     "fide-world-chess-championship-2026",
@@ -184,7 +185,7 @@ const post: BlogPost = {
     { type: "h2", id: "game-7", text: "What's next: Game 7" },
     {
       type: "p",
-      text: "Tuesday, 1 December is a rest day. Game 7 is on **Wednesday, 2 December**, at **7:30 pm IST** (3:00 pm in Geneva), and **Sindarov has White**. For the full schedule and format, see our [guide to the FIDE World Chess Championship 2026](/blog/fide-world-chess-championship-2026). We will review every game here on the blog.",
+      text: "Tuesday, 1 December is a rest day. Game 7 is on **Wednesday, 2 December**, at **7:30 pm IST** (3:00 pm in Geneva), and **Sindarov has White**. For the full schedule and format, see our [guide to the FIDE World Chess Championship 2026](/blog/fide-world-chess-championship-2026). Read our [Game 7 review](/blog/world-chess-championship-2026-game-7) to see how Gukesh answered.",
     },
     {
       type: "cta",

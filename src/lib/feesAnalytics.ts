@@ -3,6 +3,7 @@ import "server-only";
 import { Activity } from "@/models/Activity";
 import { Booking } from "@/models/Booking";
 import { Classroom } from "@/models/Classroom";
+import { attachClassroomSessions } from "@/lib/classroomSessionWindow";
 import { DeletedInvoice, FeeAssignment, FeePlan, Invoice } from "@/models/Fee";
 import { Payment } from "@/models/Payment";
 import { StudentPause } from "@/models/StudentPause";
@@ -120,6 +121,10 @@ export async function getFeesAnalytics(options: { from: Date; to: Date; gst: Gst
   const [settings, invoices, assignments, students, coaches, demoBookings, classrooms, deletedInvoices, feePlans, pauses] = await Promise.all([
     getAcademySettings(),
     Invoice.find({})
+      // Payment-link, download-token, reminder and email-sending records are
+      // never read here, and every byte read is slow on this database (~4 s
+      // for this page, 2026-12-03).
+      .select("-razorpayLink -razorpayLinkSeq -publicDownloadTokenHash -publicDownloadTokenExpiresAt -lastReminderKey -lastReminderAt -lastSentAt -lastSentTo -lastEmailStatus -creationKey -notes -cancellationPreviousStatus")
       .populate("student", "name username email isActive createdAt deactivatedAt accountStatus conversionSetup")
       .populate("plan", "name type amount credits gstMode gstPercentage billingDay dueAfterDays isActive")
       .sort({ createdAt: -1 })
@@ -141,11 +146,15 @@ export async function getFeesAnalytics(options: { from: Date; to: Date; gst: Gst
       isSessionInstance: { $ne: true },
       classroomType: { $ne: "demo" },
     })
-      // Only each session's date and status are counted below; the full
-      // sessions (saved class summaries included) are far heavier.
-      .select("title students classDate startDate status generatedSessions.scheduledFor generatedSessions.status")
+      // Classes come back below, only those inside the range.
+      .select("title students classDate startDate status")
       .lean(),
-    DeletedInvoice.find({}).populate("student", "name username").sort({ deletedAt: -1 }).lean(),
+    // The archived copy of each invoice is read only for its GST fields.
+    DeletedInvoice.find({})
+      .select("invoiceNumber studentName student deletedAt deletedByName totalAmount deletionReason title dueDate status invoiceMode gstAmount gstPercentage invoiceSnapshot.invoiceMode invoiceSnapshot.gstAmount invoiceSnapshot.gstPercentage")
+      .populate("student", "name username")
+      .sort({ deletedAt: -1 })
+      .lean(),
     FeePlan.find({}).lean(),
     // Only students who are actually out of class. A pause that was cancelled
     // never happened, and a pause that was resumed is over - the student is back
@@ -981,7 +990,14 @@ export async function getFeesAnalytics(options: { from: Date; to: Date; gst: Gst
   }
 
   const creditSessionsByStudent = new Map<string, number>();
+  // Only the range's classes are read (lib/classroomSessionWindow.ts); a
+  // classroom whose classes all fall outside it counts nothing, exactly as
+  // before, rather than falling back to its start date below.
+  await attachClassroomSessions(classrooms as any[], {
+    $and: [{ $gte: ["$$s.scheduledFor", from] }, { $lte: ["$$s.scheduledFor", to] }],
+  });
   for (const classroom of classrooms as any[]) {
+    if (classroom.sessionsLeftOut) continue;
     const sessions =
       Array.isArray(classroom.generatedSessions) && classroom.generatedSessions.length
         ? classroom.generatedSessions

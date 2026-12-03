@@ -83,10 +83,29 @@ export function buildSessionPlan(topics: Array<{ name: string; order?: number }>
  * calendar on the days the classroom actually runs, starting from the restart
  * day, rather than being left on the dates that passed during the pause.
  */
+/**
+ * The weekly pattern as a flat, sorted list of plain slots.
+ *
+ * Fields are copied by name on purpose. `daysOfWeek` usually comes straight off
+ * a Mongoose document, and spreading a slot subdocument (`{ ...slot }`) copies
+ * Mongoose internals instead of `startTime`/`durationMinutes`. Every class the
+ * old spread produced had no time, so "Push to next class" fell back to "a week
+ * after the last class" and skipped the other weekday (PIC-99927, 2026-12).
+ */
+export function weeklySlotList(daysOfWeek: any[]) {
+  return (daysOfWeek || [])
+    .flatMap((daySlot: any) =>
+      (daySlot?.slots || []).map((slot: any) => ({
+        day: Number(daySlot?.day),
+        startTime: String(slot?.startTime || ""),
+        durationMinutes: Number(slot?.durationMinutes || 0),
+      }))
+    )
+    .sort((a: any, b: any) => (a.day - b.day) || a.startTime.localeCompare(b.startTime));
+}
+
 export function scheduleDatesFrom(daysOfWeek: DaySlot[], fromDate: string | Date, count: number, fallbackDurationMinutes = 60) {
-  const slots = (daysOfWeek || [])
-    .flatMap((daySlot) => (daySlot.slots || []).map((slot) => ({ day: daySlot.day, ...slot })))
-    .sort((a, b) => a.day - b.day || a.startTime.localeCompare(b.startTime));
+  const slots = weeklySlotList(daysOfWeek);
   if (!slots.length || count <= 0) return [];
 
   const dates: Array<{ scheduledFor: Date; startTime: string; durationMinutes: number }> = [];
@@ -125,9 +144,7 @@ export function buildGeneratedSessions(input: ClassroomBuildInput) {
   }
 
   const plan = input.sessionPlan || [];
-  const slots = (input.daysOfWeek || [])
-    .flatMap((daySlot) => (daySlot.slots || []).map((slot) => ({ day: daySlot.day, ...slot })))
-    .sort((a, b) => (a.day - b.day) || a.startTime.localeCompare(b.startTime));
+  const slots = weeklySlotList(input.daysOfWeek);
   if (!input.startDate || !slots.length) return [];
 
   const start = calendarCursor(input.startDate);

@@ -1,4 +1,5 @@
 import { academyDateKey, academyDateTime } from "@/lib/academyTime";
+import { weeklySlotList } from "@/lib/classroomSchedule";
 
 /**
  * Which classes a series-wide timing action ("Permanent Timing", "Just break")
@@ -42,9 +43,7 @@ export type TimingOccurrence = { dateKey: string; startTime: string; durationMin
 export function buildWeeklyOccurrences(daysOfWeek: any[], effectiveKey: string, count: number, now: Date) {
   const startUtc = dateKeyToUtc(effectiveKey);
   if (startUtc === null || count <= 0) return [];
-  const slots = (daysOfWeek || [])
-    .flatMap((day: any) => (day.slots || []).map((slot: any) => ({ day: Number(day.day), ...slot })))
-    .sort((a: any, b: any) => (a.day - b.day) || String(a.startTime).localeCompare(String(b.startTime)));
+  const slots = weeklySlotList(daysOfWeek);
   if (!slots.length) return [];
   const occurrences: TimingOccurrence[] = [];
   const cursor = new Date(startUtc);

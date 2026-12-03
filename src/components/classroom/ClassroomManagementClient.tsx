@@ -834,7 +834,35 @@ export default function ClassroomManagementClient({
     }));
   }
 
+  // A student picked on their own, while they sit in a batch, makes a classroom
+  // with no batch: it lands under "Unassigned" and their batch's group looks
+  // empty (PIC-99977, 2026-12-03). Linking the batch only adds the link - the
+  // student list stays exactly as picked.
+  const unlinkedStudentBatches = useMemo(
+    () =>
+      targets.batches.filter(
+        (batch) =>
+          !form.batches.includes(batch._id) &&
+          (batch.students || []).some((student) => student.isActive !== false && form.students.includes(student._id)),
+      ),
+    [form.batches, form.students, targets.batches],
+  );
+
+  function linkBatch(batchId: string) {
+    setForm((current) => (current.batches.includes(batchId) ? current : { ...current, batches: [...current.batches, batchId] }));
+  }
+
   async function submitForm() {
+    if (unlinkedStudentBatches.length) {
+      const names = unlinkedStudentBatches.map((batch) => batch.name).join(", ");
+      const proceed = window.confirm(
+        `The selected student${form.students.length === 1 ? " is" : "s are"} in ${names}, but this classroom is not linked to ${unlinkedStudentBatches.length === 1 ? "that batch" : "those batches"}.\n\nIt will show under "Unassigned", not under the batch's group.\n\nPress Cancel to go back and link the batch, or OK to save without it.`,
+      );
+      if (!proceed) {
+        setStep(2);
+        return;
+      }
+    }
     await withBusy(editItem ? "Updating classroom..." : "Creating classroom...", async () => {
       if (!form.title.trim()) return toast.error("Enter a class name.");
       if (!form.coach) return toast.error("Select a coach.");
@@ -1502,6 +1530,7 @@ export default function ClassroomManagementClient({
                       </div>
                       <div className="rounded-full bg-brand/10 px-3 py-1 text-xs font-bold text-brand">{form.students.length} selected</div>
                     </div>
+                    <UnlinkedBatchWarning batches={unlinkedStudentBatches} onLink={linkBatch} />
                     <div className="grid gap-2 md:grid-cols-2 xl:grid-cols-3">
                       {filteredAssignableStudents.map((student) => (
                         <label key={student._id} className={cn("flex items-start gap-3 rounded-xl border p-3 shadow-sm transition", form.students.includes(student._id) ? "border-brand bg-brand/5" : "border-slate-200 bg-slate-50")}>
@@ -1545,6 +1574,7 @@ export default function ClassroomManagementClient({
               {step === 4 && (
                 <div className="grid gap-4 lg:grid-cols-[1fr_360px]">
                   <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
+                    <UnlinkedBatchWarning batches={unlinkedStudentBatches} onLink={linkBatch} />
                     <div className="text-lg font-black text-slate-950">{form.title || "Untitled Class"}</div>
                     <div className="mt-4 grid gap-3 md:grid-cols-2">
                       <ReviewRow label="Course" value={form.courseName || "Not linked"} />
@@ -1958,6 +1988,30 @@ function Field({ label, children }: { label: string; children: React.ReactNode }
       <div className="mb-1.5 text-sm font-bold text-slate-700">{label}</div>
       {children}
     </label>
+  );
+}
+
+function UnlinkedBatchWarning({ batches, onLink }: { batches: BatchOption[]; onLink: (batchId: string) => void }) {
+  if (!batches.length) return null;
+  return (
+    <div className="mb-3 rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">
+      <div className="font-bold">Not linked to the student&apos;s batch</div>
+      <div className="mt-0.5 text-xs">
+        Without the batch, this classroom shows under &quot;Unassigned&quot; instead of the batch&apos;s group. Linking keeps the student list as it is.
+      </div>
+      <div className="mt-2 flex flex-wrap gap-2">
+        {batches.map((batch) => (
+          <button
+            key={batch._id}
+            type="button"
+            onClick={() => onLink(batch._id)}
+            className="rounded-lg border border-amber-300 bg-white px-2.5 py-1 text-xs font-bold text-amber-900 hover:bg-amber-100"
+          >
+            Link {batch.name}
+          </button>
+        ))}
+      </div>
+    </div>
   );
 }
 

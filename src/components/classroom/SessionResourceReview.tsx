@@ -129,17 +129,17 @@ export default function SessionResourceReview({ resources }: { resources: any[] 
 
   const selected = normalized[Math.min(active, Math.max(normalized.length - 1, 0))];
   const parsed = selected ? parseResource(selected) : { valid: true, start: startFen, final: startFen, moves: [] as PgnMove[], rawMoves: [] as string[], classMoves: false };
-  const boardPosition = parsed.moves.length ? replayPosition(parsed.start, parsed.moves, ply) : selected.fen || parsed.final || "start";
+  const boardPosition = parsed.moves.length ? replayPosition(parsed.start, parsed.moves, ply) : selected?.fen || parsed.final || "start";
   const activeMove = ply > 0 ? parsed.moves[ply - 1] : null;
   const previousMove = ply > 1 ? parsed.moves[ply - 2] : null;
   const nextMove = ply < parsed.moves.length ? parsed.moves[ply] : null;
   const rawMoves = parsed.rawMoves || [];
   const recordedMoveCount = rawMoves.length || parsed.moves.length;
   const headers = [
-    ["Event", pgnHeader(selected.pgn, "Event")],
-    ["Date", pgnHeader(selected.pgn, "Date")],
-    ["Result", pgnHeader(selected.pgn, "Result")],
-    ["Opening", pgnHeader(selected.pgn, "Opening")],
+    ["Event", pgnHeader(selected?.pgn, "Event")],
+    ["Date", pgnHeader(selected?.pgn, "Date")],
+    ["Result", pgnHeader(selected?.pgn, "Result")],
+    ["Opening", pgnHeader(selected?.pgn, "Opening")],
   ].filter(([, value]) => value);
   const goTo = useCallback((nextPly: number) => setPly(Math.max(0, Math.min(parsed.moves.length, nextPly))), [parsed.moves.length]);
   const goToPgn = useCallback((nextIndex: number) => setActive(Math.max(0, Math.min(normalized.length - 1, nextIndex))), [normalized.length]);

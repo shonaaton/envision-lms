@@ -6,6 +6,7 @@ import { Notification } from "@/models/Fee";
 import { User } from "@/models/User";
 import { recordActivity } from "@/lib/activity";
 import { getSessionEnd } from "@/lib/classroomSessions";
+import { CLASS_TIME_PATTERN, scheduleDatesFrom } from "@/lib/classroomSchedule";
 
 export const MIN_COMPLETED_TEACHING_MINUTES = 30;
 export const COACH_NO_SHOW_GRACE_MINUTES = 20;
@@ -336,10 +337,28 @@ export async function recalculateFutureSessionTopics(classroomOrId: any, actorId
   return classroom;
 }
 
-function nextSessionDate(classroom: any) {
+/**
+ * Where a class added at the end of the series goes: the next slot of the
+ * weekly pattern after the last class. Only a series with no usable pattern
+ * repeats the gap between its last two classes - that gap alone turned a
+ * Mon + Fri batch into Monday-only extras (PIC-99927, 2026-12).
+ */
+export function nextSessionSlot(classroom: any): { scheduledFor: Date; startTime?: string; durationMinutes?: number } | null {
   const sessions = [...(classroom.generatedSessions || [])]
     .filter((session: any) => session?.scheduledFor)
     .sort((a: any, b: any) => new Date(a.scheduledFor).getTime() - new Date(b.scheduledFor).getTime());
+  const last = sessions.at(-1);
+  if (!last) return null;
+  const dayAfterLast = new Date(new Date(last.scheduledFor).getTime() + 24 * 60 * 60 * 1000);
+  const [patternSlot] = scheduleDatesFrom(classroom.daysOfWeek || [], dayAfterLast, 1, Number(last.durationMinutes || classroom.durationMinutes || 60));
+  if (patternSlot && CLASS_TIME_PATTERN.test(patternSlot.startTime) && !Number.isNaN(patternSlot.scheduledFor.getTime())) {
+    return patternSlot;
+  }
+  const scheduledFor = nextSessionDate(sessions);
+  return scheduledFor ? { scheduledFor } : null;
+}
+
+function nextSessionDate(sessions: any[]) {
   const last = sessions.at(-1);
   if (!last) return null;
   const previous = sessions.length > 1 ? sessions.at(-2) : null;
@@ -356,8 +375,9 @@ export async function ensureTopicContinuationSession(classroom: any, sourceSessi
   if (!sourceSessionId) return;
   const exists = classroom.generatedSessions.some((session: any) => String(session?.summary?.continuesFromSessionId || "") === sourceSessionId);
   if (exists) return;
-  const scheduledFor = nextSessionDate(classroom);
-  if (!scheduledFor) return;
+  const nextSlot = nextSessionSlot(classroom);
+  if (!nextSlot) return;
+  const scheduledFor = nextSlot.scheduledFor;
   const sessions = classroom.generatedSessions || [];
   const last = [...sessions].sort((a: any, b: any) => new Date(a.scheduledFor || 0).getTime() - new Date(b.scheduledFor || 0).getTime()).at(-1);
   const sessionNumber = Math.max(0, ...sessions.map((session: any) => Number(session.sessionNumber || 0))) + 1;
@@ -366,8 +386,8 @@ export async function ensureTopicContinuationSession(classroom: any, sourceSessi
     topicName: String(last?.topicName || sourceSession.topicName || classroom.topicName || classroom.title || "Continuation"),
     topicOrder: Number(last?.topicOrder ?? sourceSession.topicOrder ?? 0),
     scheduledFor,
-    startTime: String(last?.startTime || sourceSession.startTime || classroom.startTime || "16:00"),
-    durationMinutes: Math.max(15, Number(last?.durationMinutes || sourceSession.durationMinutes || classroom.durationMinutes || 60)),
+    startTime: String(nextSlot.startTime || last?.startTime || sourceSession.startTime || classroom.startTime || "16:00"),
+    durationMinutes: Math.max(15, Number(nextSlot.durationMinutes || last?.durationMinutes || sourceSession.durationMinutes || classroom.durationMinutes || 60)),
     status: "scheduled",
     isExtra: true,
     notes: `Created because ${sourceSession.topicName || "the topic"} needs one more class.`,

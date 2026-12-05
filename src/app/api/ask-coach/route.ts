@@ -218,12 +218,15 @@ export async function GET(req: Request) {
       ? { conversation: activeConversationId }
       : { conversation: { $in: [] } };
   if (role !== "admin") messageFilter.status = "sent";
-  const messages = await AskCoachMessage.find(messageFilter)
-    .populate("sender receiver", "name username email role")
-    .populate("batch", "name")
-    .sort({ createdAt: 1 })
-    .limit(q ? 100 : 150)
-    .lean();
+  // Newest first so the limit keeps the latest messages, then oldest-first for the thread.
+  const messages = (
+    await AskCoachMessage.find(messageFilter)
+      .populate("sender receiver", "name username email role")
+      .populate("batch", "name")
+      .sort({ createdAt: -1, _id: -1 })
+      .limit(q ? 100 : 150)
+      .lean()
+  ).reverse();
 
   const unreadCounts = await Promise.all(
     conversations.map(async (conversation) => {

@@ -188,8 +188,11 @@ export default function AdminCoursesPage() {
     try {
       const text = await file.text();
       const imported = parseCourseCsv(text);
+      // Merge only into a course with the same name. The page always opens a
+      // course on load, so merging into "whatever is open" folded a new course's
+      // levels into it - and Save then renamed that course to the imported name.
       const baseCourse =
-        draft._id || normalizeKey(draft.name) === normalizeKey(imported.name)
+        normalizeKey(draft.name) === normalizeKey(imported.name)
           ? draft
           : findCourseByName(courses, imported.name);
       const nextDraft = baseCourse ? mergeCourses(baseCourse, imported) : imported;
@@ -460,8 +463,14 @@ function mergeCourses(existingCourse: Course, incomingCourse: Course): Course {
 
 function mergeLevels(existingLevel: CourseLevel, incomingLevel: CourseLevel): CourseLevel {
   const mergedTopics = [...existingLevel.topics.map(cloneTopic)];
+  // A level can repeat a topic name ("Revision & Practice Session" twice), so the
+  // nth incoming copy matches the nth existing copy instead of all hitting the first.
+  const seen = new Map<string, number>();
   incomingLevel.topics.forEach((incomingTopic) => {
-    const existingTopicIndex = mergedTopics.findIndex((topic) => normalizeKey(topic.name) === normalizeKey(incomingTopic.name));
+    const key = normalizeKey(incomingTopic.name);
+    const occurrence = seen.get(key) || 0;
+    seen.set(key, occurrence + 1);
+    const existingTopicIndex = nthIndex(mergedTopics, key, occurrence);
     if (existingTopicIndex === -1) {
       mergedTopics.push(cloneTopic(incomingTopic));
       return;
@@ -485,6 +494,16 @@ function mergeLevels(existingLevel: CourseLevel, incomingLevel: CourseLevel): Co
     topics: finalizedTopics,
     sessionCount: finalizedTopics.length,
   };
+}
+
+function nthIndex(topics: Topic[], key: string, occurrence: number) {
+  let count = 0;
+  for (let index = 0; index < topics.length; index++) {
+    if (normalizeKey(topics[index].name) !== key) continue;
+    if (count === occurrence) return index;
+    count++;
+  }
+  return -1;
 }
 
 function cloneCourseLevel(level: CourseLevel): CourseLevel {

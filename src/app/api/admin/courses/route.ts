@@ -71,8 +71,18 @@ function mergeCourseData(existingCourse: any, incomingCourse: any) {
       continue;
     }
     const mergedTopics = Array.isArray(mergedLevels[levelIndex].topics) ? [...mergedLevels[levelIndex].topics] : [];
+    // Repeated topic names in one level: nth incoming copy ↔ nth existing copy.
+    const seen = new Map<string, number>();
     for (const incomingTopic of incomingLevel.topics || []) {
-      const topicIndex = mergedTopics.findIndex((topic: any) => normalizeKey(topic.name) === normalizeKey(incomingTopic.name));
+      const key = normalizeKey(incomingTopic.name);
+      const occurrence = seen.get(key) || 0;
+      seen.set(key, occurrence + 1);
+      let topicIndex = -1;
+      for (let index = 0, count = 0; index < mergedTopics.length; index++) {
+        if (normalizeKey(mergedTopics[index].name) !== key) continue;
+        if (count === occurrence) { topicIndex = index; break; }
+        count++;
+      }
       if (topicIndex === -1) {
         mergedTopics.push(incomingTopic);
         continue;

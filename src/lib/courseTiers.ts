@@ -1,6 +1,6 @@
 /**
  * The academy's course ladder, in order: Beginner, Intermediate, Semi Pro, Pro,
- * Masters.
+ * Masters, Masters Plus.
  *
  * This is the coarse tier a course, classroom, batch or homework template sits
  * in - deliberately separate from `User.studentLevel`, which is an assessment of
@@ -12,7 +12,7 @@
  */
 
 /** The live ladder, in the order it should be offered. */
-export const COURSE_TIERS = ["beginner", "intermediate", "semi_pro", "pro", "masters"] as const;
+export const COURSE_TIERS = ["beginner", "intermediate", "semi_pro", "pro", "masters", "masters_plus"] as const;
 
 /**
  * Retired tiers. They stay valid because documents saved under them still exist -
@@ -38,6 +38,7 @@ export const COURSE_TIER_LABELS: Record<string, string> = {
   semi_pro: "Semi Pro",
   pro: "Pro",
   masters: "Masters",
+  masters_plus: "Masters Plus",
   advanced: "Advanced",
   mixed: "Mixed",
 };

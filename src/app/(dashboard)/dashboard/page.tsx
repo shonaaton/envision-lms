@@ -98,6 +98,7 @@ const TIER_COLORS: Record<string, { bar: string; hex: string }> = {
   semi_pro: { bar: "bg-sky-500", hex: "#0ea5e9" },
   pro: { bar: "bg-amber-500", hex: "#f59e0b" },
   masters: { bar: "bg-fuchsia-500", hex: "#d946ef" },
+  masters_plus: { bar: "bg-rose-500", hex: "#f43f5e" },
   advanced: { bar: "bg-orange-500", hex: "#f97316" },
 };
 const OTHER_TIER_COLOR = { bar: "bg-slate-400", hex: "#94a3b8" };

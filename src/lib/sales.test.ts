@@ -18,6 +18,8 @@ describe("ladderLevelKey", () => {
 
   it("falls back to the tier alone when no sub-level can be read", () => {
     expect(ladderLevelKey("masters", "")).toBe("masters");
+    expect(ladderLevelKey("beginner", "Masters Plus Level 2")).toBe("masters_plus:2");
+    expect(ladderLevelKey("beginner", "Masters Level 2")).toBe("masters:2");
     expect(ladderLevelKey("beginner", "Level 9")).toBe("beginner");
     expect(ladderLevelKey("advanced", "")).toBe("advanced");
   });

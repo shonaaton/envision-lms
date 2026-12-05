@@ -47,7 +47,10 @@ const PENDING_STATUSES = new Set(PENDING_SESSION_STATUSES);
  */
 export function ladderLevelKey(tier: string, levelName: string) {
   const name = String(levelName || "").toLowerCase();
-  const named = COURSE_TIERS.find((key) => name.includes(String(courseTierLabel(key)).toLowerCase()));
+  // Longest label first, so "Masters Plus Level 1" is not read as Masters.
+  const named = [...COURSE_TIERS]
+    .sort((a, b) => courseTierLabel(b).length - courseTierLabel(a).length)
+    .find((key) => name.includes(String(courseTierLabel(key)).toLowerCase()));
   const base = named || String(tier || "beginner");
   const number = /(?:level\s*|\bl\s*)([1-3])\b/.exec(name)?.[1];
   return number ? `${base}:${number}` : base;

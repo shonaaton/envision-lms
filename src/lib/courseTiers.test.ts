@@ -12,7 +12,7 @@ import {
 
 describe("course tiers", () => {
   it("offers the academy ladder in order", () => {
-    expect([...COURSE_TIERS]).toEqual(["beginner", "intermediate", "semi_pro", "pro", "masters"]);
+    expect([...COURSE_TIERS]).toEqual(["beginner", "intermediate", "semi_pro", "pro", "masters", "masters_plus"]);
   });
 
   it("keeps the retired tier valid so existing rows still save", () => {
@@ -79,6 +79,7 @@ describe("tier matching by longest needle", () => {
     expect(tierOf("pro")).toBe("pro");
     expect(tierOf("Pro Level 2")).toBe("pro");
     expect(tierOf("Masters Level 3")).toBe("masters");
+    expect(tierOf("Masters Plus Level 1")).toBe("masters_plus");
     expect(tierOf("Intermediate Course")).toBe("intermediate");
     expect(tierOf("advanced")).toBe("advanced");
   });

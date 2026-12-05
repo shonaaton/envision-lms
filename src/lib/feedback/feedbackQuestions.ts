@@ -165,6 +165,30 @@ const SETS: Record<string, Omit<FeedbackQuestionSet, "tier" | "tierLabel">> = {
       "Psychological preparation",
     ],
   },
+  masters_plus: {
+    skills: [
+      { key: "calculation_depth", label: "Calculation & visualisation", hint: "Calculates long lines accurately without moving pieces" },
+      { key: "strategic_planning", label: "Strategic planning", hint: "Builds a plan from the structure and imbalances" },
+      { key: "advanced_endgames", label: "Advanced endgame technique", hint: "Converts and holds rook, queen and mixed endings" },
+      { key: "champion_study", label: "Classic game study", hint: "Understands and applies ideas from the champions' games" },
+    ],
+    highlights: [
+      "Calculated a long line correctly",
+      "Found a strong positional plan",
+      "Converted a tough endgame",
+      "Applied a champion's idea in their own game",
+      "Excellent self-analysis",
+      "Composed under tournament pressure",
+    ],
+    focusAreas: [
+      "Calculation tree discipline",
+      "Blunder check routine",
+      "Pawn-structure plans",
+      "Rook and queen endgames",
+      "Repertoire preparation",
+      "Time management",
+    ],
+  },
 };
 
 /** Retired "advanced" sat between intermediate and pro. */

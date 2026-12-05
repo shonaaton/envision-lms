@@ -23,6 +23,7 @@ describe("monthly feedback question sets", () => {
 
   it("maps the retired and mixed tiers onto live sets", () => {
     expect(questionSetFor("advanced").tier).toBe("semi_pro");
+    expect(questionSetFor("masters_plus").tier).toBe("masters_plus");
     expect(questionSetFor("mixed").tier).toBe("beginner");
     expect(questionSetFor("nonsense").tier).toBe("beginner");
     expect(questionSetFor(undefined).tier).toBe("beginner");

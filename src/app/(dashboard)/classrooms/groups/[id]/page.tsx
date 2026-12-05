@@ -1,5 +1,6 @@
 import { redirectToLogin } from "@/lib/redirectToLogin";
 import { notFound } from "next/navigation";
+import { isValidObjectId } from "mongoose";
 import { auth } from "@/lib/auth";
 import { dbConnect } from "@/lib/db";
 import { Batch } from "@/models/Batch";
@@ -34,6 +35,7 @@ export default async function ClassroomGroupPage({ params }: { params: { id: str
 
   await dbConnect();
   const isUnassignedGroup = params.id === UNASSIGNED_GROUP_ID;
+  if (!isUnassignedGroup && !isValidObjectId(params.id)) notFound();
   const batch: any = isUnassignedGroup
     ? null
     : await Batch.findById(params.id)

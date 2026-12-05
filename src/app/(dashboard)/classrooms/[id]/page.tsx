@@ -9,6 +9,7 @@ import { isCurrentStudent } from "@/lib/studentAccess";
 import { Classroom } from "@/models/Classroom";
 import { ClassroomSession } from "@/models/ClassroomLive";
 import { notFound, redirect } from "next/navigation";
+import { isValidObjectId } from "mongoose";
 import LiveClassroom from "@/components/classroom/LiveClassroom";
 import { coachCanAccessClassroomSession } from "@/lib/classroomCoachAccess";
 import { sessionsVisibleToStudent, studentIsOnSessionRoster } from "@/lib/classroomStudentExits";
@@ -57,6 +58,8 @@ export default async function ClassroomDetail({ params, searchParams }: { params
   const userId = (session?.user as any).id;
   const role = (session?.user as any).role as "student" | "instructor" | "admin" | "sub-admin";
   if (!(await canAccessFeature("classrooms", session.user as any, "join"))) redirect("/classrooms");
+  // A non-id segment (e.g. an old /classrooms/groups link) must 404, not crash the cast.
+  if (!isValidObjectId(params.id)) notFound();
   await dbConnect();
   const classroom: any = await Classroom.findOne({ _id: params.id, branch: null }).lean();
   if (!classroom) notFound();

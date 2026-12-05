@@ -2832,7 +2832,7 @@ export default async function DashboardPage({ searchParams }: { searchParams: Da
           >
             <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
               <p className="text-xs font-semibold text-slate-500">{formatDate(focusDate)} - {todayRows.length} individual class{todayRows.length === 1 ? "" : "es"}</p>
-              <Link href="/classrooms/groups" className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 text-xs font-black text-brand transition hover:border-brand/30 hover:bg-brand/5">
+              <Link href="/classrooms" className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 text-xs font-black text-brand transition hover:border-brand/30 hover:bg-brand/5">
                 Open all groups <ArrowRight size={14} />
               </Link>
             </div>

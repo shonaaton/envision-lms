@@ -5,12 +5,9 @@ import { TournamentGame } from "@/models/TournamentGame";
 import { TournamentSpectatorBoard } from "@/components/tournaments/TournamentSpectatorBoard";
 import { redirect } from "next/navigation";
 import { inactiveStudentMessage, isCurrentStudent } from "@/lib/studentAccess";
+import { canReviewAllGames, memberCanViewTournament } from "@/lib/tournament/reviewAccess";
 
 export const dynamic = "force-dynamic";
-
-function objectId(value: any) {
-  return value?._id?.toString?.() ?? value?.toString?.() ?? "";
-}
 
 function toPlain<T>(value: T): T {
   return JSON.parse(JSON.stringify(value));
@@ -29,12 +26,7 @@ export default async function TournamentGameSpectatorPage({ params }: { params: 
   if (role === "student" && !(await isCurrentStudent(userId))) {
     return <div className="p-6 text-slate-950">{inactiveStudentMessage}</div>;
   }
-  const allowed =
-    role === "admin" ||
-    role === "instructor" ||
-    tournament.access?.allActiveStudents ||
-    (tournament.access?.users || []).map((id: any) => String(id)).includes(userId) ||
-    (tournament.participants || []).some((player: any) => objectId(player) === userId);
+  const allowed = memberCanViewTournament(role, userId, tournament);
   if (!allowed) return <div className="p-6">You do not have access to this game.</div>;
   return (
     <TournamentSpectatorBoard

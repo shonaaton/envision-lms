@@ -6,7 +6,9 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Chess } from "chess.js";
 import { isPromotionMove, promotionFromBoardPiece, type PendingPromotion, type PromotionPiece } from "@/lib/chessPromotion";
 import { ArrowLeft, Flag, Handshake, Pause, Play, RefreshCcw, Trophy, X, Zap } from "lucide-react";
-import { SWISS_NO_DRAW_BEFORE_PLIES } from "@/lib/tournament/lichessRules";
+import { SWISS_NO_DRAW_BEFORE_PLIES, firstMoveMsForClock } from "@/lib/tournament/lichessRules";
+import { serverNow, syncServerClock } from "@/lib/serverClock";
+import { FirstMoveAlert, OpponentOfflineNotice } from "./game/FirstMoveAlert";
 import { useTournamentSocket } from "@/lib/useTournamentSocket";
 import { clockBaselineFromGame, deriveClocks, useNow, type ClockBaseline } from "@/lib/useLiveClock";
 import { sideOwingFirstMove } from "@/lib/tournament/firstMove";
@@ -129,6 +131,9 @@ export function TournamentPlayClient({
   const [dismissedResultFor, setDismissedResultFor] = useState("");
   const [offlineSince, setOfflineSince] = useState<number | null>(null);
   const { online, onPresence } = useOnlinePlayers(state?.onlinePlayerKeys);
+  /* Only claim "offline" once the server has told us who is in the room. */
+  const presenceKnown = Array.isArray(state?.onlinePlayerKeys);
+  const [opponentOfflineSince, setOpponentOfflineSince] = useState<number | null>(null);
 
   const { columnRef, areaRef, footerRef, size: boardWidth, boardColumnStyle } = useBoardSizing();
 
@@ -448,11 +453,19 @@ export function TournamentPlayClient({
     }
   }, [game?.fen]);
 
+  /* The first-move deadline is a server timestamp. Measured against the
+     server's clock, not the device's: a phone running slow would otherwise
+     show seconds that no longer exist. */
+  useEffect(() => {
+    void syncServerClock();
+  }, []);
+  const serverTime = now + (serverNow().getTime() - Date.now());
   const firstMoveOwedBy = game?.firstMoveDeadlineAt ? sideOwingFirstMove(game) : null;
-  const firstMoveSecondsLeft = useMemo(() => {
-    if (!firstMoveOwedBy) return 0;
-    return Math.max(0, Math.ceil((new Date(game.firstMoveDeadlineAt).getTime() - now) / 1000));
-  }, [firstMoveOwedBy, game?.firstMoveDeadlineAt, now]);
+  const firstMoveMsLeft = firstMoveOwedBy ? Math.max(0, new Date(game.firstMoveDeadlineAt).getTime() - serverTime) : 0;
+  const firstMoveTotalMs = useMemo(
+    () => firstMoveMsForClock(Number(game?.initialClockMs || 0), Number(game?.incrementMs || 0)),
+    [game?.initialClockMs, game?.incrementMs]
+  );
 
   const arenaMsLeft = useMemo(
     () => (state?.arenaEndsAt ? Math.max(0, new Date(state.arenaEndsAt).getTime() - now) : 0),
@@ -761,11 +774,7 @@ export function TournamentPlayClient({
           ? "Accept below, or play on to decline."
           : statusKind === "over"
             ? terminationLabel(game)
-            : firstMoveSecondsLeft > 0
-              ? firstMoveOwedBy === myColor
-                ? `Make your first move within ${firstMoveSecondsLeft}s, or ${isArena ? "the board is abandoned and you are paused" : "you forfeit this game"}`
-                : `Your opponent has ${firstMoveSecondsLeft}s to make their first move${isArena ? ", or you are paired again" : ", or you win by forfeit"}`
-              : undefined;
+            : undefined; // The first-move countdown has its own banner (FirstMoveAlert).
 
   const showResultDialog = Boolean(game) && !gameIsActive && dismissedResultFor !== gameId;
 
@@ -773,6 +782,20 @@ export function TournamentPlayClient({
   const myClockMs = opponentIsWhite ? clocks.blackClockMs : clocks.whiteClockMs;
   const opponentActive = Boolean(gameIsActive && game?.turn === (opponentIsWhite ? "w" : "b"));
   const myClockActive = Boolean(gameIsActive && game?.turn === (opponentIsWhite ? "b" : "w"));
+  const firstMoveFor = (color: string) =>
+    // Kept at 0:00 once it runs out, until the server ends the board.
+    gameIsActive && firstMoveOwedBy === color ? { msLeft: firstMoveMsLeft, totalMs: firstMoveTotalMs } : null;
+  const opponentColor = opponentIsWhite ? "white" : "black";
+  const opponentFirstMove = firstMoveFor(opponentColor);
+  const myFirstMove = firstMoveFor(myColor);
+  const opponentOffline = Boolean(gameIsActive && opponentKey && presenceKnown && !online.has(String(opponentKey)));
+  useEffect(() => {
+    // The server's presence grace has already passed when this flips, so the
+    // count starts from when this page learned of it.
+    setOpponentOfflineSince((since) => (opponentOffline ? since ?? Date.now() : null));
+  }, [opponentOffline]);
+  const opponentOfflineMs = opponentOffline && opponentOfflineSince ? Math.max(0, now - opponentOfflineSince) : 0;
+
   const opponentInfo: PlayerInfo = {
     name: opponentName || "Opponent",
     rating: opponentIsWhite ? game?.whiteRating : game?.blackRating,
@@ -792,7 +815,25 @@ export function TournamentPlayClient({
     isYou: true,
   };
 
-  const statusLine = (
+  const firstMoveBanner =
+    (myFirstMove || opponentFirstMove) && statusKind !== "over" ? (
+      <FirstMoveAlert
+        mine={Boolean(myFirstMove)}
+        msLeft={firstMoveMsLeft}
+        totalMs={firstMoveTotalMs}
+        opponentName={opponentName || "your opponent"}
+      />
+    ) : null;
+  const offlineNotice = opponentOffline ? (
+    <OpponentOfflineNotice
+      opponentName={opponentName || "Your opponent"}
+      offlineMs={opponentOfflineMs}
+      theirTurn={opponentActive}
+      owesFirstMove={Boolean(opponentFirstMove)}
+    />
+  ) : null;
+
+  const gameStatusLine = (
     <GameStatus
       kind={statusKind}
       detail={statusDetail}
@@ -808,6 +849,15 @@ export function TournamentPlayClient({
         ) : null
       }
     />
+  );
+
+  const statusLine = (
+    <div className="space-y-2">
+      {firstMoveBanner}
+      {/* The banner replaces the routine "your move" line, never a warning. */}
+      {firstMoveBanner && (statusKind === "your-move" || statusKind === "their-move") ? null : gameStatusLine}
+      {offlineNotice}
+    </div>
   );
 
   // Rendered under the board on phones and inside the game panel on desktop.
@@ -938,7 +988,7 @@ export function TournamentPlayClient({
               {/* Phones and tablets: a slim row for each player frames the board.
                   From lg the clocks live in the game panel beside it. */}
               <div className="lg:hidden">
-                <PlayerBar {...opponentInfo} clockMs={opponentClockMs} active={opponentActive} running={gameIsActive} />
+                <PlayerBar {...opponentInfo} clockMs={opponentClockMs} active={opponentActive} running={gameIsActive} firstMove={opponentFirstMove} />
               </div>
 
               {/* Square, absolutely-filled area: measuring it can never feed back
@@ -966,7 +1016,7 @@ export function TournamentPlayClient({
               </div>
 
               <div ref={footerRef} className="lg:hidden">
-                <PlayerBar {...myInfo} clockMs={myClockMs} active={myClockActive} running={gameIsActive} />
+                <PlayerBar {...myInfo} clockMs={myClockMs} active={myClockActive} running={gameIsActive} firstMove={myFirstMove} />
               </div>
 
               <div className="space-y-2 lg:hidden">
@@ -1004,8 +1054,8 @@ export function TournamentPlayClient({
           {game ? (
             <aside className="hidden w-[300px] shrink-0 lg:block xl:w-[320px]" style={{ height: Math.max(boardWidth, 460) }}>
               <div className="flex h-full flex-col overflow-hidden rounded-xl border border-slate-200/80 bg-white shadow-sm">
-                <div className={`border-b border-slate-100 p-3 transition-colors ${opponentActive ? "bg-brand-50/50" : ""}`}>
-                  <GameClock ms={opponentClockMs} active={opponentActive} running={gameIsActive} label={`${opponentInfo.name} clock`} size="lg" />
+                <div className={`shrink-0 border-b border-slate-100 p-3 transition-colors ${opponentActive ? "bg-brand-50/50" : ""}`}>
+                  <GameClock ms={opponentClockMs} active={opponentActive} running={gameIsActive} label={`${opponentInfo.name} clock`} size="lg" firstMove={opponentFirstMove} />
                   <div className="mt-2">
                     <PlayerIdentity {...opponentInfo} />
                   </div>
@@ -1013,14 +1063,15 @@ export function TournamentPlayClient({
                 <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain">
                   <MoveList moves={game?.moveHistorySAN || []} />
                 </div>
-                <div className="space-y-2 border-t border-slate-100 p-3">
+                {/* Shrinks and scrolls before either clock is pushed out of view. */}
+                <div className="min-h-0 shrink space-y-2 overflow-y-auto overscroll-contain border-t border-slate-100 p-3">
                   {statusLine}
                   <div className="grid grid-cols-2 gap-2 [&>*]:justify-center [&>*]:px-2">{controls}</div>
                 </div>
-                <div className={`border-t border-slate-100 p-3 transition-colors ${myClockActive ? "bg-brand-50/50" : ""}`}>
+                <div className={`shrink-0 border-t border-slate-100 p-3 transition-colors ${myClockActive ? "bg-brand-50/50" : ""}`}>
                   <PlayerIdentity {...myInfo} />
                   <div className="mt-2">
-                    <GameClock ms={myClockMs} active={myClockActive} running={gameIsActive} label={`${myInfo.name} clock`} size="lg" />
+                    <GameClock ms={myClockMs} active={myClockActive} running={gameIsActive} label={`${myInfo.name} clock`} size="lg" firstMove={myFirstMove} />
                   </div>
                 </div>
               </div>

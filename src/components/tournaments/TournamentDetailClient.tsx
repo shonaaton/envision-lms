@@ -7,8 +7,13 @@ import {
   CheckCircle2,
   Clock3,
   Crown,
+  Download,
   Eye,
+  History,
   Info,
+  ListOrdered,
+  Medal,
+  MessageCircle,
   Send,
   Share2,
   Swords,
@@ -49,6 +54,7 @@ type DetailState = {
   health?: any;
   myPlayerKey?: string;
   canManage: boolean;
+  canReviewGames?: boolean;
   canPlay: boolean;
 };
 
@@ -268,6 +274,7 @@ export function TournamentDetailClient({
   const isPlaying = ["live", "playing"].includes(String(tournament.status || ""));
   const isFinished = ["completed", "finished"].includes(String(tournament.status || ""));
   const liveGames = state.liveGames || (state.games || []).filter((game: any) => game.status === "active");
+  const finishedGames = (state.games || []).filter((game: any) => game.status === "completed" && game.termination !== "bye" && game.blackName);
   const tieBreak = state.tieBreak || null;
 
   const action = useMemo(
@@ -346,57 +353,71 @@ export function TournamentDetailClient({
       ) : null}
 
       {/* 1. Status. What is this event, and where is it up to. */}
-      <header className="card">
-        <div className="flex flex-wrap items-start justify-between gap-3">
-          <div className="min-w-0">
-            <div className="flex flex-wrap items-center gap-2">
-              <h1 className="text-xl font-semibold text-slate-950 sm:text-2xl">{tournament.name || "Tournament"}</h1>
-              <span
-                className={`rounded-full px-2.5 py-0.5 text-[11px] font-bold ring-1 ${
-                  summary.tone === "live"
-                    ? "bg-emerald-50 text-emerald-700 ring-emerald-600/20"
-                    : summary.tone === "cancelled"
-                      ? "bg-red-50 text-red-600 ring-red-500/20"
-                      : "bg-slate-100 text-slate-600 ring-slate-500/15"
-                }`}
-              >
-                {summary.statusLabel}
-              </span>
-              <span className={`inline-flex items-center gap-1 text-[11px] font-semibold ${connected ? "text-emerald-600" : "text-amber-600"}`}>
-                <span aria-hidden className={`h-1.5 w-1.5 rounded-full ${connected ? "bg-emerald-500" : "bg-amber-500"}`} />
-                <span className="hidden sm:inline">{connected ? "Live" : "Reconnecting"}</span>
-              </span>
+      <header className="tournament-hero px-5 py-5 sm:px-7 sm:py-7">
+        <div aria-hidden className="tournament-checker pointer-events-none absolute inset-0 opacity-[0.08]" />
+        <div aria-hidden className="pointer-events-none absolute -right-6 -top-10 text-[11rem] leading-none text-white/[0.06] select-none">♚</div>
+        <div className="relative">
+          <div className="flex flex-wrap items-start justify-between gap-3">
+            <div className="min-w-0">
+              <p className="text-[11px] font-bold uppercase tracking-[0.2em] text-accent">Envision Chess Academy · Tournament</p>
+              <h1 className="mt-1.5 text-2xl font-semibold leading-tight sm:text-3xl">{tournament.name || "Tournament"}</h1>
+              <div className="mt-2 flex flex-wrap items-center gap-2">
+                <span
+                  className={`rounded-full px-2.5 py-0.5 text-[11px] font-bold ${
+                    summary.tone === "live"
+                      ? "bg-emerald-400 text-emerald-950"
+                      : summary.tone === "cancelled"
+                        ? "bg-red-400 text-red-950"
+                        : "bg-accent text-brand-900"
+                  }`}
+                >
+                  {summary.statusLabel}
+                </span>
+                {!isFinished && summary.tone !== "cancelled" ? (
+                  <span className={`inline-flex items-center gap-1 text-[11px] font-semibold ${connected ? "text-emerald-200" : "text-amber-200"}`}>
+                    <span aria-hidden className={`h-1.5 w-1.5 rounded-full ${connected ? "bg-emerald-300" : "bg-amber-300"}`} />
+                    {connected ? "Live updates" : "Reconnecting"}
+                  </span>
+                ) : null}
+              </div>
+              {tournament.description ? <p className="mt-2 max-w-2xl text-sm text-white/75">{tournament.description}</p> : null}
             </div>
-            {tournament.description ? <p className="mt-1 max-w-2xl text-sm text-slate-600">{tournament.description}</p> : null}
+            <div className="flex flex-wrap gap-2">
+              {state.games?.length ? (
+                <Link href={`/tournaments/${tournamentId}/games`} className="btn min-h-11 border border-white/20 bg-white/10 text-white hover:bg-white/20">
+                  <ListOrdered size={15} aria-hidden /> Games
+                </Link>
+              ) : null}
+              <button type="button" onClick={share} className="btn min-h-11 border border-white/20 bg-white/10 text-white hover:bg-white/20" aria-label="Share this tournament">
+                <Share2 size={15} aria-hidden /> Share
+              </button>
+            </div>
           </div>
-          <button type="button" onClick={share} className="btn-ghost min-h-11" aria-label="Share this tournament">
-            <Share2 size={15} aria-hidden /> Share
-          </button>
-        </div>
 
-        <dl className="mt-4 grid grid-cols-2 gap-2 sm:grid-cols-4">
-          <Stat icon={<Swords size={14} />} label="Format" value={summary.format} />
-          <Stat icon={<Clock3 size={14} />} label="Time control" value={summary.timeControl} />
-          <Stat icon={<Users size={14} />} label="Players" value={String(summary.participants)} />
-          <Stat
-            icon={<Timer size={14} />}
-            label={arenaMsLeft ? "Ends in" : startsIn > 0 ? "Starts" : "Started"}
-            value={
-              arenaMsLeft
-                ? countdown(arenaMsLeft)
-                : startsIn > 0
-                  ? relativeTime(tournament.startAt, now)
-                  : tournament.startAt
-                    ? `${formatAcademyDateTime(tournament.startAt, { year: undefined }, viewerTimeZone)} ${zoneAbbreviation(tournament.startAt, viewerTimeZone)}`
-                    : "-"
-            }
-          />
-        </dl>
+          <dl className="mt-5 grid grid-cols-2 gap-2 sm:grid-cols-4">
+            <Stat icon={<Swords size={14} />} label="Format" value={summary.format} />
+            <Stat icon={<Clock3 size={14} />} label="Time control" value={summary.timeControl} />
+            <Stat icon={<Users size={14} />} label="Players" value={String(summary.participants)} />
+            <Stat
+              icon={<Timer size={14} />}
+              label={arenaMsLeft ? "Ends in" : startsIn > 0 ? "Starts" : "Started"}
+              value={
+                arenaMsLeft
+                  ? countdown(arenaMsLeft)
+                  : startsIn > 0
+                    ? relativeTime(tournament.startAt, now)
+                    : tournament.startAt
+                      ? `${formatAcademyDateTime(tournament.startAt, { year: undefined }, viewerTimeZone)} ${zoneAbbreviation(tournament.startAt, viewerTimeZone)}`
+                      : "-"
+              }
+            />
+          </dl>
+        </div>
       </header>
 
       {/* 2. My current action. Exactly one, whatever the state. */}
       <section
-        className={`card flex flex-wrap items-center gap-3 ${action.emphasis === "primary" ? "border-brand/25 bg-brand-50/40" : ""}`}
+        className={`tournament-card flex flex-wrap items-center gap-3 border-l-4 ${action.emphasis === "primary" ? "border-l-accent-500 bg-accent-50/50" : "border-l-brand"}`}
         aria-label="Your next step"
       >
         <div className="min-w-0 flex-1">
@@ -433,9 +454,11 @@ export function TournamentDetailClient({
         <div className="space-y-4">
           {isFinished && standings.length ? <Podium standings={standings} /> : null}
 
-          <section className="card">
+          <section className="tournament-card">
             <div className="mb-3 flex items-baseline justify-between gap-2">
-              <h2 className="font-semibold text-slate-950">Standings</h2>
+              <h2 className="tournament-card-title">
+                <Medal size={15} aria-hidden /> Standings
+              </h2>
               {tieBreak ? <span className="text-xs text-slate-400">Ties broken on {tieBreak.label}</span> : null}
             </div>
             {standings.length ? (
@@ -456,16 +479,22 @@ export function TournamentDetailClient({
                   </thead>
                   <tbody className="divide-y divide-slate-100">
                     {standings.slice(0, 60).map((entry: any, index: number) => (
-                      <tr key={entry.playerKey} className={entry.playerKey === myPlayerKey ? "bg-brand-50/60" : ""}>
+                      <tr key={entry.playerKey} className={entry.playerKey === myPlayerKey ? "bg-accent-50" : "hover:bg-brand-50/40"}>
                         <td className="px-1 py-2 text-xs font-bold tabular-nums text-slate-400">
-                          {index === 0 ? <Crown size={13} className="text-accent-500" aria-label="Leader" /> : index + 1}
+                          {index < 3 ? (
+                            <span className={`grid h-6 w-6 place-items-center rounded-full text-[11px] ${RANK_BADGES[index]}`}>
+                              {index === 0 ? <Crown size={12} aria-label="Leader" /> : index + 1}
+                            </span>
+                          ) : (
+                            <span className="inline-block w-6 text-center">{index + 1}</span>
+                          )}
                         </td>
                         <td className="max-w-0 truncate px-1 py-2 font-medium text-slate-800">
                           {showOnline ? <OnlineDot online={online.has(entry.playerKey)} className="mr-1.5 align-middle" /> : null}
                           {entry.displayName}
                           {entry.onStreak ? <span className="ml-1.5 text-[11px] font-bold text-orange-600">2x</span> : null}
                         </td>
-                        <td className="px-1 py-2 text-right font-semibold tabular-nums text-slate-900">{entry.points}</td>
+                        <td className="px-1 py-2 text-right font-bold tabular-nums text-brand">{entry.points}</td>
                         <td className="px-1 py-2 text-right text-xs tabular-nums text-slate-500">
                           {entry.wins}/{entry.draws}/{entry.losses}
                         </td>
@@ -488,8 +517,10 @@ export function TournamentDetailClient({
 
           {/* Swiss pairings for the round in progress. */}
           {activeRound?.pairings?.length ? (
-            <section className="card">
-              <h2 className="mb-3 font-semibold text-slate-950">Round {activeRound.roundNumber} pairings</h2>
+            <section className="tournament-card">
+              <h2 className="tournament-card-title mb-3">
+                <Swords size={15} aria-hidden /> Round {activeRound.roundNumber} pairings
+              </h2>
               <ol className="divide-y divide-slate-100">
                 {activeRound.pairings.map((pairing: any) => (
                   <li key={`${pairing.tableNumber}-${pairing.whiteKey}`} className="flex items-center gap-2 py-2 text-sm">
@@ -515,8 +546,10 @@ export function TournamentDetailClient({
 
         {/* 4. What is being played, then 5. the details. */}
         <aside className="space-y-4">
-          <section className="card">
-            <h2 className="mb-2 font-semibold text-slate-950">Live boards</h2>
+          <section className="tournament-card">
+            <h2 className="tournament-card-title mb-2">
+              <span aria-hidden className={`h-2 w-2 rounded-full ${liveGames.length ? "animate-pulse bg-emerald-500" : "bg-slate-300"}`} /> Live boards
+            </h2>
             {liveGames.length ? (
               <ol className="divide-y divide-slate-100">
                 {liveGames.slice(0, 10).map((game: any) => (
@@ -535,13 +568,52 @@ export function TournamentDetailClient({
                 ))}
               </ol>
             ) : (
-              <p className="py-4 text-center text-sm text-slate-400">{isPlaying ? "No boards running right now." : "Boards appear when the tournament starts."}</p>
+              <p className="py-4 text-center text-sm text-slate-400">
+                {isPlaying ? "No boards running right now." : isFinished ? "All boards have finished." : "Boards appear when the tournament starts."}
+              </p>
             )}
           </section>
 
+          {finishedGames.length ? (
+            <section className="tournament-card">
+              <div className="mb-2 flex items-center justify-between gap-2">
+                <h2 className="tournament-card-title">
+                  <History size={15} aria-hidden /> {isFinished ? "Game replays" : "Finished games"}
+                </h2>
+                <Link href={`/tournaments/${tournamentId}/games`} className="text-xs font-semibold text-brand hover:underline">
+                  See all
+                </Link>
+              </div>
+              <ol className="divide-y divide-slate-100">
+                {finishedGames.slice(0, 6).map((game: any) => (
+                  <li key={String(game._id)} className="flex items-center gap-2 py-2 text-sm">
+                    <span className="min-w-0 flex-1 truncate text-slate-700">
+                      {game.whiteName} <span className="text-slate-400">vs</span> {game.blackName}
+                    </span>
+                    <span className="shrink-0 text-xs font-bold tabular-nums text-brand">{resultLabel(game)}</span>
+                    <Link
+                      href={`/tournaments/${tournamentId}/games/${game._id}`}
+                      className="inline-flex h-9 shrink-0 items-center gap-1 rounded-lg px-2 text-xs font-semibold text-brand hover:bg-brand-50"
+                      aria-label={`Replay ${game.whiteName} vs ${game.blackName}`}
+                    >
+                      <History size={13} aria-hidden /> Replay
+                    </Link>
+                  </li>
+                ))}
+              </ol>
+              {state.canReviewGames ? (
+                <a href={`/api/tournaments/${tournamentId}/games/pgn`} className="btn-outline mt-3 min-h-11 w-full">
+                  <Download size={15} aria-hidden /> Download all games (PGN)
+                </a>
+              ) : null}
+            </section>
+          ) : null}
+
           {state.myGames?.length ? (
-            <section className="card">
-              <h2 className="mb-2 font-semibold text-slate-950">Your games</h2>
+            <section className="tournament-card">
+              <h2 className="tournament-card-title mb-2">
+                <Swords size={15} aria-hidden /> Your games
+              </h2>
               <ol className="divide-y divide-slate-100">
                 {state.myGames.slice(0, 8).map((game: any) => (
                   <li key={String(game._id)} className="flex items-center gap-2 py-2 text-sm">
@@ -558,15 +630,32 @@ export function TournamentDetailClient({
                         </span>
                       );
                     })()}
+                    {game.termination !== "bye" ? (
+                      <Link
+                        href={`/tournaments/${tournamentId}/games/${game._id}`}
+                        className="inline-flex h-9 shrink-0 items-center rounded-lg px-2 text-brand hover:bg-brand-50"
+                        aria-label={game.status === "active" ? "Watch this game" : "Replay this game"}
+                        title={game.status === "active" ? "Watch" : "Replay"}
+                      >
+                        {game.status === "active" ? <Eye size={14} aria-hidden /> : <History size={14} aria-hidden />}
+                      </Link>
+                    ) : null}
                   </li>
                 ))}
               </ol>
+              {myPlayerKey ? (
+                <a href={`/api/tournaments/${tournamentId}/games/pgn?player=${encodeURIComponent(myPlayerKey)}`} className="btn-ghost mt-2 min-h-11 w-full text-xs">
+                  <Download size={14} aria-hidden /> Download my games (PGN)
+                </a>
+              ) : null}
             </section>
           ) : null}
 
           {tournament.chatEnabled ? (
-            <section className="card">
-              <h2 className="mb-2 font-semibold text-slate-950">Tournament chat</h2>
+            <section className="tournament-card">
+              <h2 className="tournament-card-title mb-2">
+                <MessageCircle size={15} aria-hidden /> Tournament chat
+              </h2>
               <ol className="mb-2 max-h-48 space-y-1.5 overflow-y-auto overscroll-contain text-sm">
                 {(tournament.chatMessages || [])
                   .filter((message: any) => !message.hidden)
@@ -601,9 +690,9 @@ export function TournamentDetailClient({
             </section>
           ) : null}
 
-          <section className="card">
-            <h2 className="mb-2 flex items-center gap-1.5 font-semibold text-slate-950">
-              <Info size={15} className="text-slate-400" aria-hidden /> Rules
+          <section className="tournament-card">
+            <h2 className="tournament-card-title mb-2">
+              <Info size={15} aria-hidden /> Rules
             </h2>
             {state.maxRounds && tournament.rounds > state.maxRounds ? (
               <p className="mb-3 rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-800">
@@ -634,37 +723,60 @@ export function TournamentDetailClient({
   );
 }
 
+const RANK_BADGES = [
+  "bg-gradient-to-br from-accent-200 to-accent-500 text-brand-900 shadow-sm",
+  "bg-gradient-to-br from-slate-100 to-slate-300 text-slate-700",
+  "bg-gradient-to-br from-orange-100 to-orange-300 text-orange-900",
+];
+
 function Stat({ icon, label, value }: { icon: React.ReactNode; label: string; value: string }) {
   return (
-    <div className="rounded-lg bg-slate-50 px-3 py-2">
-      <dt className="flex items-center gap-1 text-[11px] font-bold uppercase tracking-[0.1em] text-slate-500">
-        <span className="text-slate-400" aria-hidden>
+    <div className="rounded-xl border border-white/15 bg-white/10 px-3 py-2.5 backdrop-blur-sm">
+      <dt className="flex items-center gap-1 text-[10px] font-bold uppercase tracking-[0.14em] text-white/60">
+        <span className="text-accent" aria-hidden>
           {icon}
         </span>
         {label}
       </dt>
-      <dd className="mt-0.5 truncate font-semibold tabular-nums text-slate-950">{value}</dd>
+      <dd className="mt-0.5 truncate font-semibold tabular-nums text-white">{value}</dd>
     </div>
   );
 }
 
+/** Champion in the middle and raised, as on a real podium. */
 function Podium({ standings }: { standings: any[] }) {
   const top = standings.slice(0, 3);
   if (!top.length) return null;
-  const medals = ["bg-accent-300 text-brand-900", "bg-slate-200 text-slate-700", "bg-orange-200 text-orange-900"];
+  const order = top.length === 3 ? [1, 0, 2] : top.map((_, index) => index);
+  const styles = [
+    { block: "h-24 bg-gradient-to-b from-accent-300 to-accent-500 text-brand-900", ring: "ring-accent-400", label: "Champion" },
+    { block: "h-16 bg-gradient-to-b from-slate-200 to-slate-300 text-slate-700", ring: "ring-slate-300", label: "Runner-up" },
+    { block: "h-12 bg-gradient-to-b from-orange-200 to-orange-300 text-orange-900", ring: "ring-orange-300", label: "Third place" },
+  ];
   return (
-    <section className="card">
-      <h2 className="mb-3 font-semibold text-slate-950">Final placings</h2>
-      <ol className="grid gap-2 sm:grid-cols-3">
-        {top.map((entry: any, index: number) => (
-          <li key={entry.playerKey} className="flex items-center gap-3 rounded-lg bg-slate-50 px-3 py-2.5">
-            <span className={`grid h-8 w-8 shrink-0 place-items-center rounded-full text-sm font-bold ${medals[index]}`}>{index + 1}</span>
-            <span className="min-w-0">
-              <span className="block truncate font-semibold text-slate-900">{entry.displayName}</span>
-              <span className="text-xs tabular-nums text-slate-500">{entry.points} pts</span>
-            </span>
-          </li>
-        ))}
+    <section className="tournament-card overflow-hidden bg-gradient-to-b from-brand-50/70 to-white">
+      <h2 className="tournament-card-title mb-4">
+        <Trophy size={15} aria-hidden /> Final placings
+      </h2>
+      <ol className="grid grid-cols-3 items-end gap-2 sm:gap-4">
+        {order.map((index) => {
+          const entry = top[index];
+          const style = styles[index];
+          return (
+            <li key={entry.playerKey} className="flex min-w-0 flex-col items-center text-center">
+              {index === 0 ? <Crown size={22} className="mb-1 text-accent-500" aria-hidden /> : null}
+              <span className={`grid h-11 w-11 place-items-center rounded-full bg-white text-base font-bold text-brand ring-4 ${style.ring}`}>
+                {String(entry.displayName || "?").trim().charAt(0).toUpperCase()}
+              </span>
+              <span className="mt-2 w-full truncate text-sm font-semibold text-slate-950">{entry.displayName}</span>
+              <span className="text-[11px] font-semibold uppercase tracking-[0.1em] text-slate-400">{style.label}</span>
+              <span className={`mt-2 flex w-full flex-col items-center justify-center rounded-t-xl ${style.block}`}>
+                <span className="text-xl font-bold">{index + 1}</span>
+                <span className="text-[11px] font-semibold tabular-nums opacity-80">{entry.points} pts</span>
+              </span>
+            </li>
+          );
+        })}
       </ol>
     </section>
   );
@@ -705,14 +817,15 @@ function RegisterDialog({
         aria-labelledby="register-dialog-title"
         className="flex max-h-[92vh] w-full max-w-lg flex-col overflow-hidden rounded-t-2xl bg-white shadow-2xl sm:rounded-2xl"
       >
-        <div className="flex items-start justify-between gap-3 border-b border-slate-100 px-5 py-4">
-          <div className="min-w-0">
-            <p className="text-xs font-bold uppercase tracking-[0.12em] text-slate-500">{late ? "Join now" : "Register"}</p>
-            <h2 id="register-dialog-title" className="mt-0.5 break-words text-lg font-semibold text-slate-950">
+        <div className="relative flex items-start justify-between gap-3 overflow-hidden bg-gradient-to-br from-brand-800 via-brand-600 to-brand-400 px-5 py-5 text-white">
+          <div aria-hidden className="tournament-checker pointer-events-none absolute inset-0 opacity-[0.08]" />
+          <div className="relative min-w-0">
+            <p className="text-[11px] font-bold uppercase tracking-[0.18em] text-accent">{late ? "Join now" : "Register"}</p>
+            <h2 id="register-dialog-title" className="mt-1 break-words text-lg font-semibold">
               {name}
             </h2>
           </div>
-          <button type="button" onClick={onCancel} className="rounded-full p-1.5 text-slate-500 hover:bg-slate-100" aria-label="Close">
+          <button type="button" onClick={onCancel} className="relative rounded-full p-1.5 text-white/70 hover:bg-white/15 hover:text-white" aria-label="Close">
             <X size={16} aria-hidden />
           </button>
         </div>

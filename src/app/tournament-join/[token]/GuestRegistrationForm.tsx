@@ -104,14 +104,14 @@ export function GuestRegistrationForm({
   if (step === "choose") {
     return (
       <div className="space-y-3">
-        <h2 className="text-base font-semibold text-slate-950">Have you already registered for this tournament?</h2>
+        <h2 className="text-lg font-semibold text-slate-950">Have you already registered for this tournament?</h2>
         <div className="grid gap-3 sm:grid-cols-2">
           <button
             type="button"
             onClick={() => setStep("returning")}
-            className="flex items-start gap-3 rounded-lg border border-slate-200 bg-white p-4 text-left transition hover:border-brand/40 hover:bg-brand-50/40"
+            className="group flex items-start gap-3 rounded-xl border-2 border-slate-100 bg-white p-4 text-left transition hover:-translate-y-0.5 hover:border-brand/40 hover:bg-brand-50/40 hover:shadow-md hover:shadow-brand-900/10"
           >
-            <LogIn size={20} className="mt-0.5 shrink-0 text-brand" aria-hidden />
+            <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-brand-50 text-brand"><LogIn size={18} aria-hidden /></span>
             <span>
               <span className="block font-semibold text-slate-950">Yes, I have registered</span>
               <span className="mt-0.5 block text-sm text-slate-600">Enter your email or WhatsApp number and your username.</span>
@@ -121,9 +121,9 @@ export function GuestRegistrationForm({
             type="button"
             onClick={() => setStep("register")}
             disabled={Boolean(registrationClosedMessage)}
-            className="flex items-start gap-3 rounded-lg border border-slate-200 bg-white p-4 text-left transition hover:border-brand/40 hover:bg-brand-50/40 disabled:cursor-not-allowed disabled:opacity-50"
+            className="group flex items-start gap-3 rounded-xl border-2 border-brand/20 bg-brand-50/40 p-4 text-left transition hover:-translate-y-0.5 hover:border-brand/50 hover:shadow-md hover:shadow-brand-900/10 disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:translate-y-0"
           >
-            <UserPlus size={20} className="mt-0.5 shrink-0 text-brand" aria-hidden />
+            <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-brand text-accent"><UserPlus size={18} aria-hidden /></span>
             <span>
               <span className="block font-semibold text-slate-950">No, register me</span>
               <span className="mt-0.5 block text-sm text-slate-600">
@@ -296,7 +296,7 @@ export function GuestRegistrationForm({
 
       <div>
         <p className="text-sm font-semibold text-slate-900">Tournament rules</p>
-        <div className="mt-1.5 max-h-72 overflow-y-auto overscroll-contain rounded-lg border border-slate-200 bg-slate-50 p-4">
+        <div className="mt-1.5 max-h-72 overflow-y-auto overscroll-contain rounded-xl border border-brand/10 bg-brand-50/40 p-4">
           <TournamentRules sections={rules} compact />
         </div>
         <label

@@ -8,6 +8,7 @@ import { CalendarClock, CheckCircle2, Clock3, Plus, Trophy, Users } from "lucide
 import { describeTournament, relativeTime, type TournamentSummary } from "@/lib/tournament/playerAction";
 import { formatAcademyDateTime } from "@/lib/academyTime";
 import { StudentAccessWarning } from "@/components/tournaments/StudentAccessWarning";
+import { canReviewAllGames } from "@/lib/tournament/reviewAccess";
 
 export const dynamic = "force-dynamic";
 
@@ -31,17 +32,28 @@ function TournamentCard({ tournament, joined, now }: { tournament: any; joined: 
       // A live event is lifted by a brand-tinted edge rather than by shouting:
       // in a long list the eye should find it without the page feeling noisy.
       className={[
-        "group relative flex flex-col gap-3 rounded-lg border bg-white/95 p-4 shadow-sm transition duration-200",
+        "group relative flex flex-col gap-3 overflow-hidden rounded-2xl border bg-white p-4 pt-5 shadow-sm transition duration-200",
         "hover:-translate-y-0.5 hover:shadow-lg hover:shadow-brand-900/10 focus-visible:-translate-y-0.5",
         live ? "border-brand/30 shadow-brand-900/10" : "border-slate-200/80 shadow-brand-900/5",
       ].join(" ")}
     >
-      {live ? <span aria-hidden className="absolute inset-x-0 top-0 h-0.5 rounded-t-lg bg-brand" /> : null}
+      <span
+        aria-hidden
+        className={`absolute inset-x-0 top-0 h-1 ${live ? "bg-gradient-to-r from-brand via-brand-400 to-accent" : summary.tone === "finished" ? "bg-slate-200" : "bg-gradient-to-r from-brand-300 to-brand-100"}`}
+      />
 
       <div className="flex items-start justify-between gap-3">
-        <div className="min-w-0">
-          <h3 className="truncate font-semibold text-slate-950 group-hover:text-brand">{tournament.name}</h3>
-          <p className="mt-0.5 text-xs text-slate-500">{summary.format}</p>
+        <div className="flex min-w-0 items-start gap-3">
+          <span
+            aria-hidden
+            className={`grid h-10 w-10 shrink-0 place-items-center rounded-xl text-lg ${live ? "bg-brand text-accent" : "bg-brand-50 text-brand"}`}
+          >
+            {tournament.type === "arena" ? "♞" : "♜"}
+          </span>
+          <div className="min-w-0">
+            <h3 className="truncate font-semibold text-slate-950 group-hover:text-brand">{tournament.name}</h3>
+            <p className="mt-0.5 text-xs text-slate-500">{summary.format}</p>
+          </div>
         </div>
         <span className={`shrink-0 rounded-full px-2.5 py-0.5 text-[11px] font-bold ring-1 ${TONE_STYLES[summary.tone]}`}>
           {summary.statusLabel}
@@ -108,7 +120,7 @@ export default async function TournamentsPage() {
   }
 
   const filter =
-    role === "admin" || role === "instructor"
+    canReviewAllGames(role)
       ? {}
       : { $or: [{ "access.users": userId }, { participants: userId }, { "access.allActiveStudents": true }] };
   const tournaments = await Tournament.find(filter).sort({ startAt: -1 }).limit(200).lean();
@@ -140,20 +152,37 @@ export default async function TournamentsPage() {
 
   return (
     <div className="mx-auto max-w-6xl px-4 py-6 sm:px-6 lg:px-8">
-      <header className="mb-6 flex flex-wrap items-end justify-between gap-3">
-        <div>
-          <h1 className="flex items-center gap-2 text-2xl font-semibold text-slate-950">
-            <Trophy size={22} className="text-brand" aria-hidden /> Tournaments
-          </h1>
-          <p className="mt-1 text-sm text-slate-500">
-            {live.length ? `${live.length} event${live.length === 1 ? "" : "s"} running right now.` : "Arena and Swiss events for the academy."}
-          </p>
+      <header className="tournament-hero mb-6 px-5 py-6 sm:px-7 sm:py-8">
+        <div aria-hidden className="tournament-checker pointer-events-none absolute inset-0 opacity-[0.08]" />
+        <div aria-hidden className="pointer-events-none absolute -bottom-8 right-4 select-none text-[9rem] leading-none text-white/[0.07]">♛</div>
+        <div className="relative flex flex-wrap items-end justify-between gap-4">
+          <div>
+            <p className="text-[11px] font-bold uppercase tracking-[0.2em] text-accent">Envision Chess Academy</p>
+            <h1 className="mt-1 flex items-center gap-2 text-3xl font-semibold">
+              <Trophy size={26} className="text-accent" aria-hidden /> Tournaments
+            </h1>
+            <p className="mt-1.5 text-sm text-white/75">
+              {live.length ? `${live.length} event${live.length === 1 ? "" : "s"} running right now.` : "Arena and Swiss events for the academy."}
+            </p>
+          </div>
+          <div className="flex flex-wrap gap-2 text-center">
+            {[
+              { label: "Live", value: live.length },
+              { label: "Upcoming", value: upcoming.length + mine.length },
+              { label: "Completed", value: completed.length },
+            ].map((item) => (
+              <div key={item.label} className="min-w-[5.5rem] rounded-xl border border-white/15 bg-white/10 px-3 py-2 backdrop-blur-sm">
+                <div className="text-xl font-bold tabular-nums">{item.value}</div>
+                <div className="text-[10px] font-bold uppercase tracking-[0.14em] text-white/60">{item.label}</div>
+              </div>
+            ))}
+            {canCreate ? (
+              <Link href="/tournaments/new" className="btn-accent min-h-[3.75rem] self-stretch">
+                <Plus size={16} aria-hidden /> New tournament
+              </Link>
+            ) : null}
+          </div>
         </div>
-        {canCreate ? (
-          <Link href="/tournaments/new" className="btn-primary">
-            <Plus size={16} aria-hidden /> New tournament
-          </Link>
-        ) : null}
       </header>
 
       {canCreate ? <StudentAccessWarning className="mb-6" /> : null}
@@ -163,8 +192,8 @@ export default async function TournamentsPage() {
           {sections.map((section) => (
             <section key={section.title}>
               <div className="mb-3 flex items-baseline gap-2">
-                <h2 className="text-sm font-bold uppercase tracking-[0.12em] text-slate-500">{section.title}</h2>
-                <span className="text-xs tabular-nums text-slate-400">{section.items.length}</span>
+                <h2 className="text-sm font-bold uppercase tracking-[0.12em] text-brand">{section.title}</h2>
+                <span className="rounded-full bg-brand-50 px-2 py-0.5 text-[11px] font-bold tabular-nums text-brand">{section.items.length}</span>
                 {section.hint ? <span className="ml-auto hidden text-xs text-slate-400 sm:block">{section.hint}</span> : null}
               </div>
               <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">

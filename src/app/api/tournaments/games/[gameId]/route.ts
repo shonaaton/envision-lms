@@ -8,12 +8,9 @@ import { getTournamentGuestUsername } from "@/lib/tournamentGuests";
 import { inactiveStudentMessage, isCurrentStudent } from "@/lib/studentAccess";
 import { redactGameForViewer, redactTournamentForPlayer } from "@/lib/tournament/redact";
 import { isPlayerPresent } from "@/lib/tournament/presence";
+import { memberCanViewTournament } from "@/lib/tournament/reviewAccess";
 
 export const dynamic = "force-dynamic";
-
-function objectId(value: any) {
-  return value?._id?.toString?.() ?? value?.toString?.() ?? "";
-}
 
 export async function GET(_: Request, { params }: { params: { gameId: string } }) {
   const session = await auth();
@@ -35,13 +32,7 @@ export async function GET(_: Request, { params }: { params: { gameId: string } }
     return NextResponse.json({ error: inactiveStudentMessage }, { status: 403 });
   }
   const allowed = guestJoined || (
-    session && (
-      role === "admin" ||
-      role === "instructor" ||
-      tournament.access?.allActiveStudents ||
-      (tournament.access?.users || []).map((id: any) => String(id)).includes(userId) ||
-      (tournament.participants || []).some((player: any) => objectId(player) === userId)
-    )
+    session && memberCanViewTournament(role, userId, tournament)
   );
   if (!allowed) return NextResponse.json({ error: "Forbidden" }, { status: 403 });
 

@@ -1,5 +1,6 @@
 import { playerSeen, presentPlayerKeys } from "@/lib/tournament/presence";
-import { coachesCanPlay, memberCanPlayTournaments, roleCanPlayTournament } from "@/lib/tournament/studentAccess";
+import { memberCanPlayTournaments, roleCanPlayTournament } from "@/lib/tournament/studentAccess";
+import { canReviewAllGames, memberCanViewTournament } from "@/lib/tournament/reviewAccess";
 import { NextResponse } from "next/server";
 import mongoose from "mongoose";
 import { auth } from "@/lib/auth";
@@ -94,12 +95,7 @@ export async function GET(request: Request, { params }: { params: { id: string }
   const allowed =
     guestJoined ||
     (session &&
-      (role === "admin" ||
-        role === "instructor" ||
-        (role === "sub-admin" && coachesCanPlay(tournament)) ||
-        tournament.access?.allActiveStudents ||
-        (tournament.access?.users || []).map((id: any) => String(id)).includes(String(userId)) ||
-        (tournament.participants || []).some((player: any) => objectId(player) === String(userId))));
+      memberCanViewTournament(role, String(userId), tournament));
   if (!allowed) return NextResponse.json({ error: "Forbidden" }, { status: 403 });
   // The play room polls this while open: a sign of life for Arena pairing
   // when the socket cannot connect. Not for a member the dashboard bounces off
@@ -276,6 +272,7 @@ export async function GET(request: Request, { params }: { params: { id: string }
     },
     myPlayerKey,
     canManage,
+    canReviewGames: canReviewAllGames(role),
     canPlay: isGuest || roleCanPlayTournament(role, tournament),
     guestUsername: isGuest ? guestUsername : "",
   });

@@ -14,15 +14,37 @@ import { plyIndex, toMoveRows } from "@/lib/tournament/boardLayout";
  * ancestor too — on a phone, where the list sits under the board, each move
  * dragged the whole page down and away from the board.
  */
-export function MoveList({ moves, className = "" }: { moves: string[]; className?: string }) {
+export function MoveList({
+  moves,
+  className = "",
+  selectedPly,
+  onSelect,
+}: {
+  moves: string[];
+  className?: string;
+  /** Replay: the ply shown on the board (0-based); defaults to the latest. -1 = start position. */
+  selectedPly?: number;
+  /** Replay: makes every move a button that jumps the board there. */
+  onSelect?: (ply: number) => void;
+}) {
   const rows = toMoveRows(moves);
-  const latest = moves.length - 1;
+  const latest = typeof selectedPly === "number" ? selectedPly : moves.length - 1;
+  const followLatest = typeof selectedPly !== "number" || selectedPly === moves.length - 1;
   const listRef = useRef<HTMLOListElement | null>(null);
 
   useEffect(() => {
     const box = listRef.current?.parentElement;
-    if (box && box.scrollHeight > box.clientHeight) box.scrollTop = box.scrollHeight;
-  }, [moves.length]);
+    if (!box || box.scrollHeight <= box.clientHeight) return;
+    if (followLatest) {
+      box.scrollTop = box.scrollHeight;
+      return;
+    }
+    // Replaying: keep the selected move in view without moving the page.
+    const current = box.querySelector<HTMLElement>("[data-current='true']");
+    if (!current) return;
+    const top = current.offsetTop - box.offsetTop;
+    if (top < box.scrollTop || top > box.scrollTop + box.clientHeight - 32) box.scrollTop = Math.max(0, top - box.clientHeight / 2);
+  }, [moves.length, latest, followLatest]);
 
   if (!rows.length) {
     return <div className={`px-3 py-6 text-center text-sm text-slate-400 ${className}`}>No moves yet.</div>;
@@ -30,14 +52,29 @@ export function MoveList({ moves, className = "" }: { moves: string[]; className
 
   const cell = (san: string, ply: number) =>
     san ? (
-      <span
-        className={[
-          "inline-block rounded px-1.5 py-0.5 tabular-nums",
-          ply === latest ? "bg-accent-100 font-semibold text-brand-700" : "text-slate-700",
-        ].join(" ")}
-      >
-        {san}
-      </span>
+      onSelect ? (
+        <button
+          type="button"
+          onClick={() => onSelect(ply)}
+          data-current={ply === latest ? "true" : undefined}
+          aria-current={ply === latest ? "step" : undefined}
+          className={[
+            "w-fit rounded px-1.5 py-0.5 text-left tabular-nums transition",
+            ply === latest ? "bg-brand font-semibold text-white" : "text-slate-700 hover:bg-brand-50 hover:text-brand",
+          ].join(" ")}
+        >
+          {san}
+        </button>
+      ) : (
+        <span
+          className={[
+            "inline-block rounded px-1.5 py-0.5 tabular-nums",
+            ply === latest ? "bg-accent-100 font-semibold text-brand-700" : "text-slate-700",
+          ].join(" ")}
+        >
+          {san}
+        </span>
+      )
     ) : (
       <span className="text-slate-300">&mdash;</span>
     );

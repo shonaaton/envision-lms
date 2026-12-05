@@ -58,6 +58,14 @@ export function PlayerIdentity({ name, rating, rank, points, onStreak, berserk, 
           <span className={`min-w-0 truncate font-semibold text-slate-900 ${small ? "text-sm" : "text-[15px]"}`} title={name}>
             {name || "Waiting"}
           </span>
+          {online === false && !isYou ? (
+            <span
+              title="Not in the tournament room right now"
+              className="shrink-0 rounded-full bg-slate-200 px-1.5 py-px text-[10px] font-bold uppercase tracking-wide text-slate-600"
+            >
+              Offline
+            </span>
+          ) : null}
           {isYou ? <span className="shrink-0 rounded-full bg-brand-50 px-1.5 py-px text-[10px] font-bold uppercase tracking-wide text-brand ring-1 ring-brand/15">You</span> : null}
           {onStreak ? (
             <span
@@ -103,12 +111,14 @@ export function PlayerBar({
   active,
   running,
   compact = false,
+  firstMove,
   ...player
 }: PlayerInfo & {
   clockMs: number;
   active: boolean;
   running: boolean;
   compact?: boolean;
+  firstMove?: { msLeft: number; totalMs: number } | null;
 }) {
   return (
     <div
@@ -118,7 +128,7 @@ export function PlayerBar({
       ].join(" ")}
     >
       <PlayerIdentity {...player} small />
-      <GameClock ms={clockMs} active={active} running={running} label={`${player.name} clock`} compact={compact} />
+      <GameClock ms={clockMs} active={active} running={running} label={`${player.name} clock`} compact={compact} firstMove={firstMove} />
     </div>
   );
 }

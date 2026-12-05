@@ -92,12 +92,17 @@ export async function submitAnnouncementTemplate(branch: BranchKey, announcement
   return { status: result.uncertain ? "pending" : "not_submitted", error: result.error };
 }
 
-/** Copies the template's Meta status onto the announcement (never moves it back from sending/sent). */
-async function syncAnnouncementStatus(announcementId: unknown, template: any) {
+/**
+ * Copies the template's stored status onto the announcement (never moves it
+ * back from sending/sent). `checkedAt` only when Meta was actually asked just
+ * now: stamping it on every run kept the 15-minute check from ever coming due,
+ * so an approval the webhook missed was never seen (Bowbazar, 1-5 Dec 2026).
+ */
+async function syncAnnouncementStatus(announcementId: unknown, template: any, checkedAt?: Date) {
   const status = whatsappStatusFromTemplate(template.status);
   const set: Record<string, unknown> = {
     "whatsapp.status": status,
-    "whatsapp.lastCheckedAt": new Date(),
+    ...(checkedAt ? { "whatsapp.lastCheckedAt": checkedAt } : {}),
     "whatsapp.submissionError": template.status === "SUBMISSION_FAILED" ? template.submissionError || "Submission failed." : "",
     "whatsapp.rejectionReason": status === "rejected" ? rejectionText(template.status, template.rejectionReason) : "",
   };
@@ -207,6 +212,7 @@ export async function processAnnouncementWhatsApp(now = new Date()) {
           continue;
         }
         const stale = !row.whatsapp.lastCheckedAt || now.getTime() - new Date(row.whatsapp.lastCheckedAt).getTime() >= META_CHECK_MS;
+        let checkedAt: Date | undefined;
         // The webhook may already have moved the template; only ask Meta when it hasn't.
         if (whatsappStatusFromTemplate(template.status) === "pending" && stale) {
           try {
@@ -217,8 +223,9 @@ export async function processAnnouncementWhatsApp(now = new Date()) {
             continue;
           }
           summary.checked += 1;
+          checkedAt = now;
         }
-        const status = await syncAnnouncementStatus(row._id, template);
+        const status = await syncAnnouncementStatus(row._id, template, checkedAt);
         if (status !== "approved") continue;
         row.whatsapp.status = "approved";
       }

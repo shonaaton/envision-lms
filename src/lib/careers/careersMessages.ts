@@ -19,7 +19,7 @@ type Applicant = {
   phone?: string;
   countryCode?: string;
   postingTitle?: string;
-  answers?: { question?: string; answer?: any }[];
+  answers?: { question?: string; answer?: any; type?: string }[];
   [key: string]: unknown;
 };
 
@@ -180,7 +180,7 @@ export async function notifyReviewersAboutApplication(application: Applicant, re
     application.email ? `Email: ${application.email}` : "",
     application.city ? `City: ${application.city}` : "",
     "",
-    ...(application.answers || []).slice(0, 6).map((item) => `${item.question}: ${answerText(item.answer)}`),
+    ...(application.answers || []).slice(0, 6).map((item) => `${item.question}: ${answerText(item.answer, item.type)}`),
   ].filter((line, index, list) => line !== "" || list[index - 1] !== "");
   const { Notification } = await import("@/models/Fee");
   await Promise.all(

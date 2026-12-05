@@ -44,6 +44,7 @@ const post: BlogPost = {
   updatedAt: "2026-12-03",
   relatedCourses: ["intermediate-chess-course", "semi-pro-chess-course"],
   relatedPosts: [
+    "world-chess-championship-2026-game-8",
     "world-chess-championship-2026-game-6",
     "world-chess-championship-2026-game-5",
     "fide-world-chess-championship-2026",
@@ -189,7 +190,7 @@ const post: BlogPost = {
     { type: "h2", id: "game-8", text: "What's next: Game 8" },
     {
       type: "p",
-      text: "Game 8 is on **Thursday, 3 December**, at **7:30 pm IST** (3:00 pm in Geneva), and **Gukesh has White**. Game 9 follows on Friday, then a rest day on 5 December. For the full schedule, see our [guide to the FIDE World Chess Championship 2026](/blog/fide-world-chess-championship-2026). We will review every game here on the blog.",
+      text: "Game 8 is on **Thursday, 3 December**, at **7:30 pm IST** (3:00 pm in Geneva), and **Gukesh has White**. Game 9 follows on Friday, then a rest day on 5 December. For the full schedule, see our [guide to the FIDE World Chess Championship 2026](/blog/fide-world-chess-championship-2026). Read our [Game 8 review](/blog/world-chess-championship-2026-game-8) to see how Gukesh's White game went.",
     },
     {
       type: "cta",

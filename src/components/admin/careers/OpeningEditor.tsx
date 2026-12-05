@@ -273,7 +273,7 @@ export default function OpeningEditor({ posting, accessRoles }: { posting: Posti
                             className={`${inputClass} h-24 py-2`}
                             value={question.options.join("\n")}
                             onChange={(e) => setQuestion(index, { options: e.target.value.split("\n") })}
-                            placeholder={"One option per line\nOption A\nOption B"}
+                            placeholder={question.type === "weekslots" ? "One time slot per line - shown for every day, Monday to Sunday\n6-7 PM\n7-8 PM" : "One option per line\nOption A\nOption B"}
                           />
                         ) : null}
                         <div className="flex flex-wrap items-center gap-4 text-sm">

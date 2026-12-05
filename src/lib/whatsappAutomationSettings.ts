@@ -27,6 +27,8 @@ export const OFF_UNTIL_ENABLED_TEMPLATES: ReadonlySet<string> = new Set<string>(
   "career_hired",
   // Careers invites (2026-11-27): invite + reminders share it; email and the copied link work meanwhile.
   "career_invite",
+  // Bowbazar fee receipt (2026-12-05): staff send it by hand from the receipt drawer until Meta approves it.
+  "bowbazar_fee_receipt",
 ]);
 
 export function defaultTemplateEnabled(templateName: string) {

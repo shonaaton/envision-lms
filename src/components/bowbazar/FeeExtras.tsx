@@ -7,19 +7,25 @@ import { monthKey, monthLabel } from "@/lib/branch/rules";
 import { cn } from "@/lib/utils";
 import { Drawer, Field, api, rupees } from "./shared";
 
-export type ReceiptShareInfo = { paymentId: string; receiptNo: string; whatsappLink: string; message: string; hasEmail: boolean };
+export type ReceiptShareInfo = { paymentId: string; receiptNo: string; whatsappLink: string; message: string; hasEmail: boolean; whatsappSent?: boolean };
 
 /** After a payment: open the receipt, or send it on WhatsApp. */
 export function ReceiptShare({ receipt, onDone }: { receipt: ReceiptShareInfo; onDone: () => void }) {
   return (
     <Drawer title={`Receipt ${receipt.receiptNo}`} onClose={onDone} footer={<button type="button" className="btn-primary h-10" onClick={onDone}>Done</button>}>
       <p className="text-sm text-slate-600">
-        {receipt.hasEmail ? "The receipt has been emailed to the family." : "The family has no email address, so send the receipt on WhatsApp."}
+        {receipt.whatsappSent
+          ? receipt.hasEmail
+            ? "The receipt has been sent to the family on WhatsApp and by email."
+            : "The receipt has been sent to the family on WhatsApp."
+          : receipt.hasEmail
+            ? "The receipt has been emailed to the family. Send it on WhatsApp too."
+            : "The family has no email address, so send the receipt on WhatsApp."}
       </p>
       <div className="flex flex-wrap gap-2">
         {receipt.whatsappLink && (
-          <a href={receipt.whatsappLink} target="_blank" rel="noreferrer" className="btn-primary h-10 px-4">
-            <MessageCircle size={16} /> Send on WhatsApp
+          <a href={receipt.whatsappLink} target="_blank" rel="noreferrer" className={cn(receipt.whatsappSent ? "btn-outline" : "btn-primary", "h-10 px-4")}>
+            <MessageCircle size={16} /> {receipt.whatsappSent ? "Send again by hand" : "Send on WhatsApp"}
           </a>
         )}
         <a href={`/bowbazar/receipts/${receipt.paymentId}`} target="_blank" rel="noreferrer" className="btn-outline h-10 px-4">

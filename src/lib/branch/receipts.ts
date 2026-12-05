@@ -4,8 +4,10 @@ import { dbConnect } from "@/lib/db";
 import { academyDateKey } from "@/lib/academyTime";
 import { resolvePublicAppUrl } from "@/lib/appUrl";
 import { sendAutomationEmail } from "@/lib/emailAutomation";
+import { sendWhatsAppAutomationTemplates } from "@/lib/whatsappAutomationEvents";
 import { User } from "@/models/User";
 import { BranchCounter, BranchFeeBill, BranchStudent } from "@/models/Branch";
+import { tenDigitPhone, whatsAppChatLink } from "./admissionRules";
 import { BranchError } from "./errors";
 import { BRANCH_LABELS, type BranchKey } from "./scope";
 import { getBranchSettings } from "./settings";
@@ -81,12 +83,17 @@ export async function receiptFor(branch: BranchKey, paymentId: string, studentId
   };
 }
 
+/** Whether anything is still owed on the months this receipt covers. */
+function balanceLine(receipt: ReceiptView) {
+  return receipt.balance > 0 ? `Still due for ${receipt.monthLabel}: ${rupees(receipt.balance)}.` : `${receipt.monthLabel} is fully paid. Thank you!`;
+}
+
 /** The message a family gets with a receipt, by email or pasted into WhatsApp. */
 export function receiptMessage(receipt: ReceiptView, link: string) {
   return [
     `Received ${rupees(receipt.amount)} (${receipt.mode}) for ${receipt.studentName}'s ${receipt.monthLabel} fees.`,
     `Receipt no. ${receipt.receiptNo}.`,
-    receipt.balance > 0 ? `Still due for ${receipt.monthLabel}: ${rupees(receipt.balance)}.` : `${receipt.monthLabel} is fully paid. Thank you!`,
+    balanceLine(receipt),
     link ? `View or print the receipt (sign in first): ${link}` : "",
     `- Envision Chess Academy, ${receipt.branchLabel} centre`,
   ]
@@ -120,4 +127,52 @@ export async function emailReceipt(branch: BranchKey, paymentId: string, request
     console.error("Branch receipt email failed", error);
     return false;
   }
+}
+
+/**
+ * Sends the receipt on WhatsApp through the approved bowbazar_fee_receipt
+ * template. Off until an admin switches the template on after Meta approves
+ * it; until then (or when Meta refuses) staff still have the wa.me button.
+ * Never throws.
+ */
+export async function whatsAppReceipt(receipt: ReceiptView, link: string) {
+  const phone = tenDigitPhone(receipt.phone);
+  if (!phone || !link) return false;
+  try {
+    const [result] = await sendWhatsAppAutomationTemplates([
+      {
+        to: `91${phone}`,
+        templateName: "bowbazar_fee_receipt",
+        bodyParameters: [
+          receipt.parentName || "Parent",
+          rupees(receipt.amount),
+          receipt.mode,
+          receipt.studentName,
+          receipt.monthLabel,
+          receipt.receiptNo,
+          balanceLine(receipt),
+          link,
+        ],
+        metadata: { kind: "branch_fee_receipt", receiptNo: receipt.receiptNo, dedupKey: `branch-fee-receipt:${receipt.receiptNo}` },
+      },
+    ]);
+    return Boolean(result?.delivered);
+  } catch (error) {
+    console.error("Branch receipt WhatsApp failed", error);
+    return false;
+  }
+}
+
+/**
+ * Everything that happens to a receipt once a payment is recorded: the email
+ * goes in the background, WhatsApp is awaited so the staff screen can say
+ * whether the family already has it.
+ */
+export async function deliverReceipt(branch: BranchKey, paymentId: string, request?: Request) {
+  void emailReceipt(branch, paymentId, request);
+  const receipt = await receiptFor(branch, paymentId);
+  const link = studentReceiptLink(paymentId, request);
+  const message = receiptMessage(receipt, link);
+  const whatsappSent = await whatsAppReceipt(receipt, link);
+  return { whatsappLink: whatsAppChatLink(receipt.phone, message), message, hasEmail: Boolean(receipt.email), whatsappSent };
 }

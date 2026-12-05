@@ -41,7 +41,7 @@ export async function GET(req: Request) {
       ...questions.map((label) => ({ label })),
     ],
     rows: applications.map((item) => {
-      const byQuestion = new Map(item.answers.map((answer: any) => [answer.question, answerText(answer.answer)]));
+      const byQuestion = new Map(item.answers.map((answer: any) => [answer.question, answerText(answer.answer, answer.type)]));
       return [
         item.createdAt ? new Date(item.createdAt) : "",
         item.postingTitle,

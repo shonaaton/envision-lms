@@ -100,3 +100,38 @@ describe("consent questions and presets", () => {
     expect(parsed.questions.some((question) => /1,000/.test(question.text))).toBe(true);
   });
 });
+
+describe("weekly time slots and the chess coach preset", () => {
+  const slots: JobQuestion = { id: "slots", text: "Free slots", help: "", type: "weekslots", options: ["6-7 PM", "7-8 PM"], required: true, active: true };
+  const withSlots = { ...posting, questions: [slots] };
+
+  it("takes several slots on several days and stores them in week order", () => {
+    const result = validateApplication(withSlots, { ...good, answers: { slots: ["Tuesday · 6-7 PM", "Monday · 7-8 PM", "Monday · 6-7 PM"] } });
+    expect(result.ok && result.answers[0].answer).toEqual(["Monday · 6-7 PM", "Monday · 7-8 PM", "Tuesday · 6-7 PM"]);
+    expect(answerText(result.ok ? result.answers[0].answer : null, "weekslots")).toBe("Mon: 6-7 PM, 7-8 PM\nTue: 6-7 PM");
+  });
+
+  it("refuses a slot that is not offered, and an empty answer when required", () => {
+    expect(validateApplication(withSlots, { ...good, answers: { slots: ["Monday · 9-10 PM"] } })).toMatchObject({ ok: false, field: "q:slots" });
+    expect(validateApplication(withSlots, { ...good, answers: { slots: [] } })).toMatchObject({ ok: false, field: "q:slots" });
+  });
+
+  it("the chess coach preset is a valid opening asking everything on the coach form", () => {
+    const preset = OPENING_PRESETS.chess_coach.posting;
+    const parsed = jobPostingSchema.parse({ ...preset, questions: preset.questions.map((question, index) => ({ ...question, id: `q${index}` })) });
+    expect(parsed.department).toBe("coaching");
+    expect(parsed.hireRole).toBe("instructor");
+    expect(parsed.basicFields).toMatchObject({ email: "required", fideId: "optional", experienceYears: "required" });
+    expect(parsed.resume).not.toBe("off");
+    const types = parsed.questions.map((question) => question.type);
+    expect(types[0]).toBe("yesno");
+    expect(types).toContain("weekslots");
+    expect(parsed.questions.find((question) => question.type === "weekslots")!.options.length).toBeGreaterThan(15);
+    expect(parsed.questions.some((question) => /6 hours a day, 6 days a week/.test(question.text))).toBe(true);
+  });
+
+  it("keeps ordinary choice questions to 15 options", () => {
+    const many = Array.from({ length: 16 }, (_, index) => `Option ${index}`);
+    expect(() => jobPostingSchema.parse({ ...OPENING_PRESETS.chess_coach.posting, questions: [{ id: "a", text: "Pick one", type: "choice", options: many }] })).toThrow(/at most 15/);
+  });
+});

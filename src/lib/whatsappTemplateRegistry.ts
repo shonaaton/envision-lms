@@ -2759,6 +2759,23 @@ export const WHATSAPP_TEMPLATE_DEFINITIONS = [
     ]
   },
   {
+    "name": "bowbazar_fee_receipt",
+    "language": "en",
+    "category": "UTILITY",
+    "sourceAutomation": "Bowbazar Fee Receipt",
+    "body": "Hello {{1}}, we have received {{2}} ({{3}}) for {{4}}'s chess class fees for {{5}} at the Envision Chess Academy Bowbazar centre.\n\nReceipt no. {{6}}. {{7}}\n\nView or print the receipt (sign in first): {{8}}\n\nTeam Envision Chess Academy",
+    "variables": [
+      { "position": 1, "key": "parent_name", "sample": "Mrs Sen" },
+      { "position": 2, "key": "amount", "sample": "₹1,000" },
+      { "position": 3, "key": "mode", "sample": "UPI" },
+      { "position": 4, "key": "student_name", "sample": "Aarav" },
+      { "position": 5, "key": "months", "sample": "December 2026" },
+      { "position": 6, "key": "receipt_no", "sample": "BB/26-27/0423" },
+      { "position": 7, "key": "status", "sample": "December 2026 is fully paid. Thank you!" },
+      { "position": 8, "key": "receipt_link", "sample": "https://envisionchessacademy.com/bowbazar/me/receipts/6b13911235604889d0c68d71" }
+    ]
+  },
+  {
     "name": "bowbazar_welcome_login",
     "language": "en",
     "sourceAutomation": "Bowbazar Welcome + Set Password",

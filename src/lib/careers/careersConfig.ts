@@ -46,10 +46,29 @@ export const QUESTION_TYPES = [
   { value: "rating", label: "Rating 1-5" },
   { value: "link", label: "Web link" },
   { value: "consent", label: "Confirmation (must tick)" },
+  { value: "weekslots", label: "Weekly time slots (Mon-Sun)" },
 ] as const;
 export type QuestionType = (typeof QUESTION_TYPES)[number]["value"];
 const QUESTION_TYPE_VALUES = QUESTION_TYPES.map((item) => item.value) as [QuestionType, ...QuestionType[]];
-export const CHOICE_TYPES: QuestionType[] = ["choice", "multichoice"];
+/** Types whose options the admin writes, one per line. For weekslots the options are the time slots. */
+export const CHOICE_TYPES: QuestionType[] = ["choice", "multichoice", "weekslots"];
+
+/**
+ * A weekslots answer is a list of "<day> · <slot>" entries, e.g. "Monday · 6-7 PM":
+ * an applicant can pick any number of slots on any number of days.
+ */
+export const WEEK_DAYS = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"] as const;
+export const WEEK_SLOT_SEPARATOR = " · ";
+export function weekSlotKey(day: string, slot: string) {
+  return `${day}${WEEK_SLOT_SEPARATOR}${slot}`;
+}
+
+/** Hourly slots in IST, 6 AM to 11 PM: the coach application's default. */
+export const DEFAULT_WEEK_SLOTS = [
+  "6-7 AM", "7-8 AM", "8-9 AM", "9-10 AM", "10-11 AM", "11 AM-12 PM",
+  "12-1 PM", "1-2 PM", "2-3 PM", "3-4 PM", "4-5 PM", "5-6 PM",
+  "6-7 PM", "7-8 PM", "8-9 PM", "9-10 PM", "10-11 PM",
+];
 
 export const FIELD_MODES = ["off", "optional", "required"] as const;
 export type FieldMode = (typeof FIELD_MODES)[number];
@@ -136,11 +155,14 @@ export const jobQuestionSchema = z
     text: z.string().trim().min(3, "Write the question.").max(300),
     help: z.string().trim().max(300).default(""),
     type: z.enum(QUESTION_TYPE_VALUES),
-    options: z.array(z.string().trim().min(1).max(120)).max(15).default([]),
+    options: z.array(z.string().trim().min(1).max(120)).max(24).default([]),
     required: z.boolean().default(false),
     active: z.boolean().default(true),
   })
   .superRefine((value, ctx) => {
+    if (value.type !== "weekslots" && value.options.length > 15) {
+      ctx.addIssue({ code: z.ZodIssueCode.custom, path: ["options"], message: `"${value.text}" can have at most 15 options.` });
+    }
     if (CHOICE_TYPES.includes(value.type) && value.options.length < 2) {
       ctx.addIssue({ code: z.ZodIssueCode.custom, path: ["options"], message: `"${value.text}" needs at least two options.` });
     }
@@ -241,6 +263,50 @@ const SALES_CONSULTANT_QUESTIONS: Omit<JobQuestion, "id">[] = [
   },
 ];
 
+/**
+ * The chess coach application (user, 2026-12-05). Name, WhatsApp number,
+ * email, FIDE ID and years of experience are basic fields; the resume is the
+ * upload step. The questions have no "only if" logic, so the FIDE details
+ * after the yes/no are optional and say to skip them when not rated.
+ */
+const CHESS_COACH_QUESTIONS: Omit<JobQuestion, "id">[] = [
+  { text: "Do you have a FIDE rating?", help: "", type: "yesno", options: [], required: true, active: true },
+  { text: "Your FIDE rating", help: "Standard rating. Skip if you are not FIDE rated.", type: "number", options: [], required: false, active: true },
+  {
+    text: "FIDE title, if any",
+    help: "Pick every title you hold. Skip if none.",
+    type: "multichoice", options: ["GM", "IM", "FM", "CM", "WGM", "WIM", "WFM", "WCM", "FST", "FT", "FI", "NI", "DI", "AIM"], required: false, active: true,
+  },
+  { text: "Your FIDE profile link", help: "e.g. https://ratings.fide.com/profile/12345678. Skip if you are not FIDE rated.", type: "link", options: [], required: false, active: true },
+  {
+    text: "Your previous or current chess coaching experience",
+    help: "Where you coached (academy, school, private, online), for how long, and the ages and levels you taught.",
+    type: "longtext", options: [], required: true, active: true,
+  },
+  {
+    text: "Any standout achievements of your students?",
+    help: "State, national or international events only: the event, the year and the result. Leave blank if none.",
+    type: "longtext", options: [], required: false, active: true,
+  },
+  {
+    text: "Which time slots are you free to teach? (Indian time)",
+    help: "Tick every free slot on each day - you can pick as many slots in a day as you like.",
+    type: "weekslots", options: DEFAULT_WEEK_SLOTS, required: true, active: true,
+  },
+  {
+    text: "Languages you can teach in",
+    help: "",
+    type: "multichoice", options: ["English", "Hindi", "Bengali", "Odia", "Marathi", "Gujarati", "Tamil", "Telugu", "Kannada", "Malayalam", "Other"], required: true, active: true,
+  },
+  { text: "Which levels are you most comfortable teaching?", help: "Pick all that apply.", type: "multichoice", options: ["Beginner", "Intermediate", "Advanced"], required: true, active: true },
+  { text: "Expected pay per hour (₹)", help: "", type: "number", options: [], required: true, active: true },
+  {
+    text: "Expected fixed monthly pay for 6 hours a day, 6 days a week (₹)",
+    help: "If you taught with us full-time on a fixed salary.",
+    type: "number", options: [], required: true, active: true,
+  },
+];
+
 /** A starting question set the editor can load in one click. */
 export const QUESTION_TEMPLATES: Record<string, { label: string; questions: Omit<JobQuestion, "id">[] }> = {
   coaching: {
@@ -254,6 +320,10 @@ export const QUESTION_TEMPLATES: Record<string, { label: string; questions: Omit
       { text: "Tell us about a student you helped improve.", help: "", type: "longtext", options: [], required: false, active: true },
       { text: "Link to your Lichess / Chess.com profile", help: "", type: "link", options: [], required: false, active: true },
     ],
+  },
+  chess_coach: {
+    label: "Chess coach (full application)",
+    questions: CHESS_COACH_QUESTIONS,
   },
   sales: {
     label: "Sales / counsellor",
@@ -289,6 +359,55 @@ export function newQuestionId() {
  * and questions filled in, saved as a draft for the admin to check and publish.
  */
 export const OPENING_PRESETS: Record<string, { label: string; posting: Omit<JobPostingInput, "questions" | "basicFields"> & { basicFields: BasicFieldModes; questions: Omit<JobQuestion, "id">[] } }> = {
+  chess_coach: {
+    label: "Chess Coach",
+    posting: {
+      title: "Online Chess Coach",
+      slug: "chess-coach",
+      department: "coaching",
+      employmentType: "part_time",
+      workMode: "remote",
+      location: "",
+      summary: "Teach chess online to children and adults, from first moves to tournament play, in the time slots that suit you. Paid per hour, or a fixed monthly salary full-time.",
+      description: [
+        "About the role:",
+        "Teach live online chess classes to students of Envision Chess Academy in India and abroad, one-to-one and in small groups, following our structured syllabus.",
+        "",
+        "What you will do:",
+        "- Teach scheduled classes in the time slots you choose",
+        "- Follow the academy syllabus and track each student's progress",
+        "- Set and check homework, and share feedback with parents",
+        "- Prepare students for tournaments",
+        "",
+        "What we are looking for:",
+        "- A strong chess player; a FIDE rating or title is a plus",
+        "- Patience and clear explanations, especially with young children",
+        "- A laptop, a steady internet connection and a quiet place to teach",
+        "",
+        "Pay:",
+        "- Per hour of teaching, or a fixed monthly salary for 6 hours a day, 6 days a week",
+      ].join("\n"),
+      payNote: "Per hour, or fixed monthly",
+      status: "draft",
+      closesAt: null,
+      order: 100,
+      basicFields: {
+        email: "required",
+        city: "off",
+        age: "off",
+        currentRole: "off",
+        experienceYears: "required",
+        languages: "off",
+        profileLink: "off",
+        fideId: "optional",
+        chessRating: "off",
+      },
+      resume: "optional",
+      questions: CHESS_COACH_QUESTIONS,
+      hireRole: "instructor",
+      hireAccessRole: null,
+    },
+  },
   sales_consultant: {
     label: "Sales Consultant (full-time consultancy)",
     posting: {
@@ -486,6 +605,16 @@ export function validateApplication(posting: PostingForForm, raw: Record<string,
         if (unique.length) answer = unique;
         break;
       }
+      case "weekslots": {
+        const allowed = new Set(WEEK_DAYS.flatMap((day) => question.options.map((slot) => weekSlotKey(day, slot))));
+        const list = (Array.isArray(value) ? value : value ? [value] : []).map((item) => text(item, 200)).filter(Boolean);
+        const unique = [...new Set(list)];
+        if (unique.some((item) => !allowed.has(item))) return { ok: false, field, error: `Pick from the time slots for "${question.text}".` };
+        // Stored in week order, whatever order they were ticked in.
+        const order = [...allowed];
+        if (unique.length) answer = unique.sort((a, b) => order.indexOf(a) - order.indexOf(b));
+        break;
+      }
     }
     if (answer === null) {
       if (question.required) return missing();
@@ -496,8 +625,17 @@ export function validateApplication(posting: PostingForForm, raw: Record<string,
   return { ok: true, basics, answers };
 }
 
-/** How a stored answer reads in the admin view, the export and emails. */
-export function answerText(answer: StoredAnswer["answer"]) {
+/** How a stored answer reads in the admin view, the export and emails. Weekly slots read one day per line. */
+export function answerText(answer: StoredAnswer["answer"], type?: string) {
+  if (type === "weekslots" && Array.isArray(answer)) {
+    const byDay = new Map<string, string[]>();
+    for (const item of answer) {
+      const [day, slot] = String(item).split(WEEK_SLOT_SEPARATOR);
+      if (!slot) continue;
+      byDay.set(day, [...(byDay.get(day) || []), slot]);
+    }
+    return [...byDay].map(([day, slots]) => `${day.slice(0, 3)}: ${slots.join(", ")}`).join("\n");
+  }
   if (answer === true) return "Yes";
   if (answer === false) return "No";
   if (Array.isArray(answer)) return answer.join(", ");

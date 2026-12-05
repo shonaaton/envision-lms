@@ -32,9 +32,11 @@ const post: BlogPost = {
   excerpt:
     "India's D. Gukesh defends his title against Uzbekistan's Javokhir Sindarov in Geneva from 24 November. Here is who they are, how the match works, when to watch in India and what to look for.",
   publishedAt: "2026-11-23",
-  updatedAt: "2026-12-03",
+  updatedAt: "2026-12-05",
   relatedCourses: ["beginner-chess-course", "intermediate-chess-course", "semi-pro-chess-course"],
   relatedPosts: [
+    "world-chess-championship-2026-game-9",
+    "world-chess-championship-2026-game-8",
     "world-chess-championship-2026-game-7",
     "world-chess-championship-2026-game-6",
     "world-chess-championship-2026-game-5",
@@ -60,7 +62,7 @@ const post: BlogPost = {
     },
     {
       type: "p",
-      text: "**Update, 3 December:** Sindarov leads **4½–2½** after seven games. Games 1 to 4 were drawn, Sindarov won Games 5 and 6, and Game 7 was drawn. Read our [Game 7 review](/blog/world-chess-championship-2026-game-7), [Game 6 review](/blog/world-chess-championship-2026-game-6) and [Game 5 review](/blog/world-chess-championship-2026-game-5) for how it happened, and our [Game 1](/blog/world-chess-championship-2026-game-1), [Game 2](/blog/world-chess-championship-2026-game-2), [Game 3](/blog/world-chess-championship-2026-game-3) and [Game 4](/blog/world-chess-championship-2026-game-4) reviews for the earlier rounds.",
+      text: "**Update, 5 December:** Sindarov leads **5½–3½** after nine games. Games 1 to 4 were drawn, Sindarov won Games 5 and 6, and Games 7, 8 and 9 were drawn. Read our [Game 9 review](/blog/world-chess-championship-2026-game-9), [Game 8 review](/blog/world-chess-championship-2026-game-8), [Game 7 review](/blog/world-chess-championship-2026-game-7), [Game 6 review](/blog/world-chess-championship-2026-game-6) and [Game 5 review](/blog/world-chess-championship-2026-game-5) for how it happened, and our [Game 1](/blog/world-chess-championship-2026-game-1), [Game 2](/blog/world-chess-championship-2026-game-2), [Game 3](/blog/world-chess-championship-2026-game-3) and [Game 4](/blog/world-chess-championship-2026-game-4) reviews for the earlier rounds.",
     },
     {
       type: "callout",

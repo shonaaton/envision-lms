@@ -8,8 +8,10 @@ import {
   BASIC_FIELDS,
   RESUME_ACCEPT,
   RESUME_MAX_BYTES,
+  WEEK_DAYS,
   defaultBasicFields,
   validateApplication,
+  weekSlotKey,
   type BasicFieldModes,
   type JobQuestion,
 } from "@/lib/careers/careersConfig";
@@ -39,16 +41,17 @@ function questionPages(questions: JobQuestion[]): JobQuestion[][] {
   let current: JobQuestion[] = [];
   let weight = 0;
   for (const question of questions) {
-    const cost = question.type === "longtext" ? 2 : question.type === "consent" ? 4 : 1;
-    // The confirmation gets a page to itself, so nobody ticks it in passing.
-    if (current.length && (weight + cost > 4 || question.type === "consent")) {
+    const alone = question.type === "consent" || question.type === "weekslots";
+    const cost = question.type === "longtext" ? 2 : alone ? 4 : 1;
+    // The confirmation gets a page to itself, so nobody ticks it in passing; the weekly slot grid is a page on its own.
+    if (current.length && (weight + cost > 4 || alone)) {
       pages.push(current);
       current = [];
       weight = 0;
     }
     current.push(question);
     weight += cost;
-    if (question.type === "consent") {
+    if (alone) {
       pages.push(current);
       current = [];
       weight = 0;
@@ -581,6 +584,8 @@ function QuestionInput({ question, value, onChange, invalid }: { question: JobQu
         </div>
       );
     }
+    case "weekslots":
+      return <WeekSlotsInput slots={question.options} value={Array.isArray(value) ? (value as string[]) : []} onChange={onChange} invalid={invalid} />;
     case "rating":
       return (
         <div className="flex gap-1">
@@ -598,4 +603,64 @@ function QuestionInput({ question, value, onChange, invalid }: { question: JobQu
     default:
       return <input className={`${inputClass} ${ring}`} value={String(value || "")} onChange={(event) => onChange(event.target.value)} maxLength={500} />;
   }
+}
+
+/**
+ * Monday to Sunday, each with every time slot as a toggle: any number of slots
+ * on any day. "Same as Monday" copies Monday's slots to a day in one tap.
+ */
+function WeekSlotsInput({ slots, value, onChange, invalid }: { slots: string[]; value: string[]; onChange: (value: unknown) => void; invalid: boolean }) {
+  const chosen = new Set(value);
+  const write = (next: Set<string>) => onChange([...next]);
+  function toggle(day: string, slot: string) {
+    const next = new Set(chosen);
+    const key = weekSlotKey(day, slot);
+    if (next.has(key)) next.delete(key);
+    else next.add(key);
+    write(next);
+  }
+  function setDay(day: string, picked: string[]) {
+    const next = new Set([...chosen].filter((key) => !slots.some((slot) => key === weekSlotKey(day, slot))));
+    picked.forEach((slot) => next.add(weekSlotKey(day, slot)));
+    write(next);
+  }
+  const daySlots = (day: string) => slots.filter((slot) => chosen.has(weekSlotKey(day, slot)));
+  return (
+    <div className={`space-y-3 rounded-xl ${invalid ? "ring-2 ring-rose-100" : ""}`}>
+      {WEEK_DAYS.map((day) => {
+        const picked = daySlots(day);
+        const monday = daySlots("Monday");
+        return (
+          <div key={day} className="rounded-xl border border-brand/10 bg-[#fbf8fc] p-3">
+            <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+              <p className="text-sm font-black text-brand-900">
+                {day} <span className="font-bold text-brand-900/45">{picked.length ? `· ${picked.length} slot${picked.length === 1 ? "" : "s"}` : "· not free"}</span>
+              </p>
+              <div className="flex gap-3 text-xs font-bold">
+                {day !== "Monday" && monday.length ? <button type="button" className="text-brand hover:underline" onClick={() => setDay(day, monday)}>Same as Monday</button> : null}
+                {picked.length ? <button type="button" className="text-brand-900/55 hover:text-rose-600" onClick={() => setDay(day, [])}>Clear</button> : null}
+              </div>
+            </div>
+            <div className="flex flex-wrap gap-1.5">
+              {slots.map((slot) => {
+                const on = chosen.has(weekSlotKey(day, slot));
+                return (
+                  <button
+                    key={slot}
+                    type="button"
+                    aria-pressed={on}
+                    aria-label={`${day} ${slot}`}
+                    onClick={() => toggle(day, slot)}
+                    className={`rounded-lg border px-2.5 py-1.5 text-xs font-bold transition ${on ? "border-brand bg-brand text-white" : "border-brand/15 bg-white text-brand-900 hover:border-brand/40"}`}
+                  >
+                    {slot}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        );
+      })}
+    </div>
+  );
 }

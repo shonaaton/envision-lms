@@ -480,7 +480,7 @@ function Drawer({
                 {application.answers.map((answer) => (
                   <div key={answer.questionId} className="rounded-lg border border-slate-200 px-3 py-2">
                     <p className="text-xs font-bold text-slate-500">{answer.question}</p>
-                    <p className="whitespace-pre-wrap break-words text-sm">{answer.type === "link" ? <a href={String(answer.answer)} target="_blank" rel="noreferrer" className="text-brand underline">{String(answer.answer)}</a> : answer.type === "consent" ? "✓ Agreed" : answerText(answer.answer)}</p>
+                    <p className="whitespace-pre-wrap break-words text-sm">{answer.type === "link" ? <a href={String(answer.answer)} target="_blank" rel="noreferrer" className="text-brand underline">{String(answer.answer)}</a> : answer.type === "consent" ? "✓ Agreed" : answerText(answer.answer, answer.type)}</p>
                   </div>
                 ))}
               </div>

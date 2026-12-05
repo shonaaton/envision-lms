@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { CheckCircle2, Plus, Trash2, X } from "lucide-react";
 import { formatINR } from "@/lib/utils";
+import { ReusedReferenceWarning, useReusedReferences } from "@/components/fees/ReusedReferenceWarning";
 
 type ServerAction = (formData: FormData) => Promise<void>;
 type TransactionDraft = {
@@ -75,12 +76,19 @@ export function InvoicePaymentModal({
   );
   const remaining = adjustedTotal - enteredPaise;
   const matches = remaining === 0;
+  const typedReferences = useMemo(() => transactions.map((transaction) => transaction.referenceNumber), [transactions]);
+  const reusedReferences = useReusedReferences(open ? typedReferences : [], invoiceId);
+  const [confirmReuse, setConfirmReuse] = useState(false);
+  const canSubmit = matches && (!reusedReferences.length || confirmReuse);
+  const reusedKey = reusedReferences.map((match) => `${match.reference}:${match.invoiceNumber}`).join("|");
+  useEffect(() => setConfirmReuse(false), [reusedKey]);
 
   useEffect(() => {
     if (!open) return;
     setWaiveLateFee(false);
     setDiscountAmount("");
     setKeepDiscount(true);
+    setConfirmReuse(false);
     setTransactions([newTransaction(String((totalAmount || 0) / 100))]);
   }, [open, totalAmount, invoiceId]);
 
@@ -209,11 +217,15 @@ export function InvoicePaymentModal({
               ))}
             </div>
 
+            <div className="mt-3">
+              <ReusedReferenceWarning matches={reusedReferences} confirmed={confirmReuse} onConfirmedChange={setConfirmReuse} />
+            </div>
+
             <div className="mt-4 flex flex-wrap items-center justify-between gap-3">
               <button type="button" onClick={() => setTransactions((current) => [...current, newTransaction(remaining > 0 ? String(remaining / 100) : "")])} className="inline-flex h-10 items-center gap-2 rounded-md border border-slate-200 px-3 text-sm font-bold text-slate-700">
                 <Plus size={15} /> Add Transaction
               </button>
-              <button disabled={!matches} className="inline-flex h-10 items-center gap-2 rounded-md bg-emerald-700 px-4 text-sm font-bold text-white disabled:cursor-not-allowed disabled:bg-slate-300">
+              <button disabled={!canSubmit} className="inline-flex h-10 items-center gap-2 rounded-md bg-emerald-700 px-4 text-sm font-bold text-white disabled:cursor-not-allowed disabled:bg-slate-300">
                 <CheckCircle2 size={15} /> Mark as Paid
               </button>
             </div>

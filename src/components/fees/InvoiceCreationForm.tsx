@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useRef, useState, useTransition } from "react";
+import { useEffect, useMemo, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import {
   AlertTriangle,
@@ -19,6 +19,7 @@ import {
   X,
 } from "lucide-react";
 import { invoiceBreakup, type InvoiceTaxMode } from "@/lib/invoiceMath";
+import { ReusedReferenceWarning, useReusedReferences } from "@/components/fees/ReusedReferenceWarning";
 import { EXPORT_CURRENCIES, formatForeign, inrPaiseFor, lutCovers, lutDateLabel, lutValidUntil } from "@/lib/exportInvoice";
 
 type StudentOption = { id: string; name: string; username?: string; isActive?: boolean; country?: string };
@@ -323,7 +324,14 @@ export function InvoiceCreationForm({
   if (!plan && !(Number.isInteger(monthsCovered) && monthsCovered >= 1 && monthsCovered <= 36)) missing.push("Months covered must be 1 to 36");
   const paymentAllowed = canRecordPayment && (plan?.type !== "credits" || canRecordCreditPayment);
   const recordingPayment = markPaid && paymentAllowed;
+  const effectivePaymentReference = paymentReference.trim() || referenceNumber.trim();
+  const paymentReferences = useMemo(() => (recordingPayment ? [effectivePaymentReference] : []), [recordingPayment, effectivePaymentReference]);
+  const reusedReferences = useReusedReferences(paymentReferences);
+  const [confirmReuse, setConfirmReuse] = useState(false);
+  const reusedKey = reusedReferences.map((match) => `${match.reference}:${match.invoiceNumber}`).join("|");
+  useEffect(() => setConfirmReuse(false), [reusedKey]);
   if (recordingPayment && !paidDate) missing.push("Set the payment date");
+  if (recordingPayment && reusedReferences.length && !confirmReuse) missing.push("Confirm the reused payment reference");
   const ready = missing.length === 0;
 
   function clearFeedback() {
@@ -420,6 +428,7 @@ export function InvoiceCreationForm({
       formData.set("paidDate", paidDate);
       formData.set("paymentReference", paymentReference.trim());
       formData.set("notifyFamily", notifyFamily ? "1" : "0");
+      if (reusedReferences.length && confirmReuse) formData.set("confirmReusedReference", "1");
     }
     if (confirmDuplicate) formData.set("confirmDuplicate", "1");
     startTransition(async () => {
@@ -772,6 +781,9 @@ export function InvoiceCreationForm({
                     <input type="checkbox" checked={notifyFamily} onChange={(event) => setNotifyFamily(event.target.checked)} className="h-4 w-4 accent-brand" />
                     Send the payment confirmation to the student and parent
                   </label>
+                  <div className="md:col-span-2">
+                    <ReusedReferenceWarning matches={reusedReferences} confirmed={confirmReuse} onConfirmedChange={setConfirmReuse} />
+                  </div>
                 </div>
               ) : null}
             </section>

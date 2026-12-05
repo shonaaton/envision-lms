@@ -28,6 +28,7 @@ import { invoiceReferences } from "@/lib/feesMetrics";
 import { invoicePaymentLink, retireInvoicePaymentLink } from "@/lib/payments/invoicePaymentLink";
 import { CopyPayLinkButton } from "@/components/fees/CopyPayLinkButton";
 import { afterManualInvoicePayment } from "@/lib/invoicePaidFollowUp";
+import { findReusedReferences } from "@/lib/paymentReferenceReuse";
 import { collectsThroughRazorpay } from "@/lib/payments/gstAccount";
 import { upiPayPageUrl } from "@/lib/payments/upiPayment";
 
@@ -77,7 +78,7 @@ async function markInvoicePaid(formData: FormData) {
   const invoiceId = String(formData.get("invoice") || "");
   const returnStudent = String(formData.get("studentFilter") || "");
   const returnPath = `/fees/invoices${returnStudent ? `?student=${encodeURIComponent(returnStudent)}&` : "?"}`;
-  const invoice: any = await Invoice.findById(invoiceId).select("type amount lateFee totalAmount invoiceMode gstPercentage discountAmount").lean();
+  const invoice: any = await Invoice.findById(invoiceId).select("invoiceNumber type amount lateFee totalAmount invoiceMode gstPercentage discountAmount").lean();
   if (invoice?.type === "credits" && !(await canAccessFeature("invoices", session.user as any, "credit"))) {
     throw new Error("Forbidden");
   }
@@ -134,7 +135,13 @@ async function markInvoicePaid(formData: FormData) {
   if (!transactions.length || totalPaid !== Number(adjusted.totalAmount || 0)) {
     redirect(`${returnPath}payment=amount-mismatch`);
   }
-  await applyInvoicePayment(invoiceId, undefined, { actor: (session.user as any).id, source: "manual_admin" }, transactions, { waiveLateFee, discountAmount, note: adjustmentNote, keepDiscount });
+  const reused = await findReusedReferences(transactions.map((transaction) => transaction.referenceNumber || ""), { excludeInvoiceId: invoiceId });
+  const reuseConfirmed = String(formData.get("confirmReusedReference") || "") === "on";
+  if (reused.length && !reuseConfirmed) redirect(`${returnPath}payment=reused-reference`);
+  const paidLabel = reused.length
+    ? `Marked ${invoice?.invoiceNumber || "invoice"} as paid with reference ${reused[0].reference}, already used on ${Array.from(new Set(reused.map((match) => match.invoiceNumber))).join(", ")} (confirmed as a separate payment)`
+    : undefined;
+  await applyInvoicePayment(invoiceId, undefined, { actor: (session.user as any).id, source: "manual_admin", label: paidLabel }, transactions, { waiveLateFee, discountAmount, note: adjustmentNote, keepDiscount });
   await afterManualInvoicePayment(invoiceId, transactions);
   revalidatePath("/fees/invoices");
   revalidatePath("/fees/student-fees");
@@ -547,6 +554,7 @@ function whatsappBanner(status: string, error = "") {
 function paymentBanner(status: string) {
   if (status === "paid") return { tone: "border-emerald-200 bg-emerald-50 text-emerald-800", icon: CheckCircle2, text: "Invoice marked as paid successfully." };
   if (status === "amount-mismatch") return { tone: "border-rose-200 bg-rose-50 text-rose-800", icon: AlertCircle, text: "Payment transactions must exactly match the invoice amount." };
+  if (status === "reused-reference") return { tone: "border-amber-200 bg-amber-50 text-amber-900", icon: AlertCircle, text: "Not recorded: that reference number is already on another paid invoice. Check the bank statement, then tick the confirmation in the payment window to record it anyway." };
   return null;
 }
 

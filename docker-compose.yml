@@ -11,6 +11,59 @@
 # RAZORPAY_* keys, NEXT_PUBLIC_RAZORPAY_KEY_ID.
 
 services:
+  # Self-hosted MongoDB (replaces the Atlas Free cluster, whose 100 ops/s cap
+  # and transfer throttling slowed live classes, tournaments and /classrooms).
+  #
+  # - Internal network only: no published port, nothing outside Docker can reach it.
+  # - Single-node replica set `rs0`: src/lib/fees.ts uses a transaction, and
+  #   transactions need a replica set. A replica set with auth needs a key file;
+  #   it is generated once into the config volume.
+  # - Passwords come from .env (MONGO_ROOT_PASSWORD, MONGO_APP_PASSWORD);
+  #   scripts/deploy.sh generates them on first run. The app connects as the
+  #   least-privilege `lms` user created by scripts/mongo/initdb.
+  # - WiredTiger cache capped at 1 GB so builds and the app keep their RAM.
+  # - Backups: scripts/mongo-backup.sh (nightly cron). Runbook: docs/SELF-HOSTED-MONGO.md
+  mongo:
+    image: mongo:8.0
+    container_name: envision-mongo
+    restart: always
+    mem_limit: 2g
+    entrypoint:
+      - bash
+      - -c
+      - |
+        set -e
+        if [ ! -s /data/configdb/replica.key ]; then
+          head -c 756 /dev/urandom | base64 > /data/configdb/replica.key
+        fi
+        chown mongodb:mongodb /data/configdb/replica.key
+        chmod 400 /data/configdb/replica.key
+        exec docker-entrypoint.sh mongod --replSet rs0 --keyFile /data/configdb/replica.key --bind_ip_all --wiredTigerCacheSizeGB 1
+    environment:
+      MONGO_INITDB_ROOT_USERNAME: root
+      MONGO_INITDB_ROOT_PASSWORD: ${MONGO_ROOT_PASSWORD:?MONGO_ROOT_PASSWORD is missing from .env - run scripts/deploy.sh once, it generates it}
+      MONGO_APP_PASSWORD: ${MONGO_APP_PASSWORD:?MONGO_APP_PASSWORD is missing from .env - run scripts/deploy.sh once, it generates it}
+      MONGO_APP_DB: ${MONGODB_DB:-envision_chess}
+    volumes:
+      - mongo_data:/data/db
+      - mongo_config:/data/configdb
+      - ./scripts/mongo/initdb:/docker-entrypoint-initdb.d:ro
+    # The check also initiates the replica set on first boot. `$$` is compose's
+    # escape for a literal `$`, so the shell inside the container expands it.
+    healthcheck:
+      test:
+        - CMD-SHELL
+        - >-
+          mongosh --quiet -u root -p "$$MONGO_INITDB_ROOT_PASSWORD" --authenticationDatabase admin
+          --eval "try { rs.status().ok } catch (e) { rs.initiate({ _id: 'rs0', members: [{ _id: 0, host: 'envision-mongo:27017' }] }).ok }"
+          | grep -qx 1
+      interval: 10s
+      timeout: 10s
+      retries: 6
+      start_period: 40s
+    networks:
+      - engine_internal
+
   engine-redis:
     image: redis:7.4.2-alpine
     container_name: envision-engine-redis
@@ -34,6 +87,10 @@ services:
       UPLOADS_DIR: /app/data/uploads
     volumes:
       - lms_uploads:/app/data/uploads
+    # Start order only (not "healthy"): while MONGODB_URI still points at Atlas
+    # the app must not be held back by the local database.
+    depends_on:
+      - mongo
     expose:
       - "3000"
     networks:
@@ -134,3 +191,5 @@ networks:
 volumes:
   engine_redis_data:
   lms_uploads:
+  mongo_data:
+  mongo_config:

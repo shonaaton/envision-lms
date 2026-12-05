@@ -53,8 +53,36 @@ if [ ! -s public/stockfish/stockfish.js ] || [ ! -s public/stockfish/stockfish.w
   timeout 180 bash scripts/setup-assets.sh || fail "Stockfish setup did not finish within 3 minutes."
 fi
 
-# 3. Check MongoDB Atlas access before rebuilding
-run_node_script scripts/check-mongodb-access.cjs || fail "MongoDB Atlas check failed or timed out."
+# 2b. Self-hosted MongoDB passwords (docker-compose `mongo` service). Generated
+# once, hex only so they never need URL-escaping in MONGODB_URI. They must exist
+# before compose runs: the mongo service refuses to start without them.
+ensure_env_secret() {
+  local key="$1"
+  if ! grep -qE "^${key}=.+" .env; then
+    command -v openssl >/dev/null 2>&1 || fail "openssl is needed to generate ${key}"
+    printf '\n%s="%s"\n' "$key" "$(openssl rand -hex 24)" >> .env
+    log "Generated ${key} in .env"
+  fi
+}
+ensure_env_secret MONGO_ROOT_PASSWORD
+ensure_env_secret MONGO_APP_PASSWORD
+
+# 3. Check database access before rebuilding
+MONGODB_URI_VALUE="$(grep -E '^MONGODB_URI=' .env | tail -1 | cut -d= -f2- | tr -d '\"')"
+if [[ "$MONGODB_URI_VALUE" == *"@envision-mongo:"* ]]; then
+  # Self-hosted: the database is a container on the internal network, so the
+  # throwaway checker container cannot reach it. Start it and wait for healthy.
+  log "Starting self-hosted MongoDB (envision-mongo)..."
+  docker compose up -d mongo
+  for _ in $(seq 1 30); do
+    [ "$(docker inspect -f '{{.State.Health.Status}}' envision-mongo 2>/dev/null)" = healthy ] && break
+    sleep 5
+  done
+  [ "$(docker inspect -f '{{.State.Health.Status}}' envision-mongo 2>/dev/null)" = healthy ]     || fail "envision-mongo is not healthy - check: docker logs envision-mongo"
+  log "MongoDB (self-hosted) is healthy."
+else
+  run_node_script scripts/check-mongodb-access.cjs || fail "MongoDB Atlas check failed or timed out."
+fi
 
 # 4. Ensure shared docker network exists (Traefik / n8n network)
 if ! docker network ls --format '{{.Name}}' | grep -qx root_default; then

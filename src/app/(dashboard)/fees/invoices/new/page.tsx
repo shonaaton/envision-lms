@@ -12,6 +12,7 @@ import { ArrowLeft, MailWarning, Send } from "lucide-react";
 import { InvoiceCreationForm, type CreateInvoiceResult, type CreatedInvoiceSummary } from "@/components/fees/InvoiceCreationForm";
 import { canAccessFeature, getFeaturePermissionState } from "@/lib/featureAccess";
 import { isFeesManager, requireFeesAccess } from "@/lib/feesAccess";
+import { findReusedReferences } from "@/lib/paymentReferenceReuse";
 
 export const dynamic = "force-dynamic";
 
@@ -178,8 +179,16 @@ async function createManualInvoice(formData: FormData): Promise<CreateInvoiceRes
         referenceNumber: String(formData.get("paymentReference") || "").trim() || invoice.referenceNumber || undefined,
       };
       try {
-        await markInvoicePaid(invoice._id.toString(), undefined, { actor: (session.user as any).id, source: "manual_admin", label: `Recorded payment while creating ${invoice.invoiceNumber}` }, [transaction], {}, { notifyStudent: notifyFamily });
-        await afterManualInvoicePayment(invoice._id.toString(), [transaction], { notify: notifyFamily });
+        const reused = await findReusedReferences([transaction.referenceNumber || ""], { excludeInvoiceId: invoice._id.toString() });
+        if (reused.length && String(formData.get("confirmReusedReference") || "") !== "1") {
+          paymentError = `The invoice was created unpaid: reference ${reused[0].reference} is already on ${reused[0].invoiceNumber} (${reused[0].studentName}). Check the bank statement, then record the payment from the invoice list.`;
+        } else {
+          const label = reused.length
+            ? `Recorded payment while creating ${invoice.invoiceNumber} with reference ${reused[0].reference}, already used on ${Array.from(new Set(reused.map((match) => match.invoiceNumber))).join(", ")} (confirmed as a separate payment)`
+            : `Recorded payment while creating ${invoice.invoiceNumber}`;
+          await markInvoicePaid(invoice._id.toString(), undefined, { actor: (session.user as any).id, source: "manual_admin", label }, [transaction], {}, { notifyStudent: notifyFamily });
+          await afterManualInvoicePayment(invoice._id.toString(), [transaction], { notify: notifyFamily });
+        }
       } catch (error) {
         console.error("Recording payment on a new invoice failed", error);
         paymentError = "The invoice was created, but the payment could not be recorded. Record it from the invoice list.";

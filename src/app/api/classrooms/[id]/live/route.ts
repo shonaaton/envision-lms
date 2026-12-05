@@ -72,6 +72,8 @@ function studentsForSession(classroom: any, scheduledSession: any) {
   return rosterForSession(classroom, scheduledSession);
 }
 
+const PGN_LIBRARY_LIMIT = 20_000;
+
 async function loadPgnLibrary(session: any, role: AppRole, userId: string, classroomId: string, summaryOnly = false) {
   const pgnFilter = canCoach(role)
     ? buildPgnLibraryFilter(session)
@@ -89,7 +91,9 @@ async function loadPgnLibrary(session: any, role: AppRole, userId: string, class
       : "title white black event result date eco opening moveCount sideToMove initialFen hasAnnotations hasVariations folder pgn visibility"
     )
     .sort({ folder: 1, createdAt: -1 })
-    .limit(5000)
+    // The library passed 5,000 PGNs in Dec 2026 (5,059), so a 5,000 cap was
+    // already dropping games from the last folders alphabetically.
+    .limit(PGN_LIBRARY_LIMIT)
     .lean();
 }
 

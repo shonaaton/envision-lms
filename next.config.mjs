@@ -73,6 +73,15 @@ const STUDENT_STORY_REDIRECTS = [["/success-stories/anish", "/success-stories/an
 
 /** @type {import('next').NextConfig} */
 const nextConfig = {
+  // The Maia bot loads ONNX Runtime's glue as an ES module from /ort; browsers refuse a module
+  // served with a non-JavaScript type, and Next's static server does not know ".mjs".
+  async headers() {
+    return [
+      { source: "/ort/:file*.mjs", headers: [{ key: "Content-Type", value: "text/javascript; charset=utf-8" }] },
+      { source: "/ort/:file*.wasm", headers: [{ key: "Content-Type", value: "application/wasm" }] },
+      { source: "/(ort|maia)/:path*", headers: [{ key: "Cache-Control", value: "public, max-age=604800" }] },
+    ];
+  },
   async redirects() {
     return [...COURSE_SLUG_REDIRECTS, ...LEGACY_WIX_REDIRECTS, ...STUDENT_STORY_REDIRECTS];
   },

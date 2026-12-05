@@ -20,5 +20,6 @@ export default async function PlayComputerPage() {
       </div>
     );
   }
-  return <PlayVsComputer depth={4} />;
+  // Maia and Texel are on trial: admins see them while they are tested.
+  return <PlayVsComputer depth={4} showLabBots={role === "admin"} />;
 }

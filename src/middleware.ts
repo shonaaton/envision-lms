@@ -18,5 +18,5 @@ export const config = {
   // with the raw socket as the response, crashes on it, and writes an HTTP 500
   // onto the connection socket.io just accepted. The socket authenticates every
   // handshake itself (see pages/api/socket/io.ts).
-  matcher: ["/((?!_next/static|_next/image|favicon|logo|stockfish|api/auth|api/socket).*)"],
+  matcher: ["/((?!_next/static|_next/image|favicon|logo|stockfish|ort/|maia/|api/auth|api/socket).*)"],
 };

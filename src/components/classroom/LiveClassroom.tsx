@@ -96,6 +96,9 @@ import {
 
 const Chessboard = dynamic(() => import("react-chessboard").then((m) => m.Chessboard), { ssr: false });
 
+// After a failed PGN library load, wait this long before the next automatic try.
+const PGN_LIBRARY_RETRY_MS = 15_000;
+
 type Role = "student" | "instructor" | "admin" | "sub-admin";
 type TabKey = "students" | "chat" | "moves" | "engine" | "leaderboard" | "pgns";
 type AttendanceStatus = "present" | "absent" | "late" | "excused" | "student_no_show" | "technical_issue";
@@ -893,6 +896,11 @@ export default function LiveClassroom({ classroomId, role, userId, sessionId, br
   const pendingCoachMoveUpdateRef = useRef<Record<string, any> | null>(null);
   const pgnStateRef = useRef<{ mainMoves: string[]; variations: LivePgnVariation[]; activeVariationId: string }>({ mainMoves: [], variations: [], activeVariationId: "" });
   const pgnLibraryLoadRef = useRef<"idle" | "loading" | "loaded">("idle");
+  // When the library fails to load (it used to time out on the slow Atlas
+  // plan), say so and retry, instead of showing an empty library for the rest
+  // of the class. The loader runs on every poll, so retries are spaced out.
+  const [pgnLibraryStatus, setPgnLibraryStatus] = useState<"idle" | "loading" | "loaded" | "error">("idle");
+  const pgnLibraryFailedAtRef = useRef(0);
   const pendingDrawingsHashRef = useRef("");
   const dataRef = useRef<any>(null);
   const loadedOnceRef = useRef(false);
@@ -1003,7 +1011,9 @@ export default function LiveClassroom({ classroomId, role, userId, sessionId, br
 
   const loadPgnLibrary = useCallback(async () => {
     if (!coach || pgnLibraryLoadRef.current !== "idle") return;
+    if (Date.now() - pgnLibraryFailedAtRef.current < PGN_LIBRARY_RETRY_MS) return;
     pgnLibraryLoadRef.current = "loading";
+    setPgnLibraryStatus("loading");
     const controller = new AbortController();
     const timeout = window.setTimeout(() => controller.abort(), 45000);
     try {
@@ -1011,6 +1021,8 @@ export default function LiveClassroom({ classroomId, role, userId, sessionId, br
       const payload = await res.json().catch(() => null);
       if (!res.ok) throw new Error(payload?.error || "PGN library could not be loaded");
       pgnLibraryLoadRef.current = "loaded";
+      pgnLibraryFailedAtRef.current = 0;
+      setPgnLibraryStatus("loaded");
       setData((current: any) => {
         if (!current) return current;
         const next = { ...current, pgnLibrary: Array.isArray(payload?.pgnLibrary) ? payload.pgnLibrary : [] };
@@ -1018,11 +1030,29 @@ export default function LiveClassroom({ classroomId, role, userId, sessionId, br
         return next;
       });
     } catch {
-      pgnLibraryLoadRef.current = "loaded";
+      pgnLibraryLoadRef.current = "idle";
+      pgnLibraryFailedAtRef.current = Date.now();
+      setPgnLibraryStatus("error");
     } finally {
       window.clearTimeout(timeout);
     }
   }, [coach, liveUrl]);
+
+  const retryPgnLibrary = useCallback(() => {
+    pgnLibraryFailedAtRef.current = 0;
+    void loadPgnLibrary();
+  }, [loadPgnLibrary]);
+
+  const pgnLibraryEmpty = (emptyText: string, className: string) => (
+    <div className={className}>
+      {pgnLibraryStatus === "error" ? (
+        <>
+          The PGN library did not load.{" "}
+          <button type="button" onClick={retryPgnLibrary} className="font-semibold text-purple-700 underline">Try again</button>
+        </>
+      ) : pgnLibraryStatus === "loading" || pgnLibraryStatus === "idle" ? "Loading the PGN library..." : emptyText}
+    </div>
+  );
 
   const queueRefresh = useCallback((delay = 60) => {
     if (typeof window === "undefined") return;
@@ -3578,7 +3608,7 @@ export default function LiveClassroom({ classroomId, role, userId, sessionId, br
                           <span className="block truncate text-slate-500">{pgn.folder || "Library"} - {pgn.white || "White"} vs {pgn.black || "Black"} - {pgnSideToMoveLabel(pgn)}</span>
                         </span>
                       </label>
-                    )) : <div className="p-3 text-center text-xs text-slate-500">No PGNs available.</div>}
+                    )) : pgnLibraryEmpty("No PGNs available.", "p-3 text-center text-xs text-slate-500")}
                   </div>
                 </div>
                 <div className="rounded-lg border border-slate-200 bg-slate-50 p-3">
@@ -3597,7 +3627,7 @@ export default function LiveClassroom({ classroomId, role, userId, sessionId, br
                       <div className="text-sm font-semibold text-slate-950">{pgn.title}</div>
                       <div className="mt-1 text-xs text-slate-500">{pgn.folder || "Library"} · {pgn.white || "White"} vs {pgn.black || "Black"} · {pgnSideToMoveLabel(pgn)} {pgn.result ? `· ${pgn.result}` : ""}</div>
                     </button>
-                  )) : <div className="rounded-lg border border-dashed border-slate-300 p-6 text-center text-sm text-slate-500">No PGNs available yet.</div>}
+                  )) : pgnLibraryEmpty("No PGNs available yet.", "rounded-lg border border-dashed border-slate-300 p-6 text-center text-sm text-slate-500")}
                 </div>
               </div>
             )}
@@ -4033,7 +4063,7 @@ export default function LiveClassroom({ classroomId, role, userId, sessionId, br
                         </label>
                         <button onClick={() => loadPgn(pgn, index)} className="mt-3 h-9 w-full rounded-md bg-purple-700 text-xs font-semibold text-white">Load this PGN</button>
                       </div>
-                    )) : (!pgnFolders.length && !pgnLibrary.some((pgn: any) => !String(pgn.folder || "").trim()) ? <div className="rounded-lg border border-dashed border-slate-300 p-8 text-center text-sm text-slate-500 md:col-span-2">No PGNs found in the library yet.</div> : null)}
+                    )) : (!pgnFolders.length && !pgnLibrary.some((pgn: any) => !String(pgn.folder || "").trim()) ? pgnLibraryEmpty("No PGNs found in the library yet.", "rounded-lg border border-dashed border-slate-300 p-8 text-center text-sm text-slate-500 md:col-span-2") : null)}
                   </div>
                 ) : (
                   <div className="grid max-h-[calc(100dvh-230px)] gap-2 overflow-auto rounded-lg border border-slate-200 bg-slate-50 p-2 md:grid-cols-2 lg:max-h-[56vh]">

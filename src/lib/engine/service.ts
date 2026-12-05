@@ -337,7 +337,9 @@ function toFishnetWork(job: any) {
       sf16: nodes,
       classical: Math.ceil(nodes * 2.7),
     };
-    payload.timeout = Number(job.engine?.moveTime || 7_000);
+    // fishnet kills a search past this many ms and then idles 25-30s. Size it from the node
+    // budget at a slow 300k nodes/s (the workers do ~540k) so long Maestro thinks finish.
+    payload.timeout = Math.max(Number(job.engine?.moveTime || 7_000), Math.ceil(nodes / 300));
     payload.depth = Number(job.engine?.depth || 0) || undefined;
     const multiPv = Math.max(1, Number(job.engine?.multiPv || 1));
     // Sending multipv switches fishnet to its matrix output; leave it out for a single line.

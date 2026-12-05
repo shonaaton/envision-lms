@@ -19,6 +19,48 @@ import { notifyClassroomCoachAssigned } from "@/lib/classroomCoachNotifications"
 
 export const dynamic = "force-dynamic";
 
+/**
+ * Put back the only summary fields the classroom list needs:
+ * `topicCompleted` (isReadyToComplete, on the server) and `classOutcome`
+ * (the attendance-correction dialog on /classrooms). Read-only.
+ */
+async function attachListSummaryFields(classrooms: any[]) {
+  if (!classrooms.length) return;
+  const rows: any[] = await Classroom.aggregate([
+    { $match: { _id: { $in: classrooms.map((classroom: any) => classroom._id) } } },
+    {
+      $project: {
+        sessions: {
+          $map: {
+            input: { $ifNull: ["$generatedSessions", []] },
+            as: "s",
+            in: {
+              _id: "$$s._id",
+              hasSummary: { $ne: [{ $type: "$$s.summary" }, "missing"] },
+              topicCompleted: "$$s.summary.topicCompleted",
+              classOutcome: "$$s.summary.classOutcome",
+            },
+          },
+        },
+      },
+    },
+  ]);
+  const bySession = new Map<string, any>();
+  for (const row of rows) {
+    for (const session of row.sessions || []) bySession.set(String(session._id), session);
+  }
+  for (const classroom of classrooms) {
+    for (const session of classroom.generatedSessions || []) {
+      const found = bySession.get(String(session._id));
+      if (!found?.hasSummary) continue;
+      const summary: Record<string, unknown> = {};
+      if (found?.topicCompleted !== undefined) summary.topicCompleted = found.topicCompleted;
+      if (found?.classOutcome !== undefined) summary.classOutcome = found.classOutcome;
+      session.summary = summary;
+    }
+  }
+}
+
 export async function GET() {
   const session = await auth();
   if (!session) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
@@ -43,7 +85,14 @@ export async function GET() {
     : role === "instructor"
       ? { ...coachClassroomQuery(userId), isSessionInstance: { $ne: true }, ...runningOnly, ...visibleClassrooms }
       : { students: userId, isSessionInstance: { $ne: true }, ...runningOnly, ...visibleClassrooms };
+  // Each class's `summary` (above all its per-student `rows`) was half the bytes
+  // of this list, and nothing reading it uses more than two small fields. On
+  // the throttled Atlas link the full read took ~10 s on 2026-12-05, which with
+  // populate passed the page's time limit and left /classrooms empty. The
+  // summaries are left out here and only the two fields are put back below.
+  // `removedSessions` is only shown on the closed list (its own route).
   const list = await Classroom.find(filter)
+    .select("-generatedSessions.summary -removedSessions")
     .populate("coach instructor", "name email username")
     .populate("generatedSessions.substituteCoach generatedSessions.assignedCoach", "name email username")
     .populate("generatedSessions.students", "name email username isActive")
@@ -52,6 +101,7 @@ export async function GET() {
     .populate("course", "name category level")
     .sort({ classDate: 1, startDate: 1, createdAt: -1 })
     .lean();
+  await attachListSummaryFields(list);
   // Derived rather than stored: it is a prompt to the admin ("every topic has
   // been taught, close this?"), and a stored flag would drift the moment a
   // session was rescheduled or a topic reopened.

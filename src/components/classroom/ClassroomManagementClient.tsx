@@ -305,6 +305,10 @@ export default function ClassroomManagementClient({
   const [items, setItems] = useState<ClassroomItem[]>([]);
   const [targets, setTargets] = useState<TargetsPayload>({ students: [], coaches: [], batches: [], courses: [] });
   const [loading, setLoading] = useState(true);
+  // The last load failed (error or timeout). Without this the page fell
+  // through to "No groups match the current filters", which read as "there are
+  // no classes" rather than "the list did not load".
+  const [loadFailed, setLoadFailed] = useState(false);
   // Set when a blocked credit-plan student is redirected back here after
   // trying to open a classroom URL directly, so they see why.
   const [creditBlockedNotice, setCreditBlockedNotice] = useState(false);
@@ -350,7 +354,7 @@ export default function ClassroomManagementClient({
 
   const load = useCallback(async () => {
     const controller = new AbortController();
-    const timeout = window.setTimeout(() => controller.abort(), 15000);
+    const timeout = window.setTimeout(() => controller.abort(), 30000);
     const canLoadTargets = role !== "student" && (permissions.create || permissions.edit || permissions.assign);
     try {
       const [classroomsRes, targetsRes] = await Promise.all([
@@ -361,7 +365,9 @@ export default function ClassroomManagementClient({
       if (!classroomsRes.ok) throw new Error(classroomPayload?.error || "Could not load classrooms");
       setItems(Array.isArray(classroomPayload) ? classroomPayload.map(normalizeClassroomItem).filter((item) => !item.isTestClassroom) : []);
       if (targetsRes?.ok) setTargets(await targetsRes.json());
+      setLoadFailed(false);
     } catch {
+      setLoadFailed(true);
       const now = Date.now();
       if (now - lastLoadErrorAt.current > 30000) {
         toast.error("Classrooms could not be refreshed. Please try again.");
@@ -1145,6 +1151,25 @@ export default function ClassroomManagementClient({
           </div>
 
           <div className="p-3">
+            {loadFailed && !loading && overviewTab !== "closed" && overviewTab !== "paused" ? (
+              <div className="mb-3 flex flex-wrap items-center justify-between gap-3 rounded-md border border-red-200 bg-red-50 px-3 py-2.5 text-sm text-red-800">
+                <span>
+                  {items.length
+                    ? "The class list could not be refreshed, so what you see may be out of date."
+                    : "The class list did not load. Your classes are still there."}
+                </span>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setLoading(true);
+                    void load();
+                  }}
+                  className="inline-flex h-8 items-center gap-1.5 rounded-md bg-white px-3 text-xs font-bold text-red-800 ring-1 ring-red-200 hover:bg-red-100"
+                >
+                  Try again
+                </button>
+              </div>
+            ) : null}
             {overviewTab === "completed" ? (
               <CompletedCoursesPanel
                 items={completedItems}

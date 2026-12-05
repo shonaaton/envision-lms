@@ -4,7 +4,7 @@
 #   bash scripts/mongo-backup.sh          # run once by hand
 #
 # Cron (03:00 IST = 21:30 UTC, the VPS runs on UTC):
-#   30 21 * * * /opt/envision-lms/scripts/mongo-backup.sh >> /var/log/envision-mongo-backup.log 2>&1
+#   30 21 * * * /bin/bash /opt/envision-lms/scripts/mongo-backup.sh >> /var/log/envision-mongo-backup.log 2>&1
 #
 # What it does:
 #   1. mongodump of the LMS database, gzipped, into $BACKUP_DIR
@@ -23,7 +23,8 @@ set -euo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")/.."
 
 env_value() {
-  grep -E "^$1=" .env 2>/dev/null | tail -1 | cut -d= -f2- | sed -e 's/^["'\'']//' -e 's/["'\'']$//'
+  # A missing key is normal (optional settings); don't let pipefail end the script.
+  { grep -E "^$1=" .env 2>/dev/null || true; } | tail -1 | cut -d= -f2- | sed -e 's/^["'\'']//' -e 's/["'\'']$//'
 }
 
 BACKUP_DIR="${BACKUP_DIR:-/var/backups/envision-mongo}"

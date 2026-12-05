@@ -107,7 +107,7 @@ profile. Then open a live class (or a test classroom) and confirm it is quick.
 
 ```bash
 bash scripts/mongo-backup.sh                       # one run by hand: must end "backup done"
-( crontab -l; echo '30 21 * * * /opt/envision-lms/scripts/mongo-backup.sh >> /var/log/envision-mongo-backup.log 2>&1' ) | crontab -
+( crontab -l; echo '30 21 * * * /bin/bash /opt/envision-lms/scripts/mongo-backup.sh >> /var/log/envision-mongo-backup.log 2>&1' ) | crontab -
 ```
 
 21:30 UTC is 03:00 IST.

@@ -22,7 +22,8 @@ log() { echo "==> $*"; }
 fail() { echo "!! $*" >&2; exit 1; }
 
 env_value() {
-  grep -E "^$1=" .env 2>/dev/null | tail -1 | cut -d= -f2- | sed -e 's/^["'\'']//' -e 's/["'\'']$//'
+  # A missing key is normal (optional settings); don't let pipefail end the script.
+  { grep -E "^$1=" .env 2>/dev/null || true; } | tail -1 | cut -d= -f2- | sed -e 's/^["'\'']//' -e 's/["'\'']$//'
 }
 
 # Replace (or append) KEY="value" in .env without touching any other line.

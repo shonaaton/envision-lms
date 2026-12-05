@@ -309,6 +309,9 @@ export default function ClassroomManagementClient({
   // through to "No groups match the current filters", which read as "there are
   // no classes" rather than "the list did not load".
   const [loadFailed, setLoadFailed] = useState(false);
+  // Set when the server answered with its last good copy because the database
+  // was too slow (X-Classroom-List-As-Of): the list is shown, marked with its time.
+  const [listAsOf, setListAsOf] = useState<Date | null>(null);
   // Set when a blocked credit-plan student is redirected back here after
   // trying to open a classroom URL directly, so they see why.
   const [creditBlockedNotice, setCreditBlockedNotice] = useState(false);
@@ -354,7 +357,9 @@ export default function ClassroomManagementClient({
 
   const load = useCallback(async () => {
     const controller = new AbortController();
-    const timeout = window.setTimeout(() => controller.abort(), 30000);
+    // The server falls back to its last good copy after 20 s, so a load only runs
+    // this long when it has no copy yet (just after a deploy) on a slow database.
+    const timeout = window.setTimeout(() => controller.abort(), 60000);
     const canLoadTargets = role !== "student" && (permissions.create || permissions.edit || permissions.assign);
     try {
       const [classroomsRes, targetsRes] = await Promise.all([
@@ -364,6 +369,8 @@ export default function ClassroomManagementClient({
       const classroomPayload = await classroomsRes.json().catch(() => ([]));
       if (!classroomsRes.ok) throw new Error(classroomPayload?.error || "Could not load classrooms");
       setItems(Array.isArray(classroomPayload) ? classroomPayload.map(normalizeClassroomItem).filter((item) => !item.isTestClassroom) : []);
+      const asOf = classroomsRes.headers.get("X-Classroom-List-As-Of");
+      setListAsOf(asOf && !Number.isNaN(Date.parse(asOf)) ? new Date(asOf) : null);
       if (targetsRes?.ok) setTargets(await targetsRes.json());
       setLoadFailed(false);
     } catch {
@@ -1151,6 +1158,24 @@ export default function ClassroomManagementClient({
           </div>
 
           <div className="p-3">
+            {listAsOf && !loadFailed && !loading && overviewTab !== "closed" && overviewTab !== "paused" ? (
+              <div className="mb-3 flex flex-wrap items-center justify-between gap-3 rounded-md border border-amber-200 bg-amber-50 px-3 py-2.5 text-sm text-amber-900">
+                <span>
+                  The server is slow right now, so this is the class list as of{" "}
+                  {listAsOf.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}. Recent changes may be missing.
+                </span>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setLoading(true);
+                    void load();
+                  }}
+                  className="inline-flex h-8 items-center gap-1.5 rounded-md bg-white px-3 text-xs font-bold text-amber-900 ring-1 ring-amber-200 hover:bg-amber-100"
+                >
+                  Refresh
+                </button>
+              </div>
+            ) : null}
             {loadFailed && !loading && overviewTab !== "closed" && overviewTab !== "paused" ? (
               <div className="mb-3 flex flex-wrap items-center justify-between gap-3 rounded-md border border-red-200 bg-red-50 px-3 py-2.5 text-sm text-red-800">
                 <span>

@@ -61,6 +61,40 @@ async function attachListSummaryFields(classrooms: any[]) {
   }
 }
 
+/**
+ * Last good staff list, kept in memory per filter. On the throttled Atlas Free
+ * link the same read took 6.5 s and then 89 s a few minutes apart (2026-12-05),
+ * which passed the page's time limit and showed "did not load" to sub-admins.
+ * Every load still asks the database first; only if that has not answered in
+ * STALE_FALLBACK_AFTER_MS does the last good copy go out instead, marked with
+ * the X-Classroom-List-As-Of header so the page says it may be out of date. The
+ * slow read keeps running and refreshes the copy when it lands.
+ */
+const STALE_FALLBACK_AFTER_MS = 20_000;
+type StaffListCopy = { body: unknown[]; at: number };
+const staffListCopies: Map<string, StaffListCopy> =
+  ((globalThis as any).__staffClassroomListCopies ??= new Map<string, StaffListCopy>());
+
+async function staffListWithFallback(key: string, read: () => Promise<unknown[]>) {
+  const fresh = read().then((body) => {
+    staffListCopies.set(key, { body, at: Date.now() });
+    return body;
+  });
+  const copy = staffListCopies.get(key);
+  if (!copy) return NextResponse.json(await fresh);
+  // The fallback path stops listening, so a late failure must not go unhandled.
+  fresh.catch(() => undefined);
+  const timedOut = Symbol("timedOut");
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const winner = await Promise.race([
+    fresh,
+    new Promise<typeof timedOut>((resolve) => { timer = setTimeout(() => resolve(timedOut), STALE_FALLBACK_AFTER_MS); }),
+  ]).catch(() => timedOut).finally(() => clearTimeout(timer));
+  if (winner !== timedOut) return NextResponse.json(winner);
+  const latest = staffListCopies.get(key) || copy;
+  return NextResponse.json(latest.body, { headers: { "X-Classroom-List-As-Of": new Date(latest.at).toISOString() } });
+}
+
 export async function GET() {
   const session = await auth();
   if (!session) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
@@ -91,6 +125,7 @@ export async function GET() {
   // populate passed the page's time limit and left /classrooms empty. The
   // summaries are left out here and only the two fields are put back below.
   // `removedSessions` is only shown on the closed list (its own route).
+  const readList = async () => {
   const list = await Classroom.find(filter)
     .select("-generatedSessions.summary -removedSessions")
     .populate("coach instructor", "name email username")
@@ -116,6 +151,12 @@ export async function GET() {
         ).length
       : 0,
   }));
+  return withReadiness;
+  };
+  if (role === "admin" || role === "sub-admin") {
+    return staffListWithFallback(JSON.stringify(filter), readList);
+  }
+  const withReadiness = await readList();
   if (role === "instructor") {
     return NextResponse.json(withReadiness.map((item: any) => limitClassroomToCoachSessions(item, userId)));
   }

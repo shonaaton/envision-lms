@@ -7,6 +7,7 @@ import { canAccessFeature } from "@/lib/featureAccess";
 import { recordActivity } from "@/lib/activity";
 import { normalizeTopicKey, topicFromHomeworkFileName } from "@/lib/assignmentAutomation";
 import { pgnHomeworkActivity } from "@/lib/pgnHomeworkActivity";
+import { fullTemplateForTopic } from "@/lib/pgnTemplateImport";
 import { AssignmentTemplate } from "@/models/AssignmentTemplate";
 import { Course } from "@/models/Course";
 import { PGN } from "@/models/PGN";
@@ -203,11 +204,23 @@ export async function POST(req: Request) {
   const pgns = (await PGN.find(filter).sort({ sourceFileName: 1, title: 1 }).lean()).filter(looksLikeHomeworkPgn);
   const groups = groupByTopic(pgns);
   const report: any[] = [];
+  // Topics whose own full template already covers the course; see fullTemplateForTopic.
+  const skippedTopics: any[] = [];
 
   for (const [topicKey, group] of groups) {
     const matches = await findCourseTopic(topicKey);
     const link = matches.length === 1 ? matches[0] : null;
     const linkStatus = matches.length === 1 ? "linked" : matches.length > 1 ? "needs_review" : "unlinked";
+    if (link?.course) {
+      const others = await AssignmentTemplate.find({ topicKey, isActive: { $ne: false }, "source.kind": { $ne: "pgn_import" } })
+        .select("_id title course courseName source.kind")
+        .lean();
+      const covering = fullTemplateForTopic(others as any[], link.course);
+      if (covering) {
+        skippedTopics.push({ topicName: group.topicName, topicKey, keptTemplateId: covering._id, keptTemplate: covering.title, courseName: link.course.name || "" });
+        continue;
+      }
+    }
     const payload = {
       title: `${group.topicName} - HW`,
       description: `Auto-created from ${group.pgns.length} homework PGN${group.pgns.length === 1 ? "" : "s"}.`,
@@ -251,6 +264,7 @@ export async function POST(req: Request) {
       pgnImported: report.length,
       bundledFenMcqImported: bundledMcqReport.length,
       pgnCount: pgns.length,
+      keptExisting: skippedTopics.length,
       source: "pgn_import",
     },
   });
@@ -260,6 +274,8 @@ export async function POST(req: Request) {
     pgnImported: report.length,
     bundledFenMcqImported: bundledMcqReport.length,
     skipped: pgns.length === 0 && bundledMcqReport.length === 0 ? "No PGNs with HW/Homework in the name were found." : undefined,
+    keptExisting: skippedTopics.length,
+    keptExistingReport: skippedTopics,
     report: [...report, ...bundledMcqReport],
   });
 }

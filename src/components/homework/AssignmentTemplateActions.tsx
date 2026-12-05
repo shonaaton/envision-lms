@@ -31,7 +31,11 @@ export function ImportHomeworkPgnButton() {
     });
     const data = await response.json().catch(() => ({}));
     if (!response.ok) return toast.error(data.error || "Could not import PGN templates");
-    toast.success(`Imported ${data.imported || 0} homework template${Number(data.imported || 0) === 1 ? "" : "s"}`);
+    const kept = Number(data.keptExisting || 0);
+    toast.success(
+      `Imported ${data.imported || 0} homework template${Number(data.imported || 0) === 1 ? "" : "s"}` +
+        (kept ? `. ${kept} topic${kept === 1 ? " already has its" : "s already have their"} own template and ${kept === 1 ? "was" : "were"} left unchanged.` : "")
+    );
     router.refresh();
   }
 

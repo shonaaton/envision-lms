@@ -61,6 +61,7 @@ async function createTournament(_: CreateTournamentState, formData: FormData): P
   const arenaStreaks = formData.get("arenaStreaks") !== "no";
   const chatEnabled = formData.get("chatEnabled") === "yes";
   const lateJoiningAllowed = formData.get("lateJoiningAllowed") !== "no";
+  const botsEnabled = formData.get("botsEnabled") !== "no";
   const entryRestrictions = String(formData.get("entryRestrictions") || "").trim();
   const startingPositionType = String(formData.get("startingPositionType") || "normal");
   const customFen = String(formData.get("customFen") || "").trim();
@@ -166,6 +167,7 @@ async function createTournament(_: CreateTournamentState, formData: FormData): P
         arenaStreaks: type === "arena" ? arenaStreaks : false,
         chatEnabled,
         lateJoiningAllowed,
+        bots: { enabled: botsEnabled },
         entryRestrictions,
         startAt,
         repeat: {

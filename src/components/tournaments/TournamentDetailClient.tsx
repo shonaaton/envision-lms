@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState, useTransition } from "react";
 import {
+  BookOpen,
   CheckCircle2,
   Clock3,
   Crown,
@@ -102,6 +103,7 @@ export function TournamentDetailClient({
   const [error, setError] = useState("");
   const [chatMessage, setChatMessage] = useState("");
   const [registerOpen, setRegisterOpen] = useState(false);
+  const [rulesOpen, setRulesOpen] = useState(false);
   const [justRegistered, setJustRegistered] = useState(false);
   const searchParams = useSearchParams();
   const autoOpenedRegisterRef = useRef(false);
@@ -699,8 +701,19 @@ export function TournamentDetailClient({
                 Scheduled for {tournament.rounds} rounds, but {summary.participants} players can only fill {state.maxRounds} without a repeat pairing.
               </p>
             ) : null}
-            <TournamentRules sections={rules} compact />
+            <p className="text-sm text-slate-600">How the event is played, scored and kept fair. Worth a read before your first game.</p>
+            <ul className="mt-3 flex flex-wrap gap-1.5">
+              {rules.map((section) => (
+                <li key={section.title} className="rounded-full bg-brand-50 px-2.5 py-0.5 text-[11px] font-semibold text-brand ring-1 ring-brand/10">
+                  {section.title}
+                </li>
+              ))}
+            </ul>
+            <button type="button" onClick={() => setRulesOpen(true)} className="btn-outline mt-3 min-h-11 w-full">
+              <BookOpen size={15} aria-hidden /> Read the rules
+            </button>
           </section>
+          {rulesOpen ? <RulesDialog name={tournament.name || "Tournament"} rules={rules} onClose={() => setRulesOpen(false)} /> : null}
         </aside>
       </div>
 
@@ -779,6 +792,55 @@ function Podium({ standings }: { standings: any[] }) {
         })}
       </ol>
     </section>
+  );
+}
+
+/** The full rules, read in a pop-up rather than as a long column on the page. */
+function RulesDialog({ name, rules, onClose }: { name: string; rules: RuleSection[]; onClose: () => void }) {
+  useEffect(() => {
+    const closeOnEscape = (event: KeyboardEvent) => event.key === "Escape" && onClose();
+    window.addEventListener("keydown", closeOnEscape);
+    const overflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    return () => {
+      window.removeEventListener("keydown", closeOnEscape);
+      document.body.style.overflow = overflow;
+    };
+  }, [onClose]);
+
+  return (
+    <div
+      className="fixed inset-0 z-[70] flex items-end justify-center bg-slate-950/45 backdrop-blur-sm sm:items-center sm:p-4"
+      onMouseDown={(event) => event.target === event.currentTarget && onClose()}
+    >
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="rules-dialog-title"
+        className="flex max-h-[90vh] w-full max-w-2xl flex-col overflow-hidden rounded-t-2xl bg-white shadow-2xl sm:rounded-2xl"
+      >
+        <div className="relative flex items-start justify-between gap-3 overflow-hidden bg-gradient-to-br from-brand-800 via-brand-600 to-brand-400 px-5 py-5 text-white">
+          <div aria-hidden className="tournament-checker pointer-events-none absolute inset-0 opacity-[0.08]" />
+          <div className="relative min-w-0">
+            <p className="text-[11px] font-bold uppercase tracking-[0.18em] text-accent">Tournament rules</p>
+            <h2 id="rules-dialog-title" className="mt-1 break-words text-lg font-semibold">
+              {name}
+            </h2>
+          </div>
+          <button type="button" onClick={onClose} className="relative rounded-full p-1.5 text-white/70 hover:bg-white/15 hover:text-white" aria-label="Close">
+            <X size={16} aria-hidden />
+          </button>
+        </div>
+        <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-5 py-5 sm:px-6">
+          <TournamentRules sections={rules} />
+        </div>
+        <div className="flex justify-end border-t border-slate-100 px-5 py-3">
+          <button type="button" onClick={onClose} className="btn-primary min-h-11">
+            Got it
+          </button>
+        </div>
+      </div>
+    </div>
   );
 }
 

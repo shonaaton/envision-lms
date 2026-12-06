@@ -19,6 +19,7 @@ export async function register() {
   const { processDuePauseExpiryNotices } = await import("@/lib/studentLifecycleNotifications");
   const { academyDateKey } = await import("@/lib/academyTime");
   const { runTournamentTick } = await import("@/lib/tournamentLifecycle");
+  const { runBotSweep } = await import("@/lib/tournament/bots/driver");
   const { processDueCourseCompletions } = await import("@/lib/courseCompletionSweep");
   const { processDailyTaskReminders } = await import("@/lib/tasks/taskReminders");
   const { processMonthlyFeedbackCycle } = await import("@/lib/feedback/feedbackService");
@@ -346,6 +347,18 @@ export async function register() {
       name: "tournament_lifecycle",
       intervalMs: 5_000,
       run: runTournamentTick,
+      runImmediately: true,
+      silentFailure: true,
+    },
+    {
+      /**
+       * The tournament house players (lib/tournament/bots): plays any bot move
+       * the engine's doorbell missed, keeps the regulars online, runs the
+       * health guard and carries out an admin's "Stop now".
+       */
+      name: "tournament_bots",
+      intervalMs: 2_000,
+      run: runBotSweep,
       runImmediately: true,
       silentFailure: true,
     },

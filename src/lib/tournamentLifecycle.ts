@@ -21,6 +21,11 @@ import { sendTournamentReminder } from "@/lib/tournamentReminders";
 import { dueTournamentReminder } from "@/lib/tournament/reminderSchedule";
 import { forgetTournamentPresence } from "@/lib/tournament/presence";
 import { rateFinishedGames } from "@/lib/tournament/ratingService";
+import { botPlayerKey, botsInTournament, removedPlayerKeys } from "@/lib/tournament/bots/keys";
+import { botsAllowedIn, botUsername } from "@/lib/tournament/bots/control";
+import { ensureRegularBots, seatBots, unseatBotsBeforeStart } from "@/lib/tournament/bots/membership";
+import { swissBotField } from "@/lib/tournament/bots/pairingRules";
+import { STANDBY_BOTS } from "@/lib/tournament/bots/roster";
 import { emitRoundCompleted, emitTournamentEnded, emitTournamentStatus, flushStandings } from "@/lib/tournamentSocketServer";
 
 /**
@@ -134,6 +139,30 @@ async function finalizeSwissIfComplete(tournament: any) {
 }
 
 /**
+ * Seat a standby house player when the Swiss field for the next round is odd,
+ * so no student takes a bye. Returns true when one was seated (the caller's
+ * copy is then stale).
+ */
+export async function evenUpSwissField(tournament: any) {
+  if (tournament?.type !== "swiss" || !botsAllowedIn(tournament)) return false;
+  const states = new Map<string, any>((tournament.participantStates || []).map((entry: any) => [entry.playerKey, entry]));
+  const availableKeys = (tournament.standings || [])
+    .map((entry: any) => String(entry.playerKey))
+    .filter((key: string) => {
+      const status = String(states.get(key)?.status || "joined");
+      return status !== "paused" && status !== "withdrawn";
+    });
+  const bots = botsInTournament(tournament);
+  const { needsStandby } = swissBotField({ availableKeys, bots, botsAllowed: true });
+  if (!needsStandby) return false;
+  const seated = new Set(Array.from(bots.values()).map((bot) => bot.id));
+  const removed = removedPlayerKeys(tournament);
+  const next = STANDBY_BOTS.find((bot) => !seated.has(bot.id) && !removed.has(botPlayerKey(botUsername(bot))));
+  if (!next) return false;
+  return (await seatBots(String(tournament._id), [next], "Standby house player joined to even the field")) > 0;
+}
+
+/**
  * Move a Swiss event forward: reconcile the current round against its games,
  * then start the next one once the configured break has elapsed.
  */
@@ -169,6 +198,7 @@ export async function advanceSwiss(tournament: any, options: { force?: boolean }
   if (!options.force && nextRoundAt && Date.now() < nextRoundAt) return { advanced: false, nextRoundAt };
 
   try {
+    await evenUpSwissField(tournament);
     const result = await generateSwissRound(String(tournament._id), { force: options.force });
     if (!result.created && (result.skipped === "waiting_for_players" || result.skipped === "no_players")) {
       const idleSince = lastEndedAt || (tournament.startedAt ? new Date(tournament.startedAt).getTime() : Date.now());
@@ -297,6 +327,19 @@ async function processTournamentOnce(tournamentId: string, options: { force?: bo
     summary.reminders += 1;
     tournament = await Tournament.findById(tournamentId);
     if (!tournament) return summary;
+  }
+
+  // House players: the regulars take their seats (or leave an event whose
+  // "Bots play" switch was turned off), and a Swiss is evened up before round 1.
+  if (PENDING_STATUSES.includes(String(tournament.status)) || isPlayingStatus(tournament.status)) {
+    if ((await unseatBotsBeforeStart(tournament)) + (await ensureRegularBots(tournament))) {
+      tournament = await Tournament.findById(tournamentId);
+      if (!tournament) return summary;
+    }
+    if (PENDING_STATUSES.includes(String(tournament.status)) && new Date(tournament.startAt || 0).getTime() <= now && (await evenUpSwissField(tournament))) {
+      tournament = await Tournament.findById(tournamentId);
+      if (!tournament) return summary;
+    }
   }
 
   if (isDueToStart(tournament, now)) {

@@ -101,6 +101,7 @@ async function createNextEvent(series: any, startAt: Date) {
     drawStreakLimit: source.drawStreakLimit,
     chatEnabled: source.chatEnabled,
     lateJoiningAllowed: source.lateJoiningAllowed,
+    bots: { enabled: source.bots?.enabled !== false },
     entryRestrictions: source.entryRestrictions,
     startAt,
     startingPosition: source.startingPosition,

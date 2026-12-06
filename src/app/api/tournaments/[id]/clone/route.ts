@@ -34,6 +34,7 @@ export async function POST(_: Request, { params }: { params: { id: string } }) {
     arenaStreaks: source.arenaStreaks,
     chatEnabled: source.chatEnabled,
     lateJoiningAllowed: source.lateJoiningAllowed,
+    bots: { enabled: source.bots?.enabled !== false },
     entryRestrictions: source.entryRestrictions,
     startAt,
     startingPosition: source.startingPosition,

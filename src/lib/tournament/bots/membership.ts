@@ -2,7 +2,7 @@ import { Tournament } from "@/models/Tournament";
 import { lateEntryOpen } from "@/lib/tournament/lichessRules";
 import { REGULAR_BOTS, type BotProfile } from "@/lib/tournament/bots/roster";
 import { botPlayerKey, removedPlayerKeys, seatedBotIds } from "@/lib/tournament/bots/keys";
-import { botsAllowedIn, botUsername } from "@/lib/tournament/bots/control";
+import { botDisplayName, botsAllowedIn, botUsername } from "@/lib/tournament/bots/control";
 
 /**
  * Seating the house players in an event.
@@ -48,7 +48,7 @@ export async function seatBots(tournamentId: string, bots: BotProfile[], note: s
       { _id: tournament._id, __v: tournament.__v ?? { $exists: false } },
       {
         $push: {
-          externalParticipants: { $each: add.map(({ bot, username }) => ({ username, displayName: bot.displayName, botId: bot.id, joinedAt: now })) },
+          externalParticipants: { $each: add.map(({ bot, username }) => ({ username, displayName: botDisplayName(bot), botId: bot.id, joinedAt: now })) },
           participantStates: {
             $each: add.map(({ username }) => ({
               playerKey: botPlayerKey(username),
@@ -62,13 +62,13 @@ export async function seatBots(tournamentId: string, bots: BotProfile[], note: s
             $each: add.map(({ bot, username }) => ({
               playerKey: botPlayerKey(username),
               externalUsername: username,
-              displayName: bot.displayName,
+              displayName: botDisplayName(bot),
               rating: bot.shownRating,
             })),
           },
           adminActions: {
             action: "bots.seated",
-            note: `${note}: ${add.map(({ bot }) => bot.displayName).join(", ")}.`,
+            note: `${note}: ${add.map(({ bot }) => botDisplayName(bot)).join(", ")}.`,
             metadata: { bots: add.map(({ bot }) => bot.id) },
             createdAt: now,
           },

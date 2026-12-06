@@ -22,8 +22,10 @@ describe("roster", () => {
 
   it("builds user IDs the way generateUsername does", () => {
     const kabir = botById("b5")!;
-    expect(botUsernameCandidate(kabir, 1)).toBe("Kabir@ENV");
-    expect(botUsernameCandidate(kabir, 2)).toBe("Kabir2@ENV");
+    expect(botUsernameCandidate(kabir.names[0], 1)).toBe("Kabir@ENV");
+    expect(botUsernameCandidate(kabir.names[0], 2)).toBe("Kabir2@ENV");
+    const bases = TOURNAMENT_BOTS.flatMap((bot) => bot.names.map((name) => name.idBase.toLowerCase()));
+    expect(new Set(bases).size).toBe(bases.length);
   });
 });
 

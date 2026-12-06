@@ -46,9 +46,9 @@ import { noShowOutcome } from "@/lib/tournament/firstMove";
 import { presentPlayerKeys } from "@/lib/tournament/presence";
 import { forgetTournamentHotPath } from "@/lib/tournament/hotPath";
 import { botsInTournament, removedPlayerKeys } from "@/lib/tournament/bots/keys";
-import { botsAllowedIn, botUsername } from "@/lib/tournament/bots/control";
+import { botDisplayName, botsAllowedIn, botUsername } from "@/lib/tournament/bots/control";
 import { arenaPoolIncludes, standbyArenaMatches, swissBotField } from "@/lib/tournament/bots/pairingRules";
-import { STANDBY_BOTS } from "@/lib/tournament/bots/roster";
+import { STANDBY_BOTS, type BotProfile } from "@/lib/tournament/bots/roster";
 import { ringBotTurn } from "@/lib/tournament/bots/turnHook";
 import {
   emitGameEnded,
@@ -791,7 +791,7 @@ function plainStanding(entry: any) {
  */
 function seatFreeStandbys(
   tournament: TournamentLike,
-  bots: Map<string, { id: string; role: string; displayName: string; shownRating: number }>,
+  bots: Map<string, BotProfile>,
   busy: Set<string>,
   states: Map<string, any>,
   wanted: number
@@ -813,11 +813,11 @@ function seatFreeStandbys(
     if (removed.has(key)) continue;
     if ((tournament.externalParticipants || []).some((entry: any) => playerKeyForExternal(entry.username) === key)) continue;
     const now = new Date();
-    tournament.externalParticipants.push({ username, displayName: bot.displayName, botId: bot.id, joinedAt: now });
+    tournament.externalParticipants.push({ username, displayName: botDisplayName(bot), botId: bot.id, joinedAt: now });
     tournament.participantStates.push({ playerKey: key, status: "queued", joinedAt: now, queuedAt: now, lastSeenAt: now });
-    const standing = { playerKey: key, externalUsername: username, displayName: bot.displayName, rating: bot.shownRating };
+    const standing = { playerKey: key, externalUsername: username, displayName: botDisplayName(bot), rating: bot.shownRating };
     tournament.standings.push(standing);
-    tournament.adminActions.push({ action: "bots.seated", note: `Standby house player joined: ${bot.displayName}.`, metadata: { bots: [bot.id] }, createdAt: now });
+    tournament.adminActions.push({ action: "bots.seated", note: `Standby house player joined: ${botDisplayName(bot)}.`, metadata: { bots: [bot.id] }, createdAt: now });
     free.push(plainStanding(tournament.standings[tournament.standings.length - 1]));
   }
   return free;

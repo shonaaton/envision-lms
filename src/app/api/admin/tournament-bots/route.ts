@@ -4,7 +4,7 @@ import { dbConnect } from "@/lib/db";
 import { TournamentGame } from "@/models/TournamentGame";
 import { TOURNAMENT_BOTS, engineLabel } from "@/lib/tournament/bots/roster";
 import { botPlayerKey } from "@/lib/tournament/bots/keys";
-import { refreshBotControl, setBotMode } from "@/lib/tournament/bots/control";
+import { botDisplayName, refreshBotControl, setBotMode } from "@/lib/tournament/bots/control";
 import { botDriverStatus, resignAllBotGames } from "@/lib/tournament/bots/driver";
 import { HEALTH_LIMITS } from "@/lib/tournament/bots/health";
 import { texelInstalled } from "@/lib/engine/texel";
@@ -30,7 +30,7 @@ export async function GET() {
     TOURNAMENT_BOTS.map(async (bot) => {
       const username = control.usernames[bot.id] || "";
       const key = username ? botPlayerKey(username) : "";
-      if (!key) return { ...bot, username, engineLabel: engineLabel(bot), live: 0, wins: 0, draws: 0, losses: 0 };
+      if (!key) return { ...bot, displayName: botDisplayName(bot), username, engineLabel: engineLabel(bot), live: 0, wins: 0, draws: 0, losses: 0 };
       const [live, finished] = await Promise.all([
         TournamentGame.countDocuments({ status: "active", $or: [{ whiteKey: key }, { blackKey: key }] }),
         TournamentGame.find(
@@ -46,7 +46,7 @@ export async function GET() {
         else if (game.winnerKey === key) wins += 1;
         else losses += 1;
       }
-      return { ...bot, username, engineLabel: engineLabel(bot), live, wins, draws, losses };
+      return { ...bot, displayName: botDisplayName(bot), username, engineLabel: engineLabel(bot), live, wins, draws, losses };
     })
   );
 

@@ -6,10 +6,10 @@
  * two standbys step in only when a student would otherwise have nobody to play
  * - alone in an Arena, or the odd one out of a Swiss round.
  *
- * Students see them as ordinary players. Their user IDs follow the portal's
- * `Name@ENV` form; the actual ID is resolved once against the User collection
- * (lib/tournament/bots/identity.ts) so it never matches a real account, and
- * new accounts skip the IDs the bots hold.
+ * Students see them as ordinary players. Each takes a name whose first name
+ * no account uses, with a `Name@ENV` user ID, resolved once against the User
+ * collection (lib/tournament/bots/control.ts); new accounts skip the IDs the
+ * bots hold.
  *
  * Pure data: safe to import from the pairing engine and from client code.
  */
@@ -17,11 +17,21 @@
 export type BotEngine = "rookie" | "texel" | "maia";
 export type BotRole = "regular" | "standby";
 
-export type BotProfile = {
-  id: string;
+export type BotName = {
   displayName: string;
   /** First name the `Name@ENV` user ID is built from. */
   idBase: string;
+};
+
+export type BotProfile = {
+  id: string;
+  /**
+   * Names to choose from, in order. The first whose first name no account
+   * already uses (in its user ID or its name) is taken, once, and stored
+   * (lib/tournament/bots/control.ts), so a bot never shares a first name with
+   * a real student. Every idBase is unique across the roster.
+   */
+  names: readonly BotName[];
   gender: "male" | "female";
   engine: BotEngine;
   /** Strength the engine is set to (Texel UCI_Elo, Maia net). */
@@ -31,14 +41,16 @@ export type BotProfile = {
   role: BotRole;
 };
 
+const n = (displayName: string): BotName => ({ displayName, idBase: displayName.split(" ")[0] });
+
 export const TOURNAMENT_BOTS: readonly BotProfile[] = [
-  { id: "b1", displayName: "Reyansh Sharma", idBase: "Reyansh", gender: "male", engine: "rookie", elo: 300, shownRating: 300, role: "regular" },
-  { id: "b2", displayName: "Ishita Das", idBase: "Ishita", gender: "female", engine: "texel", elo: 600, shownRating: 600, role: "regular" },
-  { id: "b3", displayName: "Vihaan Reddy", idBase: "Vihaan", gender: "male", engine: "texel", elo: 1000, shownRating: 1000, role: "regular" },
-  { id: "b4", displayName: "Ananya Iyer", idBase: "Ananya", gender: "female", engine: "texel", elo: 1000, shownRating: 1000, role: "regular" },
-  { id: "b5", displayName: "Kabir Mehta", idBase: "Kabir", gender: "male", engine: "maia", elo: 1100, shownRating: 1100, role: "regular" },
-  { id: "b6", displayName: "Diya Banerjee", idBase: "Diya", gender: "female", engine: "rookie", elo: 300, shownRating: 300, role: "standby" },
-  { id: "b7", displayName: "Arjun Nair", idBase: "Arjun", gender: "male", engine: "texel", elo: 600, shownRating: 600, role: "standby" },
+  { id: "b1", names: [n("Reyansh Sharma"), n("Advait Kulkarni"), n("Shaurya Bhatt"), n("Ishaan Menon")], gender: "male", engine: "rookie", elo: 300, shownRating: 300, role: "regular" },
+  { id: "b2", names: [n("Ishita Das"), n("Mehr Sengupta"), n("Tanvi Joshi"), n("Kiara Pillai")], gender: "female", engine: "texel", elo: 600, shownRating: 600, role: "regular" },
+  { id: "b3", names: [n("Vihaan Reddy"), n("Atharv Deshpande"), n("Rudra Chatterjee"), n("Neel Bhardwaj")], gender: "male", engine: "texel", elo: 1000, shownRating: 1000, role: "regular" },
+  { id: "b4", names: [n("Ananya Iyer"), n("Saanvi Hegde"), n("Aadhya Nair"), n("Riya Kapoor")], gender: "female", engine: "texel", elo: 1000, shownRating: 1000, role: "regular" },
+  { id: "b5", names: [n("Kabir Mehta"), n("Ayaan Malhotra"), n("Dhruv Saxena"), n("Yuvraj Rao")], gender: "male", engine: "maia", elo: 1100, shownRating: 1100, role: "regular" },
+  { id: "b6", names: [n("Diya Banerjee"), n("Myra Ghosh"), n("Navya Patil"), n("Prisha Bose")], gender: "female", engine: "rookie", elo: 300, shownRating: 300, role: "standby" },
+  { id: "b7", names: [n("Arjun Nair"), n("Vivaan Mukherjee"), n("Krish Agarwal"), n("Aarush Pandey")], gender: "male", engine: "texel", elo: 600, shownRating: 600, role: "standby" },
 ] as const;
 
 export const REGULAR_BOTS = TOURNAMENT_BOTS.filter((bot) => bot.role === "regular");
@@ -49,8 +61,8 @@ export function botById(id: string | null | undefined) {
 }
 
 /** `Kabir@ENV`, `Kabir2@ENV`, ... in the order generateUsername would try them. */
-export function botUsernameCandidate(bot: BotProfile, attempt: number) {
-  return attempt <= 1 ? `${bot.idBase}@ENV` : `${bot.idBase}${attempt}@ENV`;
+export function botUsernameCandidate(name: BotName, attempt: number) {
+  return attempt <= 1 ? `${name.idBase}@ENV` : `${name.idBase}${attempt}@ENV`;
 }
 
 export function engineLabel(bot: BotProfile) {

@@ -8,8 +8,8 @@ import { Schema, model, models, type InferSchemaType } from "mongoose";
  * - stopped: bots resigned their live games and take no new pairings.
  *
  * `auto` marks a pause the health guard made; only those resume by
- * themselves. `usernames` holds each bot's resolved `Name@ENV` user ID, so it
- * stays the same from one event to the next.
+ * themselves. `usernames` and `displayNames` hold the name and `Name@ENV` user
+ * ID each bot took, so they stay the same from one event to the next.
  */
 const BotControlSchema = new Schema(
   {
@@ -21,6 +21,8 @@ const BotControlSchema = new Schema(
     changedByName: String,
     changedAt: Date,
     usernames: { type: Map, of: String, default: {} },
+    /** The name each bot took (lib/tournament/bots/roster.ts lists the options). */
+    displayNames: { type: Map, of: String, default: {} },
   },
   { timestamps: true }
 );

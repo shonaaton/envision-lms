@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
 import { Copy, Loader2, Mail, MessageCircle, RotateCcw, Search, Send, Trash2, Undo2, UserPlus, X } from "lucide-react";
-import { DIAL_CODES } from "@/lib/phoneCountryCodes";
+import { DIAL_CODE_OPTIONS } from "@/lib/phoneCountryCodes";
 import { parseInviteLines } from "@/lib/careers/inviteConfig";
 import type { InviteView } from "@/lib/careers/inviteService";
 
@@ -346,7 +346,7 @@ function InviteDialog({ postings, defaultPosting, onClose, onDone }: { postings:
                   WhatsApp number
                   <div className="mt-1 flex gap-2">
                     <select className={`${inputClass} w-28`} value={countryCode} onChange={(event) => setCountryCode(event.target.value)}>
-                      {DIAL_CODES.map((entry) => <option key={entry.code} value={`+${entry.code}`}>+{entry.code} {entry.country}</option>)}
+                      {DIAL_CODE_OPTIONS.map((entry) => <option key={entry.country} value={`+${entry.code}`}>+{entry.code} {entry.country}</option>)}
                     </select>
                     <input className={`${inputClass} flex-1`} value={phone} onChange={(event) => setPhone(event.target.value)} inputMode="tel" placeholder="98765 43210" />
                   </div>

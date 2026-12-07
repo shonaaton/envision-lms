@@ -700,9 +700,9 @@ function EditDetailsPanel({ row, editLead, editOptions }: Pick<Shared, "editLead
         <div>
           <span className={EDIT_LABEL}>WhatsApp number *</span>
           <div className="flex gap-2">
-            <select name="countryCode" defaultValue={values.countryCode || "91"} aria-label="Country code" className={`${EDIT_FIELD} !w-20 shrink-0 px-1.5`}>
+            <select name="countryCode" defaultValue={values.countryCode || "91"} aria-label="Country code" className={`${EDIT_FIELD} !w-28 shrink-0 px-1.5`}>
               {withCurrent(editOptions.dialCodes, values.countryCode, `+${values.countryCode}`).map((option) => (
-                <option key={option.value} value={option.value}>{option.label}</option>
+                <option key={option.label} value={option.value}>{option.label}</option>
               ))}
             </select>
             <input name="phone" required inputMode="tel" maxLength={20} defaultValue={values.phone} aria-label="WhatsApp number" autoComplete="off" className={EDIT_FIELD} />

@@ -15,7 +15,7 @@ import {
   type BasicFieldModes,
   type JobQuestion,
 } from "@/lib/careers/careersConfig";
-import { DIAL_CODES } from "@/lib/phoneCountryCodes";
+import { DIAL_CODE_OPTIONS } from "@/lib/phoneCountryCodes";
 
 type PostingLike = {
   id: string;
@@ -372,7 +372,7 @@ export default function ApplyForm({
             <Field label="WhatsApp number" required help="We send a code here to confirm it is you.">
               <div className="grid grid-cols-[120px_1fr] gap-2">
                 <select aria-label="Country code" className={inputClass} value={basics.countryCode} onChange={(event) => setBasic("countryCode", event.target.value)}>
-                  {DIAL_CODES.map((entry) => <option key={entry.code} value={`+${entry.code}`}>{entry.country} (+{entry.code})</option>)}
+                  {DIAL_CODE_OPTIONS.map((entry) => <option key={entry.country} value={`+${entry.code}`}>{entry.country} (+{entry.code})</option>)}
                 </select>
                 <input className={`${inputClass} ${fieldError("phone")}`} value={basics.phone} onChange={(event) => setBasic("phone", event.target.value)} inputMode="tel" autoComplete="tel-national" maxLength={20} />
               </div>

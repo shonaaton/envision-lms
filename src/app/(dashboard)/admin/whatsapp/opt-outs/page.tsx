@@ -7,7 +7,7 @@ import { academyDateTime } from "@/lib/academyTime";
 import { canAccessFeature } from "@/lib/featureAccess";
 import { listMessagingOptOuts, setPromotionalOptOut } from "@/lib/messagingOptOut";
 import { OPT_OUT_PAGE_PATH, OPT_OUT_SOURCE_LABELS } from "@/lib/messagingOptOutRules";
-import { DIAL_CODES } from "@/lib/phoneCountryCodes";
+import { DIAL_CODE_OPTIONS } from "@/lib/phoneCountryCodes";
 
 export const dynamic = "force-dynamic";
 
@@ -96,9 +96,9 @@ export default async function MessagingOptOutsPage({ searchParams }: { searchPar
             <p className="mt-1 text-xs text-slate-500">For a parent who asked on a call or by email.</p>
             <div className="mt-2 flex flex-wrap gap-2">
               <select name="countryCode" defaultValue="91" className="rounded-lg border border-slate-300 px-2 py-1.5 text-sm" aria-label="Country code">
-                {DIAL_CODES.map((entry) => (
-                  <option key={entry.code} value={entry.code}>
-                    +{entry.code}
+                {DIAL_CODE_OPTIONS.map((entry) => (
+                  <option key={entry.country} value={entry.code}>
+                    +{entry.code} {entry.country}
                   </option>
                 ))}
               </select>

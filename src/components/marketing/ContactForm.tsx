@@ -5,7 +5,7 @@ import Link from "next/link";
 import { toast } from "sonner";
 import { ArrowRight, CheckCircle2, GraduationCap, Loader2, Mail, MapPin, MessageCircle, Send, UserRound } from "lucide-react";
 import { contactInterests, ONLINE_INTEREST } from "@/lib/contactEnquiries";
-import { DIAL_CODES } from "@/lib/phoneCountryCodes";
+import { DIAL_CODE_OPTIONS } from "@/lib/phoneCountryCodes";
 import { LEGAL_LINKS } from "@/lib/publicLinks";
 import { trackConversion } from "@/lib/siteAnalytics";
 
@@ -142,8 +142,8 @@ export default function ContactForm() {
               onChange={(event) => update("countryCode", event.target.value)}
               className={fieldClass}
             >
-              {DIAL_CODES.map((entry) => (
-                <option key={entry.code} value={`+${entry.code}`}>
+              {DIAL_CODE_OPTIONS.map((entry) => (
+                <option key={entry.country} value={`+${entry.code}`}>
                   +{entry.code} {entry.country.split(" / ")[0]}
                 </option>
               ))}

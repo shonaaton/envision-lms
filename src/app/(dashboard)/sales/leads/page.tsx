@@ -6,7 +6,7 @@ import { AddDemoLeadForm, type AddLeadFormState } from "@/components/sales/AddDe
 import { DemoLeadsSheet, type DemoLeadSheetRow, type ReminderFormState } from "@/components/sales/DemoLeadsSheet";
 import { academyDateKey, academyDateTime, academyDateTimeLocalInput, parseAcademyDateTimeLocal } from "@/lib/academyTime";
 import { contactDisplayPhone, contactInterestLabel, contactInterests, whatsappDigits } from "@/lib/contactEnquiries";
-import { DIAL_CODES } from "@/lib/phoneCountryCodes";
+import { DIAL_CODE_OPTIONS } from "@/lib/phoneCountryCodes";
 import { resolveStudentTimeZone } from "@/lib/localTime/studentTimeZone";
 import { demoLeadCallOutcomeLabel, reminderPresets } from "@/lib/demoLeadCalls";
 import {
@@ -259,7 +259,7 @@ async function moveOffline(previous: ReminderFormState, formData: FormData): Pro
 
 /** The choice lists shared by the Add lead form and each lead's Edit details form. */
 const leadFormOptions = {
-  dialCodes: DIAL_CODES.map((entry) => ({ value: entry.code, label: `+${entry.code}` })),
+  dialCodes: DIAL_CODE_OPTIONS.map((entry) => ({ value: entry.code, label: `+${entry.code} ${entry.country}` })),
   ageGroups: DEMO_AGE_GROUPS.map((item) => ({ value: item.value, label: item.label })),
   childLevels: DEMO_CHILD_LEVELS.map((item) => ({ value: item.value, label: item.label })),
   interests: contactInterests.map((item) => ({ value: item.value, label: item.label })),

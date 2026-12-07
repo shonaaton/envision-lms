@@ -62,7 +62,7 @@ export function OptOutLookup({ dialCodes }: { dialCodes: DialOption[] }) {
       <div className="flex gap-2">
         <select name="countryCode" defaultValue="91" aria-label="Country code" className="rounded-lg border border-slate-300 px-2 py-2.5 text-sm">
           {dialCodes.map((entry) => (
-            <option key={entry.code} value={entry.code}>
+            <option key={entry.country} value={entry.code}>
               +{entry.code} {entry.country}
             </option>
           ))}

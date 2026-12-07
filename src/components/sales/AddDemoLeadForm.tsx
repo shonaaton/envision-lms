@@ -71,9 +71,9 @@ export function AddDemoLeadForm({ addLead, dialCodes, ageGroups, childLevels, in
         <div>
           <span className={LABEL}>WhatsApp number *</span>
           <div className="flex gap-2">
-            <select name="countryCode" defaultValue="91" aria-label="Country code" className={`${FIELD} !w-24 shrink-0 px-2`}>
+            <select name="countryCode" defaultValue="91" aria-label="Country code" className={`${FIELD} !w-28 shrink-0 px-2`}>
               {dialCodes.map((code) => (
-                <option key={code.value} value={code.value}>{code.label}</option>
+                <option key={code.label} value={code.value}>{code.label}</option>
               ))}
             </select>
             <input name="phone" required inputMode="tel" maxLength={20} autoComplete="off" aria-label="WhatsApp number" placeholder="98765 43210" className={FIELD} />

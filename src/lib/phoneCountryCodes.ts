@@ -4,6 +4,8 @@
  * stored against +91) looks like it already carries its "91" country code, and "6581234567"
  * (a Singapore number that *does* carry its code) looks like a bare national number.
  */
+import { WORLD_DIAL_CODES } from "@/lib/worldDialCodes";
+
 export type DialCode = {
   code: string;
   country: string;
@@ -20,6 +22,20 @@ export const DIAL_CODES: DialCode[] = [
   { code: "971", country: "United Arab Emirates", nationalLengths: [9], aliases: ["uae", "ae", "dubai", "abu dhabi"] },
   { code: "974", country: "Qatar", nationalLengths: [8], aliases: ["qa", "doha"] },
   { code: "966", country: "Saudi Arabia", nationalLengths: [9], aliases: ["ksa", "sa", "saudi"] },
+];
+
+export type DialCodeOption = { code: string; country: string };
+
+/**
+ * What every country-code picker offers: the portal's common countries first,
+ * then every other country A-Z. Codes repeat (+1 Jamaica, +44 Jersey), so key
+ * options by `country`.
+ */
+export const DIAL_CODE_OPTIONS: DialCodeOption[] = [
+  ...DIAL_CODES.map(({ code, country }) => ({ code, country })),
+  ...WORLD_DIAL_CODES
+    .map(([country, code]) => ({ code, country }))
+    .sort((a, b) => a.country.localeCompare(b.country)),
 ];
 
 /** Longest code first, so "971" is tested before "97"/"9" style prefixes. */

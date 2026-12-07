@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { carriesCountryCode, dialCodeForCountryName, exactNationalNumber, exactPhoneNumberProblem, splitInternationalNumber } from "@/lib/phoneCountryCodes";
+import { DIAL_CODE_OPTIONS, carriesCountryCode, dialCodeForCountryName, exactNationalNumber, exactPhoneNumberProblem, splitInternationalNumber } from "@/lib/phoneCountryCodes";
 
 describe("carriesCountryCode", () => {
   it("does not mistake an Indian mobile starting with 9 for a +91 prefix", () => {
@@ -75,5 +75,23 @@ describe("exactNationalNumber", () => {
   it("keeps the loose range for codes outside the table", () => {
     expect(exactNationalNumber("1712345678", "+880")).toBe("1712345678");
     expect(exactNationalNumber("12345", "+880")).toBe("");
+  });
+});
+
+describe("DIAL_CODE_OPTIONS", () => {
+  it("offers every country, common ones first, with valid codes and unique names", () => {
+    expect(DIAL_CODE_OPTIONS[0]).toEqual({ code: "91", country: "India" });
+    expect(DIAL_CODE_OPTIONS.length).toBeGreaterThan(200);
+    for (const entry of DIAL_CODE_OPTIONS) expect(entry.code).toMatch(/^[1-9]\d{0,2}$/);
+    const names = DIAL_CODE_OPTIONS.map((entry) => entry.country);
+    expect(new Set(names).size).toBe(names.length);
+    for (const code of ["880", "977", "49", "234", "1", "7", "263"]) {
+      expect(DIAL_CODE_OPTIONS.some((entry) => entry.code === code)).toBe(true);
+    }
+  });
+
+  it("lets a country outside the precise table through on a plausible length", () => {
+    expect(exactNationalNumber("15123456789", "+49")).toBe("15123456789");
+    expect(exactPhoneNumberProblem("9812345678", "+977")).toBe("");
   });
 });

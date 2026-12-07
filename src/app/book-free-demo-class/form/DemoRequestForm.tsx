@@ -15,7 +15,7 @@ import {
   DEMO_THANKS_PATH,
   DEMO_THANKS_STORAGE_KEY,
 } from "@/lib/demoRequest";
-import { DIAL_CODES, dialCodeEntry, exactPhoneNumberProblem } from "@/lib/phoneCountryCodes";
+import { DIAL_CODE_OPTIONS, dialCodeEntry, exactPhoneNumberProblem } from "@/lib/phoneCountryCodes";
 import { LEGAL_LINKS } from "@/lib/publicLinks";
 import { trackConversion } from "@/lib/siteAnalytics";
 
@@ -332,8 +332,8 @@ export default function DemoRequestForm({ embedded = false, titleId }: { embedde
               <span aria-hidden="true">{form.countryCode}</span>
               <ChevronDown size={16} aria-hidden="true" />
               <select aria-label="Country code" value={form.countryCode} onChange={(event) => update("countryCode", event.target.value)}>
-                {DIAL_CODES.map((entry) => (
-                  <option key={entry.code} value={`+${entry.code}`}>
+                {DIAL_CODE_OPTIONS.map((entry) => (
+                  <option key={entry.country} value={`+${entry.code}`}>
                     {entry.country} (+{entry.code})
                   </option>
                 ))}

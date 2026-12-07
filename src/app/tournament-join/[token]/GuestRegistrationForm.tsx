@@ -8,7 +8,7 @@ import { TournamentRules } from "@/components/tournaments/TournamentRules";
 import type { GuestFormState } from "@/lib/tournament/externalRegistration";
 import { GUEST_USERNAME_MAX, GUEST_USERNAME_MIN } from "@/lib/tournament/externalRegistration";
 import type { RuleSection } from "@/lib/tournament/rules";
-import { DIAL_CODES, dialCodeEntry } from "@/lib/phoneCountryCodes";
+import { DIAL_CODE_OPTIONS, dialCodeEntry } from "@/lib/phoneCountryCodes";
 
 declare global {
   interface Window {
@@ -260,8 +260,8 @@ export function GuestRegistrationForm({
             onChange={(event) => update("countryCode", event.target.value)}
             className="input h-11 w-28 shrink-0"
           >
-            {DIAL_CODES.map((entry) => (
-              <option key={entry.code} value={`+${entry.code}`}>
+            {DIAL_CODE_OPTIONS.map((entry) => (
+              <option key={entry.country} value={`+${entry.code}`}>
                 +{entry.code} {entry.country.split(" / ")[0]}
               </option>
             ))}

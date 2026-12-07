@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import { ACADEMY_LOGO_URL } from "@/lib/branding";
-import { DIAL_CODES } from "@/lib/phoneCountryCodes";
+import { DIAL_CODE_OPTIONS } from "@/lib/phoneCountryCodes";
 import { OptOutLookup } from "./OptOutLookup";
 
 export const metadata: Metadata = { title: "WhatsApp messages | Envision Chess Academy", robots: { index: false, follow: false } };
@@ -26,7 +26,7 @@ export default function WhatsAppPreferencesLookupPage() {
           <p className="text-sm text-slate-600">
             Quicker: reply <strong>STOP</strong> to any of our WhatsApp messages (or <strong>START</strong> to get them again).
           </p>
-          <OptOutLookup dialCodes={DIAL_CODES.map(({ code, country }) => ({ code, country }))} />
+          <OptOutLookup dialCodes={DIAL_CODE_OPTIONS} />
         </div>
       </div>
     </main>

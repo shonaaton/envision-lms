@@ -169,6 +169,9 @@ async function sendEmailToWebhook(input: AutomationEmailInput, webhook?: string,
         subject: input.subject,
         message,
         htmlBody,
+        // Tells the n8n "Prepare Email" node to send htmlBody as-is instead
+        // of rebuilding the generic layout from `message`.
+        htmlIsFinal: Boolean(input.htmlIsFinal && input.htmlBody),
         actionUrl: action.actionUrl,
         actionLabel: action.actionLabel,
         replyTo: input.replyTo || process.env.EMAIL_REPLY_TO || "support@envisionchessacademy.com",
@@ -176,7 +179,11 @@ async function sendEmailToWebhook(input: AutomationEmailInput, webhook?: string,
       }),
     });
     const payload = await response.json().catch(() => null);
-    const delivered = response.ok && payload?.delivered !== false && payload?.ok !== false;
+    // Only an explicit yes counts. n8n answers from its "Respond" node after the
+    // Gmail node; an empty or unrecognised reply means the send never confirmed
+    // (on 2026-12-05..07 an expired Gmail login lost every email while the app
+    // recorded them all as delivered).
+    const delivered = response.ok && (payload?.delivered === true || payload?.ok === true) && payload?.delivered !== false;
     if (!delivered) {
       console.error("Email automation rejected delivery", { status: response.status, payload });
       if (input.metadata?.kind !== "failure_notification") {

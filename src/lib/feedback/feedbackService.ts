@@ -856,6 +856,32 @@ export async function bulkApprove(ids: string[], viewer: FeedbackViewer) {
 }
 
 /**
+ * A User.avatar (an uploaded photo path, a full URL, or a hex colour) as the
+ * email needs it: mail clients fetch images themselves, so a photo must be an
+ * absolute URL; a colour becomes the initials badge.
+ */
+function emailAvatar(avatar: unknown, appUrl: string) {
+  const value = String(avatar || "").trim();
+  if (/^#[0-9a-f]{3}([0-9a-f]{3})?$/i.test(value)) return { photoUrl: "", color: value };
+  if (/^https?:\/\//i.test(value)) return { photoUrl: value, color: "" };
+  if (value.startsWith("/") && appUrl) return { photoUrl: `${appUrl.replace(/\/$/, "")}${value}`, color: "" };
+  return { photoUrl: "", color: "" };
+}
+
+/**
+ * Keeps a photo only if it really loads: some accounts point at an upload whose
+ * file was lost (written before uploads lived on a volume), and a broken image
+ * in a family's email looks worse than the initials badge.
+ */
+async function loadableAvatar(avatar: unknown, appUrl: string) {
+  const look = emailAvatar(avatar, appUrl);
+  if (!look.photoUrl) return look;
+  const response = await fetch(look.photoUrl, { method: "HEAD", signal: AbortSignal.timeout(4_000) }).catch(() => null);
+  const isImage = Boolean(response?.ok && String(response.headers.get("content-type") || "").startsWith("image/"));
+  return isImage ? look : { photoUrl: "", color: "" };
+}
+
+/**
  * Makes an approved report visible to the student and emails it to the family.
  * The report is released even when the email fails - the family can still read
  * it in the portal, and the admin sees the email error with a Resend button.
@@ -869,7 +895,8 @@ async function releaseToFamily(doc: any, options: { resend?: boolean } = {}) {
     doc.stats = await computeMonthStats(classroom, idOf(doc.student), month).catch(() => doc.stats);
   }
 
-  const student: any = await User.findById(doc.student).select("name username email parentName parentEmail").lean();
+  const student: any = await User.findById(doc.student).select("name username email parentName parentEmail avatar").lean();
+  const coachUser: any = doc.coach ? await User.findById(doc.coach).select("avatar").lean().catch(() => null) : null;
   const contact = resolveStudentContact(student || { name: doc.studentName });
   const view = serializeFeedback({ ...(doc.toObject?.() || doc), status: "sent" }, { id: idOf(doc.student), role: "student" })!;
   const appUrl = resolvePublicAppUrl();
@@ -879,7 +906,15 @@ async function releaseToFamily(doc: any, options: { resend?: boolean } = {}) {
   if (!contact.email) {
     emailError = "No parent or student email on file.";
   } else {
-    const input = { parentName: contact.parentName || contact.contactName, portalUrl };
+    const [studentLook, coachLook] = await Promise.all([loadableAvatar(student?.avatar, appUrl), loadableAvatar(coachUser?.avatar, appUrl)]);
+    const input = {
+      parentName: contact.parentName || contact.contactName,
+      portalUrl,
+      studentPhotoUrl: studentLook.photoUrl,
+      studentColor: studentLook.color,
+      coachPhotoUrl: coachLook.photoUrl,
+      coachColor: coachLook.color,
+    };
     const result: any = await sendAutomationEmail({
       to: contact.email,
       subject: feedbackEmailSubject(view),

@@ -3,6 +3,7 @@
 import type { ComponentProps, ReactNode } from "react";
 import StudentDetailsPopup from "@/components/layout/StudentDetailsPopup";
 import TimeZoneCookie from "@/components/layout/TimeZoneCookie";
+import DeviceClockWarning from "@/components/layout/DeviceClockWarning";
 import { Suspense, useEffect, useState } from "react";
 import { Menu } from "lucide-react";
 import { usePathname } from "next/navigation";
@@ -105,7 +106,11 @@ export default function DashboardFrame({
           <Menu size={19} />
         </button>
         <main className={`min-h-0 flex-1 overflow-y-auto px-2 pb-4 pt-14 sm:px-5 md:py-4 lg:px-6 ${useCompactUi ? "compact-dashboard-ui" : ""}`}>
-          <div className="mx-auto w-full max-w-[1720px]">{children}</div>
+          <div className="mx-auto w-full max-w-[1720px]">
+            {/* Students and coaches only: their class times and Join button depend on the device clock. */}
+            {role === "student" || role === "instructor" ? <DeviceClockWarning /> : null}
+            {children}
+          </div>
         </main>
       </div>
       <LiveDataRefresher />

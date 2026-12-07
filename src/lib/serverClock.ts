@@ -15,11 +15,28 @@
 let offsetMs = 0;
 let measuredAt = 0;
 let request: Promise<number> | null = null;
+// The signed-in student's own zone from their account (staff-set, city, phone),
+// never from this device: see lib/deviceClock.ts.
+let accountZone: string | null = null;
+const listeners = new Set<() => void>();
 
 const RESYNC_AFTER_MS = 60_000;
 
 export function serverNow() {
   return new Date(Date.now() + offsetMs);
+}
+
+/** What the last measurement found; `measured` is false until /api/time has answered. */
+export function serverClockState() {
+  return { offsetMs, measured: measuredAt > 0, accountZone };
+}
+
+/** Called whenever a measurement lands, so a page can re-render with the corrected clock. */
+export function subscribeServerClock(listener: () => void) {
+  listeners.add(listener);
+  return () => {
+    listeners.delete(listener);
+  };
 }
 
 export function syncServerClock(force = false): Promise<number> {
@@ -28,13 +45,15 @@ export function syncServerClock(force = false): Promise<number> {
     const sentAt = Date.now();
     request = fetch("/api/time", { cache: "no-store" })
       .then((response) => (response.ok ? response.json() : null))
-      .then((payload: { now?: number } | null) => {
+      .then((payload: { now?: number; zone?: string | null } | null) => {
         const receivedAt = Date.now();
         const server = Number(payload?.now);
         // A very slow reply says little about the clock; keep the last offset.
         if (Number.isFinite(server) && receivedAt - sentAt < 10_000) {
           offsetMs = server + (receivedAt - sentAt) / 2 - receivedAt;
           measuredAt = receivedAt;
+          accountZone = typeof payload?.zone === "string" && payload.zone ? payload.zone : null;
+          listeners.forEach((listener) => listener());
         }
         return offsetMs;
       })

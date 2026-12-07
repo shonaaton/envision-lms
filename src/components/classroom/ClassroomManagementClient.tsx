@@ -1,5 +1,6 @@
 "use client";
 
+import { serverNow } from "@/lib/serverClock";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   CalendarDays,
@@ -2337,7 +2338,8 @@ function GroupClassSessionList({
   setActionModal?: React.Dispatch<React.SetStateAction<{ type: string; item: ClassroomItem | null; session?: any }>>;
   setActionDraft?: React.Dispatch<React.SetStateAction<any>>;
 }) {
-  const now = new Date();
+  // The server's clock, not the device's: a wrong device clock put sessions in the wrong column.
+  const now = serverNow();
   const rows = dedupeSessionRows((heldOnly ? flattenHeldSessions : flattenScheduledSessions)(items))
     .filter((row) => row.start)
     .filter((row) => !statusFilter || deriveScheduledSessionStatus(row.session, now) === statusFilter)
@@ -2468,7 +2470,7 @@ function SimpleClassroomList({
   // schedule, same as every other display in this app.
   const { timeZone: viewerTimeZone, isAcademyTime } = useViewerTimeZone(role);
   if (loading) return <div className="rounded-xl border border-slate-200 bg-white p-6 text-sm text-slate-500">Loading classrooms...</div>;
-  const now = new Date();
+  const now = serverNow();
   function formatSessionWhen(session: any, classroom: any): { value: string; tooltip?: string } {
     const start = getSessionStart(session) || getSessionStart({ scheduledFor: classroom.classDate || classroom.startDate, startTime: classroom.startTime });
     if (!start) {

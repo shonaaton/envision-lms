@@ -1,4 +1,5 @@
 import type { BlogPost } from "@/lib/blog/types";
+import { FIDE_PHOTO_CREDIT, WCC_2026_PLAYERS } from "@/lib/blog/wcc2026";
 
 /**
  * Round 9 review of the 2026 title match.
@@ -48,12 +49,21 @@ const post: BlogPost = {
   updatedAt: "2026-12-05",
   relatedCourses: ["intermediate-chess-course", "semi-pro-chess-course"],
   relatedPosts: [
+    "world-chess-championship-2026-game-10",
     "world-chess-championship-2026-game-8",
     "world-chess-championship-2026-game-7",
     "fide-world-chess-championship-2026",
     "chess-opening-principles-for-beginners",
   ],
   priority: 103,
+  featuredImage: {
+    src: "/blog/world-chess-championship-2026-game-9/featured.jpg",
+    width: 1200,
+    height: 630,
+    alt: "Javokhir Sindarov and D. Gukesh shake hands across the board in Game 9 of the World Chess Championship 2026.",
+    credit: FIDE_PHOTO_CREDIT,
+  },
+  people: WCC_2026_PLAYERS,
   body: [
     {
       type: "p",
@@ -199,7 +209,7 @@ const post: BlogPost = {
     { type: "h2", id: "game-10", text: "What's next: Game 10" },
     {
       type: "p",
-      text: "Saturday, 5 December is a rest day. Game 10 is on **Sunday, 6 December**, at **7:30 pm IST** (3:00 pm in Geneva), and **Gukesh has White**. Games 11 and 12 follow on Monday and Tuesday. For the full schedule, see our [guide to the FIDE World Chess Championship 2026](/blog/fide-world-chess-championship-2026). We will review every game here on the blog.",
+      text: "Saturday, 5 December is a rest day. Game 10 is on **Sunday, 6 December**, at **7:30 pm IST** (3:00 pm in Geneva), and **Gukesh has White**. Games 11 and 12 follow on Monday and Tuesday. For the full schedule, see our [guide to the FIDE World Chess Championship 2026](/blog/fide-world-chess-championship-2026). Read our [Game 10 review](/blog/world-chess-championship-2026-game-10) for how it went.",
     },
     {
       type: "cta",

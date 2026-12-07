@@ -99,6 +99,25 @@ export type Block =
   | MatchPredictorBlock
   | QuizBlock;
 
+/**
+ * The post's lead photo: shown under the headline, on its blog card, as its
+ * social card and as the article's schema image. 1200x630 JPEG in
+ * `public/blog/<slug>/` - the social-card shape, and a format every share
+ * preview (WhatsApp included) reads.
+ */
+export type FeaturedImage = {
+  src: string;
+  width: number;
+  height: number;
+  /** Who is in the photo and what they are doing. */
+  alt: string;
+  /** The visible credit line, e.g. "Photo: FIDE / Michal Walusza". */
+  credit: string;
+};
+
+/** A real person the post is about, for schema.org `mentions`. */
+export type PostPerson = { name: string; alternateName?: string; sameAs: string[] };
+
 export type BlogPost = {
   slug: string;
   /** The `<title>`. Ends in "| Envision" and stays within about 60 characters. */
@@ -127,6 +146,10 @@ export type BlogPost = {
   relatedPosts: string[];
   /** Higher sorts first on the blog index, the footer and the home strip. */
   priority: number;
+  /** Lead photo; posts without one keep the drawn card and board thumbnail. */
+  featuredImage?: FeaturedImage;
+  /** People the post is about (schema.org `mentions`). */
+  people?: PostPerson[];
   body: Block[];
   faqs: { q: string; a: string }[];
 };

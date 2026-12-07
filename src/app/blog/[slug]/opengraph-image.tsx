@@ -2,11 +2,13 @@ import { ImageResponse } from "next/og";
 import { categoryLabel, getBlogPost } from "@/lib/blog";
 
 /**
- * A social card per post: the post's own headline on the academy's colours.
+ * A drawn social card for posts without a featured photo: the post's own
+ * headline on the academy's colours.
  *
- * Every other page shares one trophy photo. A guide shared on WhatsApp or
- * LinkedIn is the one place a unique, readable card changes whether it gets
- * opened, so posts get their own.
+ * Posts with a featured photo (the World Championship reviews) get no card
+ * here: `generateImageMetadata` returns nothing for them, so the page's own
+ * metadata shares the photo itself (a ~100 KB JPEG). A drawn card with the
+ * photo inside came out as an ~800 KB PNG, too big for WhatsApp's link preview.
  *
  * Edge, because the Node build of next/og resolves its bundled font through a
  * file URL that breaks on Windows paths. The route only reads post data, which
@@ -14,9 +16,20 @@ import { categoryLabel, getBlogPost } from "@/lib/blog";
  */
 export const runtime = "edge";
 
-export const alt = "Envision Chess Academy chess guide";
 export const size = { width: 1200, height: 630 };
 export const contentType = "image/png";
+
+/**
+ * One card per post without a photo, with its own alt text (a fixed `alt`
+ * export would label every post the same). Served at
+ * `/blog/<slug>/opengraph-image/card`.
+ */
+export function generateImageMetadata({ params }: { params: { slug: string } }) {
+  const post = getBlogPost(params.slug);
+  if (post?.featuredImage) return [];
+  const alt = post ? `${post.h1} - a chess guide from Envision Chess Academy` : "Chess guides from Envision Chess Academy";
+  return [{ id: "card", alt, size, contentType }];
+}
 
 export default function OpengraphImage({ params }: { params: { slug: string } }) {
   const post = getBlogPost(params.slug);

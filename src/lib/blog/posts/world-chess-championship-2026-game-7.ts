@@ -1,4 +1,5 @@
 import type { BlogPost } from "@/lib/blog/types";
+import { FIDE_PHOTO_CREDIT, WCC_2026_PLAYERS } from "@/lib/blog/wcc2026";
 
 /**
  * Round 7 review of the 2026 title match.
@@ -51,6 +52,14 @@ const post: BlogPost = {
     "chess-opening-principles-for-beginners",
   ],
   priority: 101,
+  featuredImage: {
+    src: "/blog/world-chess-championship-2026-game-7/featured.jpg",
+    width: 1200,
+    height: 630,
+    alt: "Javokhir Sindarov reaches across the board towards D. Gukesh in Game 7 of the World Chess Championship 2026.",
+    credit: FIDE_PHOTO_CREDIT,
+  },
+  people: WCC_2026_PLAYERS,
   body: [
     {
       type: "p",

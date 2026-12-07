@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import Image from "next/image";
 import Link from "next/link";
 import { ArrowRight, Clock3 } from "lucide-react";
 import { BlogViewsProvider, CardViewCount } from "@/components/blog/BlogViews";
@@ -44,11 +45,24 @@ function PostCard({ post, featured = false }: { post: BlogPost; featured?: boole
       href={blogHref(post.slug)}
       className={`group flex h-full overflow-hidden rounded-2xl border border-brand/10 bg-white shadow-lg shadow-brand-900/5 transition duration-300 hover:-translate-y-1 hover:border-brand/30 hover:shadow-xl hover:shadow-brand-900/10 ${featured ? "flex-col md:flex-row" : "flex-col"}`}
     >
-      <div className={`shrink-0 bg-brand-50 p-4 ${featured ? "md:w-[42%]" : ""}`}>
-        <div className="mx-auto max-w-[260px] overflow-hidden rounded-lg shadow-md shadow-brand-900/10">
-          <BoardSvg diagram={thumbnail(post)} decorative />
+      {post.featuredImage ? (
+        // The lead photo of the players, cropped to the card, instead of a board.
+        <div className={`relative shrink-0 overflow-hidden bg-brand-50 ${featured ? "aspect-[1200/630] md:aspect-auto md:min-h-[260px] md:w-[42%]" : "aspect-[1200/630]"}`}>
+          <Image
+            src={post.featuredImage.src}
+            alt={post.featuredImage.alt}
+            fill
+            sizes={featured ? "(min-width: 768px) 42vw, 100vw" : "(min-width: 1024px) 33vw, (min-width: 640px) 50vw, 100vw"}
+            className="object-cover transition duration-500 group-hover:scale-[1.03]"
+          />
         </div>
-      </div>
+      ) : (
+        <div className={`shrink-0 bg-brand-50 p-4 ${featured ? "md:w-[42%]" : ""}`}>
+          <div className="mx-auto max-w-[260px] overflow-hidden rounded-lg shadow-md shadow-brand-900/10">
+            <BoardSvg diagram={thumbnail(post)} decorative />
+          </div>
+        </div>
+      )}
       <div className={`flex flex-1 flex-col ${featured ? "p-6 sm:p-8" : "p-5"}`}>
         <p className="text-[10px] font-black uppercase tracking-[0.14em] text-brand">{categoryLabel(post.category)}</p>
         <Heading className={`mt-2 font-black leading-snug text-brand-900 group-hover:text-brand ${featured ? "text-2xl sm:text-3xl" : "text-lg"}`}>{post.h1}</Heading>

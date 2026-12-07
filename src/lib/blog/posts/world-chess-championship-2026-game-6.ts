@@ -1,4 +1,5 @@
 import type { BlogPost } from "@/lib/blog/types";
+import { FIDE_PHOTO_CREDIT, WCC_2026_PLAYERS } from "@/lib/blog/wcc2026";
 
 /**
  * Round 6 review of the 2026 title match, written on the rest day after it.
@@ -50,6 +51,14 @@ const post: BlogPost = {
     "chess-tactics-forks-pins-skewers",
   ],
   priority: 100,
+  featuredImage: {
+    src: "/blog/world-chess-championship-2026-game-6/featured.jpg",
+    width: 1200,
+    height: 630,
+    alt: "D. Gukesh and Javokhir Sindarov, chins on their hands, at the board in Game 6 of the World Chess Championship 2026.",
+    credit: FIDE_PHOTO_CREDIT,
+  },
+  people: WCC_2026_PLAYERS,
   body: [
     {
       type: "p",

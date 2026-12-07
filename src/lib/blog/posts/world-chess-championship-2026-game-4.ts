@@ -1,4 +1,5 @@
 import type { BlogPost } from "@/lib/blog/types";
+import { FIDE_PHOTO_CREDIT, WCC_2026_PLAYERS } from "@/lib/blog/wcc2026";
 
 /**
  * Round 4 review of the 2026 title match, written after Game 5 (the user asked
@@ -52,6 +53,14 @@ const post: BlogPost = {
     "chess-tactics-forks-pins-skewers",
   ],
   priority: 98.5,
+  featuredImage: {
+    src: "/blog/world-chess-championship-2026-game-4/featured.jpg",
+    width: 1200,
+    height: 630,
+    alt: "D. Gukesh studies the board while Javokhir Sindarov looks up in Game 4 of the World Chess Championship 2026.",
+    credit: FIDE_PHOTO_CREDIT,
+  },
+  people: WCC_2026_PLAYERS,
   body: [
     {
       type: "p",

@@ -1,4 +1,5 @@
 import type { BlogPost } from "@/lib/blog/types";
+import { FIDE_PHOTO_CREDIT, WCC_2026_PLAYERS } from "@/lib/blog/wcc2026";
 
 /**
  * Round 5 review of the 2026 title match: the first decisive game.
@@ -49,6 +50,14 @@ const post: BlogPost = {
     "world-chess-championship-2026-predictions",
   ],
   priority: 99,
+  featuredImage: {
+    src: "/blog/world-chess-championship-2026-game-5/featured.jpg",
+    width: 1200,
+    height: 630,
+    alt: "Javokhir Sindarov and D. Gukesh at the board in Game 5 of the World Chess Championship 2026.",
+    credit: FIDE_PHOTO_CREDIT,
+  },
+  people: WCC_2026_PLAYERS,
   body: [
     {
       type: "p",

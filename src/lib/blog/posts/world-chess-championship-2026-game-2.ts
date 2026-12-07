@@ -1,4 +1,5 @@
 import type { BlogPost } from "@/lib/blog/types";
+import { WCC_2026_PLAYERS } from "@/lib/blog/wcc2026";
 
 /**
  * Round 2 review of the 2026 title match, written the evening of Game 2.
@@ -49,6 +50,14 @@ const post: BlogPost = {
     "chess-opening-principles-for-beginners",
   ],
   priority: 97,
+  featuredImage: {
+    src: "/blog/world-chess-championship-2026-game-2/featured.jpg",
+    width: 1200,
+    height: 630,
+    alt: "D. Gukesh and Javokhir Sindarov deep in thought at the board in Game 2 of the World Chess Championship 2026.",
+    credit: "Photo: FIDE / Michal Walusza",
+  },
+  people: WCC_2026_PLAYERS,
   body: [
     {
       type: "p",

@@ -44,6 +44,7 @@ import worldChampionshipGame6 from "@/lib/blog/posts/world-chess-championship-20
 import worldChampionshipGame7 from "@/lib/blog/posts/world-chess-championship-2026-game-7";
 import worldChampionshipGame8 from "@/lib/blog/posts/world-chess-championship-2026-game-8";
 import worldChampionshipGame9 from "@/lib/blog/posts/world-chess-championship-2026-game-9";
+import worldChampionshipGame10 from "@/lib/blog/posts/world-chess-championship-2026-game-10";
 
 /**
  * Every published post. A post exists on the site, in the sitemap, on the blog
@@ -82,6 +83,7 @@ const ALL_POSTS: BlogPost[] = [
   worldChampionshipGame7,
   worldChampionshipGame8,
   worldChampionshipGame9,
+  worldChampionshipGame10,
   // City guides: each supports one city page (or, for online vs offline, all
   // of them) without targeting that page's own phrases.
   onlineVsOffline,

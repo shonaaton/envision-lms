@@ -1,4 +1,5 @@
 import type { BlogPost } from "@/lib/blog/types";
+import { FIDE_PHOTO_CREDIT, WCC_2026_PLAYERS } from "@/lib/blog/wcc2026";
 
 /**
  * Round 1 review of the 2026 title match, written the morning after Game 1.
@@ -49,6 +50,14 @@ const post: BlogPost = {
     "chess-opening-principles-for-beginners",
   ],
   priority: 96,
+  featuredImage: {
+    src: "/blog/world-chess-championship-2026-game-1/featured.jpg",
+    width: 1200,
+    height: 630,
+    alt: "Javokhir Sindarov and D. Gukesh shake hands across the board in Game 1 of the World Chess Championship 2026, watched by the arbiter.",
+    credit: FIDE_PHOTO_CREDIT,
+  },
+  people: WCC_2026_PLAYERS,
   body: [
     {
       type: "p",

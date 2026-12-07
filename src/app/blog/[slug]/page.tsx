@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import Image from "next/image";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ArrowRight, CalendarDays, Clock3, GraduationCap } from "lucide-react";
@@ -33,8 +34,12 @@ export function generateMetadata({ params }: { params: { slug: string } }): Meta
     type: "article",
     publishedTime: post.publishedAt,
     modifiedTime: post.updatedAt,
-    // The route's own `opengraph-image` draws a card for this post.
-    image: null,
+    // A post with a featured photo shares the photo itself; any other post
+    // gets the card its route's `opengraph-image` draws.
+    image: post.featuredImage
+      ? { url: post.featuredImage.src, width: post.featuredImage.width, height: post.featuredImage.height }
+      : null,
+    imageAlt: post.featuredImage ? `${post.featuredImage.alt} ${post.h1}.` : post.h1,
   });
 }
 
@@ -51,6 +56,27 @@ export default function BlogPostPage({ params }: { params: { slug: string } }) {
     return course ? [{ href: `/${course.slug}`, label: course.h1, detail: course.supportingHeading ?? course.keyword }] : [];
   });
 
+  const featured = post.featuredImage;
+  const images = [
+    ...(featured
+      ? [
+          {
+            "@type": "ImageObject",
+            "@id": `${url}#featured-image`,
+            url: absoluteUrl(featured.src),
+            contentUrl: absoluteUrl(featured.src),
+            width: featured.width,
+            height: featured.height,
+            caption: featured.alt,
+            creditText: featured.credit.replace(/^Photo:\s*/, ""),
+            copyrightNotice: featured.credit.replace(/^Photo:\s*/, ""),
+          },
+        ]
+      : []),
+    // Posts without a photo: the drawn card (see `generateImageMetadata` in ./opengraph-image.tsx).
+    ...(featured ? [] : [{ "@type": "ImageObject", url: `${url}/opengraph-image/card`, width: 1200, height: 630 }]),
+  ];
+
   const schema = [
     {
       "@context": "https://schema.org",
@@ -62,7 +88,8 @@ export default function BlogPostPage({ params }: { params: { slug: string } }) {
       url,
       mainEntityOfPage: { "@type": "WebPage", "@id": url },
       isPartOf: { "@id": WEBSITE_ID },
-      image: `${url}/opengraph-image`,
+      image: images,
+      ...(featured ? { thumbnailUrl: absoluteUrl(featured.src) } : {}),
       datePublished: post.publishedAt,
       dateModified: post.updatedAt,
       inLanguage: "en-IN",
@@ -71,6 +98,16 @@ export default function BlogPostPage({ params }: { params: { slug: string } }) {
       keywords: post.keywords.join(", "),
       articleSection: categoryLabel(post.category),
       about: { "@type": "Thing", name: "Chess" },
+      ...(post.people?.length
+        ? {
+            mentions: post.people.map((person) => ({
+              "@type": "Person",
+              name: person.name,
+              ...(person.alternateName ? { alternateName: person.alternateName } : {}),
+              sameAs: person.sameAs,
+            })),
+          }
+        : {}),
       author: organizationRef,
       publisher: organizationRef,
     },
@@ -114,6 +151,20 @@ export default function BlogPostPage({ params }: { params: { slug: string } }) {
             <PostViewCounter slug={post.slug} />
           </div>
           <ShareButtons url={url} title={post.h1} className="mt-6" />
+          {featured ? (
+            <figure className="mt-8">
+              <Image
+                src={featured.src}
+                width={featured.width}
+                height={featured.height}
+                alt={featured.alt}
+                priority
+                sizes="(min-width: 896px) 848px, 100vw"
+                className="h-auto w-full rounded-2xl border border-brand/10 shadow-xl shadow-brand-900/10"
+              />
+              <figcaption className="mt-2 text-xs leading-5 text-brand-900/60">{featured.credit}</figcaption>
+            </figure>
+          ) : null}
         </div>
       </header>
 

@@ -1,4 +1,5 @@
 import type { BlogPost } from "@/lib/blog/types";
+import { FIDE_PHOTO_CREDIT, WCC_2026_PLAYERS } from "@/lib/blog/wcc2026";
 
 /**
  * Introductory guide to the 2026 title match, written for students and their
@@ -32,9 +33,10 @@ const post: BlogPost = {
   excerpt:
     "India's D. Gukesh defends his title against Uzbekistan's Javokhir Sindarov in Geneva from 24 November. Here is who they are, how the match works, when to watch in India and what to look for.",
   publishedAt: "2026-11-23",
-  updatedAt: "2026-12-05",
+  updatedAt: "2026-12-07",
   relatedCourses: ["beginner-chess-course", "intermediate-chess-course", "semi-pro-chess-course"],
   relatedPosts: [
+    "world-chess-championship-2026-game-10",
     "world-chess-championship-2026-game-9",
     "world-chess-championship-2026-game-8",
     "world-chess-championship-2026-game-7",
@@ -51,6 +53,14 @@ const post: BlogPost = {
     "chess-opening-principles-for-beginners",
   ],
   priority: 95,
+  featuredImage: {
+    src: "/blog/fide-world-chess-championship-2026/featured.jpg",
+    width: 1200,
+    height: 630,
+    alt: "Javokhir Sindarov and D. Gukesh at the board on the stage of the FIDE World Chess Championship 2026 in Geneva, under the flags of Uzbekistan, India, FIDE and Switzerland.",
+    credit: FIDE_PHOTO_CREDIT,
+  },
+  people: WCC_2026_PLAYERS,
   body: [
     {
       type: "p",
@@ -62,7 +72,7 @@ const post: BlogPost = {
     },
     {
       type: "p",
-      text: "**Update, 5 December:** Sindarov leads **5½–3½** after nine games. Games 1 to 4 were drawn, Sindarov won Games 5 and 6, and Games 7, 8 and 9 were drawn. Read our [Game 9 review](/blog/world-chess-championship-2026-game-9), [Game 8 review](/blog/world-chess-championship-2026-game-8), [Game 7 review](/blog/world-chess-championship-2026-game-7), [Game 6 review](/blog/world-chess-championship-2026-game-6) and [Game 5 review](/blog/world-chess-championship-2026-game-5) for how it happened, and our [Game 1](/blog/world-chess-championship-2026-game-1), [Game 2](/blog/world-chess-championship-2026-game-2), [Game 3](/blog/world-chess-championship-2026-game-3) and [Game 4](/blog/world-chess-championship-2026-game-4) reviews for the earlier rounds.",
+      text: "**Update, 7 December:** Sindarov leads **6–4** after ten games and needs 1½ points from the last four. Games 1 to 4 were drawn, Sindarov won Games 5 and 6, and Games 7 to 10 were drawn. Read our [Game 10 review](/blog/world-chess-championship-2026-game-10), [Game 9 review](/blog/world-chess-championship-2026-game-9), [Game 8 review](/blog/world-chess-championship-2026-game-8), [Game 7 review](/blog/world-chess-championship-2026-game-7), [Game 6 review](/blog/world-chess-championship-2026-game-6) and [Game 5 review](/blog/world-chess-championship-2026-game-5) for how it happened, and our [Game 1](/blog/world-chess-championship-2026-game-1), [Game 2](/blog/world-chess-championship-2026-game-2), [Game 3](/blog/world-chess-championship-2026-game-3) and [Game 4](/blog/world-chess-championship-2026-game-4) reviews for the earlier rounds.",
     },
     {
       type: "callout",

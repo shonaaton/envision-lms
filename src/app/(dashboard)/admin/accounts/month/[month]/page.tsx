@@ -134,7 +134,9 @@ export default async function MonthDetailPage({ params }: { params: Promise<{ mo
               total={m.revenue.bankNotInPortal}
               note={
                 data.bankVsPortal
-                  ? `Student fees into HDFC ${rupees(data.bankVsPortal.bank)} against portal bills paid into the bank ${rupees(data.bankVsPortal.portal)}, ${
+                  ? `Student fees into HDFC ${rupees(data.bankVsPortal.bank)}${
+                      data.bankVsPortal.gatewayFees ? ` plus ${rupees(data.bankVsPortal.gatewayFees)} Razorpay fees kept before settlement (booked as a cost)` : ""
+                    } against portal bills paid into the bank ${rupees(data.bankVsPortal.portal)}, ${
                       data.bankVsPortal.notInPortal !== m.revenue.bankNotInPortal
                         ? ` (${rupees(data.bankVsPortal.notInPortal)}), less ${rupees(data.bankVsPortal.notInPortal - m.revenue.bankNotInPortal)} GST paid beyond the portal's GST bills`
                         : ""

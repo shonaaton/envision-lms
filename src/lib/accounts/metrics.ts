@@ -152,6 +152,19 @@ export function grossFromNetPayout(net: number) {
   return Math.round(net / (1 - TDS_RATE));
 }
 
+/**
+ * What a month's "Correction to the HDFC statement" adds to the portal's
+ * bank-paid bills so fees equal what students actually paid.
+ *
+ * Razorpay keeps its fee before it settles, so the statement shows fees net of
+ * it. Those fees are booked as their own cost (`gateway_fees` entries with no
+ * bank row), so they are added back here: otherwise the P&L would lose them
+ * twice, once inside revenue and once as the cost (user, 2026-12-08).
+ */
+export function statementFeeCorrection(bankFeeCredits: number, gatewayFeesKept: number, portalIntoBank: number) {
+  return bankFeeCredits + gatewayFeesKept - portalIntoBank;
+}
+
 function addInto(target: Record<string, number>, source: Record<string, number>) {
   for (const [key, value] of Object.entries(source)) target[key] = (target[key] || 0) + (Number(value) || 0);
 }

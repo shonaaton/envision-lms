@@ -9,6 +9,7 @@ import {
   growthOf,
   monthsBetween,
   lastFullStatementMonth,
+  statementFeeCorrection,
   tdsOn,
   type MonthInputs,
 } from "@/lib/accounts/metrics";
@@ -206,5 +207,20 @@ describe("GST on fees the portal never billed", () => {
     ]).months;
     expect(august.revenue.bankNotInPortal).toBe(-15_900_00);
     expect(august.gstCollected).toBe(19_312_00);
+  });
+
+  it("adds Razorpay fees kept before settlement back, so the fee is a cost once and revenue is what students paid", () => {
+    // Advik paid 2,500; Razorpay kept 59 and settled 2,441 into HDFC.
+    const correction = statementFeeCorrection(2_441_00, 59_00, 2_500_00);
+    expect(correction).toBe(0);
+    const [m] = computeAccounts([
+      month("2026-10", { portalGstGross: 2_500_00, bankFeesNotInPortal: correction, ledgerExpense: { gateway_fees: 59_00 } }),
+    ]).months;
+    expect(m.revenue.bankNotInPortal).toBe(0);
+    expect(m.cost.total).toBe(59_00);
+  });
+
+  it("leaves the correction as bank minus portal when no gateway fee was booked", () => {
+    expect(statementFeeCorrection(10_000_00, 0, 9_000_00)).toBe(1_000_00);
   });
 });

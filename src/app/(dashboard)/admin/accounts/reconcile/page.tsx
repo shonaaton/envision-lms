@@ -86,7 +86,7 @@ export default async function ReconcilePage({ searchParams }: { searchParams?: P
       label: "Correction to the HDFC statement (P&L)",
       value: (r) => r.notInPortal,
       strong: true,
-      note: "Bank minus portal for months a statement fully covers - what the P&L adds so bank fees equal the statement, before taking out GST",
+      note: "Bank minus portal for months a statement fully covers - what the P&L adds so bank fees equal the statement plus the Razorpay fees kept before settlement (booked as a cost), before taking out GST",
     },
     { label: "Other money in: owner, loans, refunds", value: (r) => r.bank.nonPl + r.bank.otherIncome },
     { label: "Not classified yet", value: (r) => r.bank.unclassified, flag: (r) => r.bank.unclassified > 0 },

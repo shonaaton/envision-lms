@@ -14,6 +14,7 @@ import {
   emptyMonthInputs,
   monthsBetween,
   lastFullStatementMonth,
+  statementFeeCorrection,
   type AccountsReport,
   type MonthInputs,
 } from "@/lib/accounts/metrics";
@@ -196,7 +197,8 @@ async function portalRevenue(range: AccountsRange) {
  * For a month the uploaded statements fully cover, `notInPortal` is the
  * statement's fee credits minus the portal bills paid into the bank that
  * month, so the portal's bank-paid bills plus this line equal exactly what the
- * statement received. Nothing carries over between months. A month the
+ * statement received - plus the Razorpay fees kept before settlement, which
+ * are booked as their own cost (see `statementFeeCorrection`). Nothing carries over between months. A month the
  * statements do not reach (or reach only part of) keeps the portal's figure.
  *
  * A fee credit counts once the admin accepts it, or while it is still waiting
@@ -207,7 +209,7 @@ export async function bankFeesNotInPortal(lastMonth: string) {
   const allMonths = monthsBetween(ACCOUNTS_START_MONTH, lastMonth);
   const start = monthBounds(allMonths[0]).start;
   const end = monthBounds(lastMonth).end;
-  const [receipts, statementMonths, lastImport, invoices, cashFees]: any[] = await Promise.all([
+  const [receipts, statementMonths, lastImport, invoices, cashFees, gatewayKept]: any[] = await Promise.all([
     BankTransaction.aggregate([
       {
         $match: {
@@ -222,7 +224,14 @@ export async function bankFeesNotInPortal(lastMonth: string) {
     BankStatementImport.findOne({ periodTo: { $ne: null } }).sort({ periodTo: -1 }).select("periodTo").lean(),
     Invoice.find({ status: "paid", paidAt: { $gte: start, $lte: end } }).select(`paidAt totalAmount paymentTransactions.mode ${PORTAL_FEE_FIELDS}`).lean(),
     AccountEntry.find({ voidedAt: null, category: "portal_cash_fee" }).select("invoices").lean(),
+    // Gateway fees kept before settlement: booked by hand, not from a bank
+    // debit. A fee the bank itself charged is its own debit row and stays out.
+    AccountEntry.aggregate([
+      { $match: { voidedAt: null, category: "gateway_fees", bankTransaction: null, month: { $in: allMonths } } },
+      { $group: { _id: "$month", total: { $sum: "$amount" } } },
+    ]),
   ]);
+  const gateway = new Map((gatewayKept as any[]).map((row: any) => [row._id, Number(row.total || 0)]));
   const cashFeeBills = new Set((cashFees as any[]).flatMap((entry: any) => (entry.invoices || []).map(idOf)));
   const portalBank: Record<string, number> = {};
   for (const invoice of invoices as any[]) {
@@ -234,11 +243,11 @@ export async function bankFeesNotInPortal(lastMonth: string) {
   const bank = new Map((receipts as any[]).map((row: any) => [row._id, Number(row.total || 0)]));
   const lastFull = lastImport?.periodTo ? lastFullStatementMonth(academyDateKey(new Date(lastImport.periodTo))) : "";
   const covered = new Set((statementMonths as string[]).filter((month) => lastFull && month <= lastFull));
-  const out: Record<string, { bank: number; portal: number; notInPortal: number }> = {};
+  const out: Record<string, { bank: number; gatewayFees: number; portal: number; notInPortal: number }> = {};
   for (const month of allMonths) {
     if (!covered.has(month)) continue;
-    const row = { bank: Number(bank.get(month) || 0), portal: portalBank[month] || 0 };
-    out[month] = { ...row, notInPortal: row.bank - row.portal };
+    const row = { bank: Number(bank.get(month) || 0), gatewayFees: gateway.get(month) || 0, portal: portalBank[month] || 0 };
+    out[month] = { ...row, notInPortal: statementFeeCorrection(row.bank, row.gatewayFees, row.portal) };
   }
   return out;
 }

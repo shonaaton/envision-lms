@@ -894,15 +894,110 @@ function NurturePanel({ row, nurtureAction }: Pick<Shared, "nurtureAction"> & { 
   );
 }
 
-/** Calls, reminders, where the lead came from, its history and the note box: the sheet's expanded row and the card's open panel. */
-function LeadDetails({ row, shared }: { row: DemoLeadSheetRow; shared: Shared }) {
-  const { canManage, addNote } = shared;
+type CallEntry = DemoLeadSheetRow["log"][number];
+
+/** A logged call's remarks: the entry's text minus its first line (the outcome). */
+function callRemarks(entry: CallEntry) {
+  const [, ...remarks] = entry.text.split("\n");
+  return remarks.join("\n").trim();
+}
+
+/**
+ * Every call made to the lead, newest first, numbered from the first call
+ * (2026-12-08, user: "the calls should have a tab that lists all the calls").
+ */
+function CallsList({ row }: { row: DemoLeadSheetRow }) {
+  const calls = row.log.filter((entry) => entry.kind === "call");
+  const pickedUp = calls.filter((entry) => entry.outcome === "picked_up").length;
+  const missed = calls.filter((entry) => entry.outcome === "missed").length;
   return (
-    <div className="max-w-3xl space-y-3">
-      <details className="rounded-lg border border-slate-200 bg-white p-3">
-        <summary className="cursor-pointer text-xs font-bold text-brand">Copy individual details</summary>
-        <dl className="mt-3 grid gap-3 text-xs sm:grid-cols-2">
-          {leadCopyFields(row, shared.stages, shared.seesAll).map(({ label, value }, index) => (
+    <section className="rounded-xl border border-slate-200 bg-white">
+      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 px-3 py-2.5">
+        <p className="text-[10px] font-black uppercase tracking-[0.08em] text-slate-500">All calls ({calls.length})</p>
+        {calls.length ? (
+          <div className="flex gap-1.5 text-[11px] font-black">
+            <span className="rounded-full bg-emerald-100 px-2 py-0.5 text-emerald-800">{pickedUp} picked up</span>
+            <span className="rounded-full bg-rose-100 px-2 py-0.5 text-rose-800">{missed} missed</span>
+          </div>
+        ) : null}
+      </div>
+      {calls.length ? (
+        <ol className="divide-y divide-slate-100">
+          {calls.map((entry, index) => {
+            const remarks = callRemarks(entry);
+            return (
+              <li key={index} className="flex gap-3 px-3 py-2.5">
+                <span className="mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-slate-100 text-[11px] font-black text-slate-600">
+                  {calls.length - index}
+                </span>
+                <div className="min-w-0 flex-1">
+                  <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
+                    <OutcomeBadge outcome={entry.outcome} label={entry.outcome === "picked_up" ? "Picked up" : "Missed"} />
+                    <span className="text-xs font-bold text-slate-800">{entry.at}</span>
+                    <span className="text-xs text-slate-500">by {entry.byName || "System"}</span>
+                  </div>
+                  {remarks ? (
+                    <p className="mt-1 whitespace-pre-line break-words text-sm leading-5 text-slate-900">{remarks}</p>
+                  ) : (
+                    <p className="mt-0.5 text-xs text-slate-400">No remarks</p>
+                  )}
+                </div>
+              </li>
+            );
+          })}
+        </ol>
+      ) : (
+        <p className="px-3 py-6 text-center text-sm text-slate-500">No calls logged yet. Press Picked up or Missed after each call.</p>
+      )}
+    </section>
+  );
+}
+
+function NoteForm({ row, addNote }: Pick<Shared, "addNote"> & { row: DemoLeadSheetRow }) {
+  return (
+    <form key={row.noteCount} action={addNote} className="flex flex-col gap-2 rounded-xl border border-slate-200 bg-white p-3 sm:flex-row sm:items-end">
+      <input type="hidden" name="lead" value={row.id} />
+      <textarea
+        name="note"
+        required
+        maxLength={1000}
+        rows={2}
+        aria-label={`Note about ${row.name}`}
+        placeholder="A note without a call (WhatsApp chat, a message from the family)"
+        className="min-w-0 flex-1 rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm text-slate-950 outline-none focus:border-brand"
+      />
+      <button className="btn-outline h-10 text-xs">Add note</button>
+    </form>
+  );
+}
+
+function HistoryList({ row }: { row: DemoLeadSheetRow }) {
+  if (!row.log.length) return <p className="rounded-xl border border-slate-200 bg-white px-3 py-6 text-center text-sm text-slate-500">Nothing logged yet.</p>;
+  return (
+    <ul className="divide-y divide-slate-100 rounded-xl border border-slate-200 bg-white">
+      {row.log.map((entry, at) => (
+        <li key={at} className="px-3 py-2">
+          <ul>
+            <LogEntry entry={entry} />
+          </ul>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+function CopyDetails({ row, shared }: { row: DemoLeadSheetRow; shared: Shared }) {
+  return (
+    <section className="rounded-xl border border-slate-200 bg-white p-3">
+      <div className="mb-2 flex items-center justify-between gap-2">
+        <p className="text-[10px] font-black uppercase tracking-[0.08em] text-slate-500">Lead details</p>
+        <LeadCopyButton text={leadCopyText(row, shared.stages, shared.seesAll)} label={`Copy all details for ${row.name}`} caption="Copy all" />
+      </div>
+      <dl className="grid gap-x-4 gap-y-2.5 text-xs sm:grid-cols-2">
+        {leadCopyFields(row, shared.stages, shared.seesAll)
+          // Calls and history have their own tabs.
+          .filter(({ label }) => label !== "History (newest first)")
+          .map(({ label, value }, index) => (
             <div key={`${label}-${index}`} className="flex items-start gap-2">
               <div className="min-w-0 flex-1">
                 <dt className="font-semibold text-slate-500">{label}</dt>
@@ -911,67 +1006,12 @@ function LeadDetails({ row, shared }: { row: DemoLeadSheetRow; shared: Shared })
               <LeadCopyButton text={value} label={`Copy ${label.toLowerCase()} for ${row.name}`} compact />
             </div>
           ))}
-        </dl>
-      </details>
-      {canManage ? <EditDetailsPanel row={row} editLead={shared.editLead} editOptions={shared.editOptions} /> : null}
-      {canManage ? <WhatsAppPanel row={row} sendWhatsApp={shared.sendWhatsApp} /> : null}
-      {canManage ? <NurturePanel row={row} nurtureAction={shared.nurtureAction} /> : null}
-      {canManage ? (
-        <div className="grid gap-3 lg:grid-cols-2">
-          <CallLogForm row={row} logCall={shared.logCall} />
-          <ReminderPanel
-            row={row}
-            setReminder={shared.setReminder}
-            cancelReminder={shared.cancelReminder}
-            reminderMin={shared.reminderMin}
-            reminderPresets={shared.reminderPresets}
-          />
-        </div>
-      ) : null}
-
-      {row.source.details.length ? (
-        <dl className="grid gap-x-6 gap-y-1 rounded-lg border border-slate-200 bg-white p-3 text-xs sm:grid-cols-2">
-          <div className="font-black text-slate-700 sm:col-span-2">Where this lead came from: {row.source.headline}</div>
-          {row.source.details.map((item) => (
-            <div key={item.label} className="flex gap-2">
-              <dt className="shrink-0 font-semibold text-slate-500">{item.label}</dt>
-              <dd className="break-all text-slate-900">{item.value}</dd>
-            </div>
-          ))}
-        </dl>
-      ) : null}
-
-      <div>
-        <p className={SECTION_LABEL}>History, newest first</p>
-        {row.log.length ? (
-          <ul className="space-y-2">
-            {row.log.map((entry, at) => (
-              <LogEntry key={at} entry={entry} />
-            ))}
-          </ul>
-        ) : (
-          <p className="text-sm text-slate-500">Nothing logged yet.</p>
-        )}
-      </div>
-
-      {canManage ? (
-        <form key={row.noteCount} action={addNote} className="flex flex-wrap items-end gap-2">
-          <input type="hidden" name="lead" value={row.id} />
-          <textarea
-            name="note"
-            required
-            maxLength={1000}
-            rows={2}
-            aria-label={`Note about ${row.name}`}
-            placeholder="A note without a call (WhatsApp chat, a message from the family)"
-            className="min-w-[14rem] flex-1 rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm text-slate-950 outline-none focus:border-brand"
-          />
-          <button className="btn-outline text-xs">Add note</button>
-        </form>
-      ) : null}
-    </div>
+      </dl>
+    </section>
   );
 }
+
+type DetailsTab = "calls" | "whatsapp" | "history" | "details";
 
 const detailsLabel = (row: DemoLeadSheetRow) => {
   const count = row.callCount + row.noteCount;
@@ -979,8 +1019,18 @@ const detailsLabel = (row: DemoLeadSheetRow) => {
   return count ? `Details & calls (${count})` : "Details & calls";
 };
 
-/** "Details & calls" opens as a pop-up over the sheet (2026-11-23, user request) instead of an inline row. */
+/**
+ * "Details & calls" pop-up (2026-11-23), split into tabs on 2026-12-08 after
+ * the one long scroll proved hard to use: Calls (log a call, call-backs and
+ * every call made), WhatsApp, History and Details. Full screen on phones, a
+ * fixed-height window with its own scroll on computers, so the header with the
+ * Call and WhatsApp buttons never scrolls away.
+ */
 function LeadDetailsModal({ row, shared, onClose }: { row: DemoLeadSheetRow; shared: Shared; onClose: () => void }) {
+  const { canManage } = shared;
+  const [tab, setTab] = useState<DetailsTab>(canManage ? "calls" : "history");
+  const body = useRef<HTMLDivElement>(null);
+
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
       if (event.key === "Escape") onClose();
@@ -994,39 +1044,167 @@ function LeadDetailsModal({ row, shared, onClose }: { row: DemoLeadSheetRow; sha
     };
   }, [onClose]);
 
+  useEffect(() => {
+    body.current?.scrollTo({ top: 0 });
+  }, [tab]);
+
+  const stageLabel = shared.stages.find((stage) => stage.value === row.stage)?.label || row.stage;
+  const next = row.reminders[0];
+  const tabs: Array<{ id: DetailsTab; label: string; count?: number }> = [
+    { id: "calls", label: "Calls", count: row.callCount },
+    ...(canManage ? [{ id: "whatsapp" as const, label: "WhatsApp" }] : []),
+    { id: "history", label: "History", count: row.log.length },
+    { id: "details", label: "Details" },
+  ];
+
   return (
     <div
-      className="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-slate-950/45 p-2 backdrop-blur-sm sm:p-4"
+      className="fixed inset-0 z-50 flex items-stretch justify-center bg-slate-950/45 backdrop-blur-sm sm:items-center sm:p-4"
       onMouseDown={(event) => event.target === event.currentTarget && onClose()}
     >
       <div
         role="dialog"
         aria-modal="true"
         aria-labelledby={`lead-details-${row.id}`}
-        className="my-4 w-full max-w-3xl rounded-2xl border border-brand/10 bg-slate-50 shadow-2xl sm:my-10"
+        className="flex h-[100dvh] w-full flex-col overflow-hidden bg-slate-50 shadow-2xl sm:h-[min(92vh,900px)] sm:max-w-5xl sm:rounded-2xl sm:border sm:border-brand/10"
       >
-        <div className="sticky top-0 z-10 flex items-start justify-between gap-3 rounded-t-2xl border-b border-slate-200 bg-white px-4 py-3 sm:px-5">
-          <div className="min-w-0">
-            <h2 id={`lead-details-${row.id}`} className="break-words text-lg font-black text-slate-950">{row.name}</h2>
-            <p className="mt-0.5 flex flex-wrap items-center gap-x-2 text-xs text-slate-600">
-              <span className="font-bold text-slate-800">{row.phoneLabel}</span>
-              <span>{row.childName ? `${row.childName}, ` : ""}{row.age} · {row.level}</span>
-            </p>
-            {row.tier ? (
-              <div className="mt-1.5">
-                <IntentSummary row={row} />
-              </div>
-            ) : null}
-            <div className="mt-1.5">
-              <CallSummary row={row} />
+        {/* Header: who, how to reach them, where things stand. Kept short so phones see the tab below it. */}
+        <header className="shrink-0 border-b border-slate-200 bg-white px-3 pb-0 pt-2.5 sm:px-5 sm:pt-3">
+          <div className="flex items-start gap-2">
+            <div className="min-w-0 flex-1">
+              <h2 id={`lead-details-${row.id}`} className="break-words text-base font-black leading-tight text-slate-950 sm:text-lg">{row.name}</h2>
+              <p className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-slate-600">
+                <span className="font-bold text-slate-800">{row.phoneLabel}</span>
+                <span>{row.childName ? `${row.childName}, ` : ""}{row.age} · {row.level}</span>
+                {row.localTime ? <LocalTime info={row.localTime} /> : null}
+              </p>
             </div>
+            <a
+              href={row.telHref}
+              aria-label={`Call ${row.name}`}
+              className="flex h-10 shrink-0 items-center justify-center gap-1.5 rounded-lg border border-brand/30 bg-brand/5 px-3 text-sm font-black text-brand hover:bg-brand/10"
+            >
+              <Phone size={17} aria-hidden="true" /> <span className="hidden sm:inline">Call</span>
+            </a>
+            {row.whatsappHref ? (
+              <a
+                href={row.whatsappHref}
+                target="_blank"
+                rel="noreferrer"
+                aria-label={`WhatsApp ${row.name}`}
+                className="flex h-10 shrink-0 items-center justify-center gap-1.5 rounded-lg border border-emerald-200 bg-emerald-50 px-3 text-sm font-black text-emerald-800 hover:bg-emerald-100"
+              >
+                <MessageCircle size={17} aria-hidden="true" /> <span className="hidden sm:inline">WhatsApp</span>
+              </a>
+            ) : null}
+            <button type="button" onClick={onClose} className="-mr-1 flex h-10 w-10 shrink-0 items-center justify-center rounded-lg text-slate-500 hover:bg-slate-100" aria-label="Close">
+              <X size={20} />
+            </button>
           </div>
-          <button type="button" onClick={onClose} className="rounded-lg p-1.5 text-slate-500 hover:bg-slate-100" aria-label="Close">
-            <X size={18} />
-          </button>
-        </div>
-        <div className="p-4 sm:p-5">
-          <LeadDetails row={row} shared={shared} />
+
+          <div className="mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-[11px]">
+            <span className={`rounded-full px-2 py-0.5 font-black uppercase tracking-[0.04em] ${STAGE_STYLES[row.stage] || "bg-slate-100 text-slate-700"}`}>{stageLabel}</span>
+            {row.tier ? <span className={`rounded-full px-2 py-0.5 font-black uppercase tracking-[0.04em] ${TIER_STYLES[row.tier] || "bg-slate-100"}`}>{row.tierLabel}</span> : null}
+            {row.urgent ? <span className="rounded-full bg-rose-100 px-2 py-0.5 font-black uppercase tracking-[0.04em] text-rose-800">Urgent</span> : null}
+            {row.lastCall ? (
+              <span className="flex items-center gap-1 text-slate-600">
+                <OutcomeBadge outcome={row.lastCall.outcome} label={row.lastCall.label} /> {row.lastCall.at}
+              </span>
+            ) : (
+              <span className="text-slate-400">No call logged</span>
+            )}
+            {next ? (
+              <span className={`flex items-center gap-1 font-semibold ${next.status === "sent" ? "text-rose-700" : "text-amber-800"}`}>
+                <AlarmClock size={12} aria-hidden="true" />
+                {next.status === "sent" ? `Call-back due (${next.dueLabel})` : `Call-back ${next.dueLabel}`}
+              </span>
+            ) : null}
+          </div>
+
+          <nav role="tablist" aria-label="Lead sections" className="-mx-3 mt-1 flex overflow-x-auto px-1 sm:-mx-5 sm:px-3">
+            {tabs.map((item) => (
+              <button
+                key={item.id}
+                type="button"
+                role="tab"
+                aria-selected={tab === item.id}
+                onClick={() => setTab(item.id)}
+                className={`flex shrink-0 items-center gap-1.5 border-b-2 px-3 py-2.5 text-sm font-black transition-colors ${
+                  tab === item.id ? "border-brand text-brand" : "border-transparent text-slate-500 hover:text-slate-800"
+                }`}
+              >
+                {item.label}
+                {item.count ? (
+                  <span className={`rounded-full px-1.5 text-[10px] ${tab === item.id ? "bg-brand text-white" : "bg-slate-100 text-slate-600"}`}>{item.count}</span>
+                ) : null}
+              </button>
+            ))}
+          </nav>
+        </header>
+
+        <div ref={body} role="tabpanel" className="min-h-0 flex-1 overflow-y-auto overscroll-contain p-3 sm:p-5">
+          {tab === "calls" ? (
+            // Phones: log a call, then every call, then call-backs. Computers: the call list fills the right column.
+            <div className="grid gap-3 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.15fr)] lg:items-start">
+              {canManage ? (
+                <div className="lg:col-start-1 lg:row-start-1">
+                  <CallLogForm row={row} logCall={shared.logCall} />
+                </div>
+              ) : null}
+              <div className={canManage ? "lg:col-start-2 lg:row-span-2 lg:row-start-1" : "lg:col-span-2"}>
+                <CallsList row={row} />
+              </div>
+              {canManage ? (
+                <div className="lg:col-start-1 lg:row-start-2">
+                  <ReminderPanel
+                    row={row}
+                    setReminder={shared.setReminder}
+                    cancelReminder={shared.cancelReminder}
+                    reminderMin={shared.reminderMin}
+                    reminderPresets={shared.reminderPresets}
+                  />
+                </div>
+              ) : null}
+            </div>
+          ) : null}
+
+          {tab === "whatsapp" && canManage ? (
+            <div className="grid gap-3 lg:grid-cols-2 lg:items-start">
+              <WhatsAppPanel row={row} sendWhatsApp={shared.sendWhatsApp} />
+              <NurturePanel row={row} nurtureAction={shared.nurtureAction} />
+            </div>
+          ) : null}
+
+          {tab === "history" ? (
+            <div className="space-y-3">
+              {canManage ? <NoteForm row={row} addNote={shared.addNote} /> : null}
+              <HistoryList row={row} />
+            </div>
+          ) : null}
+
+          {tab === "details" ? (
+            <div className="space-y-3">
+              {canManage ? <EditDetailsPanel row={row} editLead={shared.editLead} editOptions={shared.editOptions} /> : null}
+              {row.tier ? (
+                <section className="rounded-xl border border-slate-200 bg-white p-3">
+                  <p className={SECTION_LABEL}>Assessment answers</p>
+                  <IntentSummary row={row} />
+                </section>
+              ) : null}
+              <CopyDetails row={row} shared={shared} />
+              {row.source.details.length ? (
+                <dl className="grid gap-x-6 gap-y-1 rounded-xl border border-slate-200 bg-white p-3 text-xs sm:grid-cols-2">
+                  <div className="font-black text-slate-700 sm:col-span-2">Where this lead came from: {row.source.headline}</div>
+                  {row.source.details.map((item) => (
+                    <div key={item.label} className="flex gap-2">
+                      <dt className="shrink-0 font-semibold text-slate-500">{item.label}</dt>
+                      <dd className="break-all text-slate-900">{item.value}</dd>
+                    </div>
+                  ))}
+                </dl>
+              ) : null}
+            </div>
+          ) : null}
         </div>
       </div>
     </div>
@@ -1268,7 +1446,7 @@ export function DemoLeadsSheet({ rows, initialOpen = null, ...shared }: Props) {
           </tbody>
         </table>
       </div>
-      {openRow ? <LeadDetailsModal row={openRow} shared={shared} onClose={closeDetails} /> : null}
+      {openRow ? <LeadDetailsModal key={openRow.id} row={openRow} shared={shared} onClose={closeDetails} /> : null}
     </>
   );
 }

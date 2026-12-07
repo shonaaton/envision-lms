@@ -30,10 +30,6 @@ const TournamentSchema = new Schema(
     drawStreakLimit: { type: Number, default: 2 },
     chatEnabled: { type: Boolean, default: false },
     lateJoiningAllowed: { type: Boolean, default: true },
-    /** "Bots play": the house players join this event (lib/tournament/bots). */
-    bots: {
-      enabled: { type: Boolean, default: true },
-    },
     entryRestrictions: { type: String, default: "" },
     pausedByAdmin: { type: Boolean, default: false, index: true },
     pairingLock: {
@@ -113,8 +109,6 @@ const TournamentSchema = new Schema(
       registrationKey: { type: String, select: false },
       entryCode: String,
       joinedAt: { type: Date, default: Date.now },
-      /** Set on the academy's house players (lib/tournament/bots/roster.ts). */
-      botId: String,
     }],
     chatMessages: [
       {

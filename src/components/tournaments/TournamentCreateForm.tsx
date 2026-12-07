@@ -36,7 +36,6 @@ type Draft = {
   arenaStreaks: boolean;
   chatEnabled: boolean;
   lateJoiningAllowed: boolean;
-  botsEnabled: boolean;
   entryRestrictions: string;
   startDate: string;
   startTime: string;
@@ -188,7 +187,6 @@ export default function TournamentCreateForm({
     arenaStreaks: true,
     chatEnabled: false,
     lateJoiningAllowed: true,
-    botsEnabled: true,
     entryRestrictions: "",
     startDate: "",
     startTime: "",
@@ -443,12 +441,6 @@ export default function TournamentCreateForm({
               <select value={draft.lateJoiningAllowed ? "yes" : "no"} onChange={(event) => update("lateJoiningAllowed", event.target.value === "yes")} className={textInputClass()}>
                 <option value="yes">Allowed</option>
                 <option value="no">Not allowed</option>
-              </select>
-            </Field>
-            <Field label="Bots play" description="The academy's house players join this event, and a standby steps in when a student would sit out. Turn off for a prize event.">
-              <select value={draft.botsEnabled ? "yes" : "no"} onChange={(event) => update("botsEnabled", event.target.value === "yes")} className={textInputClass()}>
-                <option value="yes">Yes</option>
-                <option value="no">No</option>
               </select>
             </Field>
             <Field label="Entry Restrictions" description="Optional text shown on tournament cards and invite pages.">

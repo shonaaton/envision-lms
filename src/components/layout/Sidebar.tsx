@@ -14,7 +14,6 @@ import {
   Bell,
   BookOpen,
   BookOpenCheck,
-  Bot,
   Briefcase,
   CalendarDays,
   CalendarOff,
@@ -289,7 +288,6 @@ const sections: NavSection[] = [
     items: [
       { href: "/admin/achievements", label: "Achievements", icon: Trophy, featureKey: "achievements" },
       { href: "/admin/activity-tracker", label: "Activity Tracker", icon: ActivitySquare, featureKey: "activityTracker" },
-      { href: "/admin/tournament-bots", label: "Tournament Bots", icon: Bot, roles: ["admin"] },
     ],
   },
   {

@@ -45,11 +45,6 @@ import { pairSwissRound, swissHistoriesFromGames, type SwissPlayer } from "@/lib
 import { noShowOutcome } from "@/lib/tournament/firstMove";
 import { presentPlayerKeys } from "@/lib/tournament/presence";
 import { forgetTournamentHotPath } from "@/lib/tournament/hotPath";
-import { botsInTournament, removedPlayerKeys } from "@/lib/tournament/bots/keys";
-import { botDisplayName, botsAllowedIn, botUsername } from "@/lib/tournament/bots/control";
-import { arenaPoolIncludes, standbyArenaMatches, swissBotField } from "@/lib/tournament/bots/pairingRules";
-import { STANDBY_BOTS, type BotProfile } from "@/lib/tournament/bots/roster";
-import { ringBotTurn } from "@/lib/tournament/bots/turnHook";
 import {
   emitGameEnded,
   emitGameMove,
@@ -159,12 +154,7 @@ export function getTournamentPlayers(tournament: TournamentLike): TournamentPlay
 
 export function countAvailableTournamentPlayers(tournament: TournamentLike) {
   const states = participantStateMap(tournament);
-  // Bots that may not play right now do not make an event startable.
-  const bots = botsInTournament(tournament);
-  const botsAllowed = botsAllowedIn(tournament);
-  return getTournamentPlayers(tournament).filter(
-    (player) => isAvailableForPairing(states.get(player.key)) && (!bots.has(player.key) || (botsAllowed && bots.get(player.key)?.role === "regular"))
-  ).length;
+  return getTournamentPlayers(tournament).filter((player) => isAvailableForPairing(states.get(player.key))).length;
 }
 
 export function ensureTournamentStandings(tournament: TournamentLike) {
@@ -589,7 +579,6 @@ export async function applyGameMove(
     });
   }
 
-  if (!finished) ringBotTurn(updated);
   return updated;
 }
 
@@ -781,48 +770,6 @@ async function releasePairingLock(tournamentId: string, token: string) {
   await Tournament.updateOne(releasePairingLockGuard(tournamentId, token), { $unset: { pairingLock: 1 } });
 }
 
-function plainStanding(entry: any) {
-  return entry?.toObject ? entry.toObject() : entry;
-}
-
-/**
- * Standby house players free to take a board in this Arena, seating new ones
- * on the in-memory document (saved with the pass) when too few are seated.
- */
-function seatFreeStandbys(
-  tournament: TournamentLike,
-  bots: Map<string, BotProfile>,
-  busy: Set<string>,
-  states: Map<string, any>,
-  wanted: number
-) {
-  const seatedIds = new Set(Array.from(bots.values()).map((bot) => bot.id));
-  const removed = removedPlayerKeys(tournament);
-  const free: any[] = [];
-  for (const [key, bot] of bots) {
-    if (bot.role !== "standby" || busy.has(key) || !isAvailableForPairing(states.get(key))) continue;
-    const entry = (tournament.standings || []).find((standing: any) => standing.playerKey === key);
-    if (entry) free.push(plainStanding(entry));
-  }
-  for (const bot of STANDBY_BOTS) {
-    if (free.length >= wanted) break;
-    if (seatedIds.has(bot.id)) continue;
-    const username = botUsername(bot);
-    if (!username) continue;
-    const key = playerKeyForExternal(username);
-    if (removed.has(key)) continue;
-    if ((tournament.externalParticipants || []).some((entry: any) => playerKeyForExternal(entry.username) === key)) continue;
-    const now = new Date();
-    tournament.externalParticipants.push({ username, displayName: botDisplayName(bot), botId: bot.id, joinedAt: now });
-    tournament.participantStates.push({ playerKey: key, status: "queued", joinedAt: now, queuedAt: now, lastSeenAt: now });
-    const standing = { playerKey: key, externalUsername: username, displayName: botDisplayName(bot), rating: bot.shownRating };
-    tournament.standings.push(standing);
-    tournament.adminActions.push({ action: "bots.seated", note: `Standby house player joined: ${botDisplayName(bot)}.`, metadata: { bots: [bot.id] }, createdAt: now });
-    free.push(plainStanding(tournament.standings[tournament.standings.length - 1]));
-  }
-  return free;
-}
-
 /**
  * Create every arena pairing that is currently possible.
  *
@@ -891,14 +838,8 @@ export async function syncArenaPairings(tournamentId: string) {
     const standingByKey = new Map<string, any>((tournament.standings || []).map((entry: any) => [entry.playerKey, entry.toObject ? entry.toObject() : entry]));
 
     // Only players in the room are paired; see lib/tournament/presence.ts.
-    // House players are not on a socket: regulars are in whenever bots may
-    // play here, standbys only through the standby step below.
     const present = presentPlayerKeys(id, now);
-    const bots = botsInTournament(tournament);
-    const botsAllowed = botsAllowedIn(tournament);
-    const active = ranked.filter(
-      (entry: any) => arenaPoolIncludes(entry.playerKey, { present, bots, botsAllowed }) && isAvailableForPairing(states.get(entry.playerKey))
-    );
+    const active = ranked.filter((entry: any) => present.has(entry.playerKey) && isAvailableForPairing(states.get(entry.playerKey)));
     const waiting: ArenaWaiter[] = active
       .filter((entry: any) => !busy.has(entry.playerKey))
       .map((entry: any) => {
@@ -927,31 +868,6 @@ export async function syncArenaPairings(tournamentId: string) {
       waitSeconds: arenaWaitSeconds(tournament),
       smallTourActivePlayers: ranked.length < ARENA_SMALL_TOURNAMENT_PLAYERS ? active.length : null,
     }).map((pair) => ({ white: standingByKey.get(pair.white.playerKey), black: standingByKey.get(pair.black.playerKey) }));
-
-    // A student the pass left on their own gets a standby house player.
-    if (botsAllowed) {
-      const paired = new Set(pairs.flatMap((pair) => [pair.white?.playerKey, pair.black?.playerKey]));
-      const leftoverHumans = waiting.filter((player) => !bots.has(player.playerKey) && !paired.has(player.playerKey));
-      if (leftoverHumans.length) {
-        const freeStandbys = seatFreeStandbys(tournament, bots, busy, states, leftoverHumans.length);
-        const matches = standbyArenaMatches({
-          leftoverHumans,
-          freeStandbys: freeStandbys.map((entry) => entry.playerKey),
-          lastOpponents,
-          now,
-          waitMs: arenaWaitSeconds(tournament) * 1000,
-        });
-        for (const match of matches) {
-          const human = standingByKey.get(match.human) || (tournament.standings || []).find((entry: any) => entry.playerKey === match.human);
-          const standby = freeStandbys.find((entry) => entry.playerKey === match.standby);
-          if (!human || !standby) continue;
-          const humanColours = colours.get(match.human) || NO_COLOUR_HISTORY;
-          // The colour the student has had less of; a coin toss when even.
-          const humanWhite = humanColours.balance !== 0 ? humanColours.balance < 0 : Math.random() < 0.5;
-          pairs.push(humanWhite ? { white: plainStanding(human), black: standby } : { white: standby, black: plainStanding(human) });
-        }
-      }
-    }
 
     logArenaPass(id, {
       players: ranked.length,
@@ -989,7 +905,6 @@ export async function syncArenaPairings(tournamentId: string) {
     emitPairingsCreated(id, announce);
     for (const game of openedGames) notifyGameReady(tournament, game);
     if (created) await tournament.save();
-    for (const game of openedGames) ringBotTurn(game);
     return { created, skipped: null };
   } finally {
     await releasePairingLock(id, token);
@@ -1075,17 +990,8 @@ export async function generateSwissRound(tournamentId: string, options: { force?
     const standingByKey = new Map<string, any>(
       (tournament.standings || []).map((entry: any) => [entry.playerKey, entry.toObject ? entry.toObject() : entry])
     );
-    // House players: out while they may not play; a standby only evens up an odd field.
-    const botField = swissBotField({
-      availableKeys: Array.from(standingByKey.values())
-        .filter((entry: any) => isAvailableForPairing(states.get(entry.playerKey)))
-        .map((entry: any) => entry.playerKey),
-      bots: botsInTournament(tournament),
-      botsAllowed: botsAllowedIn(tournament),
-    });
-    const fieldKeys = new Set(botField.keys);
     const field: SwissPlayer[] = Array.from(standingByKey.values())
-      .filter((entry: any) => fieldKeys.has(entry.playerKey))
+      .filter((entry: any) => isAvailableForPairing(states.get(entry.playerKey)))
       .map((entry: any) => ({
         playerKey: entry.playerKey,
         displayName: entry.displayName,
@@ -1196,7 +1102,6 @@ export async function generateSwissRound(tournamentId: string, options: { force?
     emitPairingsCreated(id, announce);
     emitRoundStarted(id, roundNumber);
     for (const game of openedGames) notifyGameReady(tournament, game);
-    for (const game of openedGames) ringBotTurn(game);
     // A bye scores at once, so the table moves with the new round.
     await withVersionRetry(async () => {
       const fresh: any = await Tournament.findById(id);

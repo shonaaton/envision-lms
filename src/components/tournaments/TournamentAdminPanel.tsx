@@ -71,12 +71,6 @@ export function TournamentAdminPanel({
   const [inviteOpen, setInviteOpen] = useState(false);
   const [announceOpen, setAnnounceOpen] = useState(false);
   const [editDraft, setEditDraft] = useState<any>({});
-  // House players, marked for staff only (players never receive botId).
-  const botKeys = new Set<string>(
-    (tournament?.externalParticipants || [])
-      .filter((entry: any) => entry?.botId)
-      .map((entry: any) => `external:${String(entry.username || "").trim().toLowerCase()}`)
-  );
   const [inviteDraft, setInviteDraft] = useState<any>({});
   const [announceDraft, setAnnounceDraft] = useState({ title: "Tournament announcement", message: "" });
   const [correction, setCorrection] = useState<{ gameId: string; label: string; current: string; result: string; reason: string } | null>(null);
@@ -163,7 +157,6 @@ export function TournamentAdminPanel({
       lateJoiningAllowed: editDraft.lateJoiningAllowed,
       chatEnabled: editDraft.chatEnabled,
       coachesCanPlay: editDraft.coachesCanPlay,
-      botsEnabled: editDraft.botsEnabled !== false,
     };
     if (!scheduleLocked) {
       const start = new Date(editDraft.startAt);
@@ -323,7 +316,6 @@ export function TournamentAdminPanel({
                   lateJoiningAllowed: tournament?.lateJoiningAllowed !== false,
                   chatEnabled: Boolean(tournament?.chatEnabled),
                   coachesCanPlay: Boolean(tournament?.access?.coachesCanPlay),
-                  botsEnabled: tournament?.bots?.enabled !== false,
                   startAt: toLocalInput(tournament?.startAt),
                   clockMinutes: String(clockSecondsOf(tournament) / 60),
                   incrementSeconds: String(Number(tournament?.incrementSeconds || 0)),
@@ -410,12 +402,7 @@ export function TournamentAdminPanel({
                 {standings.map((entry: any) => (
                   <li key={entry.playerKey} className="flex items-center gap-2 px-3 py-2 text-sm">
                     {online ? <OnlineDot online={online.has(entry.playerKey)} /> : null}
-                    <span className="min-w-0 flex-1 truncate text-slate-700">
-                      {entry.displayName}
-                      {botKeys.has(entry.playerKey) ? (
-                        <span className="ml-1.5 rounded bg-slate-100 px-1.5 py-0.5 text-[10px] font-bold uppercase text-slate-500">Bot</span>
-                      ) : null}
-                    </span>
+                    <span className="min-w-0 flex-1 truncate text-slate-700">{entry.displayName}</span>
                     <span className="shrink-0 tabular-nums text-slate-500">{entry.points} pts</span>
                     <button
                       type="button"
@@ -612,14 +599,6 @@ export function TournamentAdminPanel({
               onChange={(event) => setEditDraft({ ...editDraft, lateJoiningAllowed: event.target.checked })}
             />
             Allow players to join after the start
-          </label>
-          <label className="flex min-h-11 items-center gap-2 text-sm text-slate-700">
-            <input
-              type="checkbox"
-              checked={editDraft.botsEnabled !== false}
-              onChange={(event) => setEditDraft({ ...editDraft, botsEnabled: event.target.checked })}
-            />
-            Bots play (house players join; a standby fills an empty seat)
           </label>
           <label className="flex min-h-11 items-center gap-2 text-sm text-slate-700">
             <input

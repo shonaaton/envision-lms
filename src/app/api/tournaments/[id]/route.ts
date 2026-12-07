@@ -120,8 +120,6 @@ export async function PATCH(req: Request, { params }: { params: { id: string } }
     if (tournament.status === "starting_soon" && nextStart.getTime() - Date.now() > 15 * 60 * 1000) tournament.status = "upcoming";
   }
   // "Coaches can play" lives under access (lib/tournament/studentAccess.ts).
-  // "Bots play": the lifecycle seats or removes the house players on its next tick.
-  if (typeof body.botsEnabled === "boolean") tournament.set("bots.enabled", body.botsEnabled);
   if (typeof body.coachesCanPlay === "boolean") {
     tournament.set("access.coachesCanPlay", body.coachesCanPlay);
   }

@@ -318,23 +318,6 @@ UserSchema.post("insertMany", function clearPermissionCacheAfterInsertMany() {
 export type UserDoc = InferSchemaType<typeof UserSchema> & { _id: any };
 export const User = models.User || model("User", UserSchema);
 
-/**
- * The user IDs the tournament house players hold (models/BotControl.ts). They
- * are not accounts, so the unique index cannot protect them: a new student
- * named Kabir must not be handed the bot's `Kabir@ENV`. Read straight from the
- * collection so this model does not depend on the bot code.
- */
-async function botReservedUsernames() {
-  // Never wait on a connection that is not open: the lookup would buffer.
-  if (User.db?.readyState !== 1) return new Set<string>();
-  try {
-    const doc: any = await User.db.collection("botcontrols").findOne({ key: "tournament-bots" }, { projection: { usernames: 1 } });
-    return new Set<string>(Object.values(doc?.usernames || {}).map((name: any) => String(name).toLowerCase()));
-  } catch {
-    return new Set<string>();
-  }
-}
-
 // Auto-generate a username like "Firstname@ENV" — collision-safe via counter suffix.
 export async function generateUsername(name: string): Promise<string> {
   const first = (name.trim().split(/\s+/)[0] || "")
@@ -343,10 +326,9 @@ export async function generateUsername(name: string): Promise<string> {
   const base = `${first}@ENV`;
   let candidate = base;
   let i = 1;
-  const reserved = await botReservedUsernames();
   // Case-insensitive check: sign-in matches user IDs without regard to case, so
   // `Rahul@ENV` and `rahul@ENV` must not both be handed out.
-  while (reserved.has(candidate.toLowerCase()) || (await User.exists({ username: new RegExp(`^${escapeRegex(candidate)}$`, "i") }))) {
+  while (await User.exists({ username: new RegExp(`^${escapeRegex(candidate)}$`, "i") })) {
     i += 1;
     candidate = `${first}${i}@ENV`;
   }

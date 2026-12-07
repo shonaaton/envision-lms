@@ -25,7 +25,6 @@ import { Chess } from "chess.js";
 import { toast } from "sonner";
 import { buildMoveHintStyles, legalTargetsFromGame, mergeSquareStyles } from "@/lib/chessboardUi";
 import { maiaBestMove, preloadMaia } from "@/lib/maia/maiaBrowser";
-import { safestFallbackMove } from "@/lib/chess/fallbackMove";
 import { isPromotionMove, promotionFromBoardPiece, type PendingPromotion, type PromotionPiece } from "@/lib/chessPromotion";
 
 const Chessboard = dynamic(() => import("react-chessboard").then((m) => m.Chessboard), { ssr: false });
@@ -228,6 +227,29 @@ function engineNodesForTiming(moveTimeMs: number, level: number) {
 }
 
 const PIECE_VALUES: Record<string, number> = { p: 1, n: 3, b: 3, r: 5, q: 9, k: 0 };
+
+// Last-resort move when no engine answered in time: never a random move for the strong bots.
+// Takes the best material swing one ply deep (what we capture minus the most the reply can take).
+function safestFallbackMove(game: Chess) {
+  const moves = game.moves({ verbose: true }) as Array<{ from: string; to: string; promotion?: string; captured?: string; san: string }>;
+  let best: (typeof moves)[number] | null = null;
+  let bestScore = -Infinity;
+  for (const move of moves) {
+    const probe = new Chess(game.fen());
+    probe.move({ from: move.from, to: move.to, promotion: move.promotion || "q" });
+    if (probe.isCheckmate()) return move;
+    let worstReply = 0;
+    for (const reply of probe.moves({ verbose: true }) as Array<{ captured?: string; promotion?: string }>) {
+      worstReply = Math.max(worstReply, (reply.captured ? PIECE_VALUES[reply.captured] : 0) + (reply.promotion ? 8 : 0));
+    }
+    const score = (move.captured ? PIECE_VALUES[move.captured] : 0) + (move.promotion ? 8 : 0) - worstReply + Math.random() * 0.1;
+    if (score > bestScore) {
+      bestScore = score;
+      best = move;
+    }
+  }
+  return best;
+}
 
 function parseTimeControlValue(value: string) {
   const match = value.match(/^(\d+)(?:\+(\d+))?$/);

@@ -286,7 +286,7 @@ const CURRICULUM: Record<string, string[][]> = {
       "Attacking with Rook and Knight",
       "Combinations involving Promotion",
       "Revision & Practice Session",
-      "Shouldering",
+      "Realising a Material Advantage",
       "The Active King",
       "The King's Routes: Zigzag and The Pendulum",
       "The Outside Passed Pawn",

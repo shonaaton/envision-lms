@@ -66,4 +66,19 @@ describe("newPostMailHtml", () => {
     expect(html).toContain('href="https://x.test/unsubscribe/blog/abc/sig"');
     expect(html).toContain("Hello Riya,");
   });
+
+  it("shows each post's cover picture: its lead photo, or its drawn social card", async () => {
+    const { newPostMailHtml } = await import("@/lib/blog/newPostMail");
+    const html = newPostMailHtml(
+      [{ ...post("a", "2026-11-26"), featuredImage: { src: "/blog/a/featured.jpg", alt: "Two players" } }, post("b", "2026-11-26")],
+      "https://x.test/",
+      "Riya",
+      ""
+    );
+    expect(html).toContain('src="https://x.test/blog/a/featured.jpg"');
+    expect(html).toContain('alt="Two players"');
+    expect(html).toContain('src="https://x.test/blog/b/opengraph-image/card"');
+    expect(html.startsWith("<!doctype html>")).toBe(true);
+    expect(html).not.toContain("Unsubscribe");
+  });
 });

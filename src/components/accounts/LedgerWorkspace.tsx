@@ -51,6 +51,10 @@ export function LedgerWorkspace({ rows, categories, today }: Props) {
   const [pending, startTransition] = useTransition();
   const byKey = new Map(categories.map((category) => [category.key, category]));
   const selected = form ? byKey.get(form.category) : undefined;
+  const totals = rows.reduce(
+    (sum, row) => (row.flow === "in" ? { ...sum, credit: sum.credit + Math.abs(row.amount) } : { ...sum, debit: sum.debit + Math.abs(row.amount) }),
+    { credit: 0, debit: 0 },
+  );
 
   function edit(row: LedgerRow) {
     setForm({
@@ -243,7 +247,8 @@ export function LedgerWorkspace({ rows, categories, today }: Props) {
                 <th className="border-b border-slate-200 px-3 py-2 font-bold">Date</th>
                 <th className="border-b border-slate-200 px-3 py-2 font-bold">Category</th>
                 <th className="border-b border-slate-200 px-3 py-2 font-bold">Details</th>
-                <th className="border-b border-slate-200 px-3 py-2 text-right font-bold">Amount</th>
+                <th className="border-b border-slate-200 px-3 py-2 text-right font-bold text-emerald-700">Credit (in)</th>
+                <th className="border-b border-slate-200 px-3 py-2 text-right font-bold text-rose-700">Debit (out)</th>
                 <th className="border-b border-slate-200 px-3 py-2 font-bold">Account</th>
                 <th className="border-b border-slate-200 px-3 py-2" />
               </tr>
@@ -270,11 +275,19 @@ export function LedgerWorkspace({ rows, categories, today }: Props) {
                           .join(" - ")}
                       </div>
                     </td>
-                    <td className="whitespace-nowrap px-3 py-2 text-right tabular-nums">
-                      <div className="font-bold text-slate-950">{rupees(row.amount)}</div>
-                      {row.tdsAmount > 0 && <div className="text-xs text-slate-500">incl. TDS {rupees(row.tdsAmount)}</div>}
-                      {row.gstAmount > 0 && <div className="text-xs text-slate-500">incl. GST {rupees(row.gstAmount)}</div>}
-                    </td>
+                    {[true, false].map((creditColumn) => (
+                      <td key={creditColumn ? "credit" : "debit"} className="whitespace-nowrap px-3 py-2 text-right tabular-nums">
+                        {(row.flow === "in") === creditColumn ? (
+                          <>
+                            <div className={`font-bold ${creditColumn ? "text-emerald-700" : "text-rose-700"}`}>{rupees(Math.abs(row.amount))}</div>
+                            {row.tdsAmount > 0 && <div className="text-xs text-slate-500">incl. TDS {rupees(row.tdsAmount)}</div>}
+                            {row.gstAmount > 0 && <div className="text-xs text-slate-500">incl. GST {rupees(row.gstAmount)}</div>}
+                          </>
+                        ) : (
+                          <span className="text-slate-300">-</span>
+                        )}
+                      </td>
+                    ))}
                     <td className="px-3 py-2 text-xs text-slate-500">
                       <div className="font-semibold text-slate-700">{moneyAccountLabel(row.account)}</div>
                       {portal ? "From Fees, automatic" : row.source === "bank_statement" ? "Bank statement" : row.source === "csv_import" ? "Sheet import" : "Typed"}
@@ -296,6 +309,19 @@ export function LedgerWorkspace({ rows, categories, today }: Props) {
                 );
               })}
             </tbody>
+            <tfoot className="bg-slate-50 text-sm">
+              <tr>
+                <td className="border-t border-slate-200 px-3 py-2 font-bold text-slate-950" colSpan={3}>
+                  Total
+                  <span className="ml-2 text-xs font-semibold text-slate-500">
+                    Net {rupees(Math.abs(totals.credit - totals.debit))} {totals.credit >= totals.debit ? "in" : "out"}
+                  </span>
+                </td>
+                <td className="whitespace-nowrap border-t border-slate-200 px-3 py-2 text-right font-bold tabular-nums text-emerald-700">{rupees(totals.credit)}</td>
+                <td className="whitespace-nowrap border-t border-slate-200 px-3 py-2 text-right font-bold tabular-nums text-rose-700">{rupees(totals.debit)}</td>
+                <td className="border-t border-slate-200" colSpan={2} />
+              </tr>
+            </tfoot>
           </table>
         )}
       </div>

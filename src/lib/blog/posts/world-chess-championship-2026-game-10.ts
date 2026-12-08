@@ -46,6 +46,7 @@ const post: BlogPost = {
   updatedAt: "2026-12-07",
   relatedCourses: ["intermediate-chess-course", "semi-pro-chess-course"],
   relatedPosts: [
+    "world-chess-championship-2026-game-11",
     "world-chess-championship-2026-game-9",
     "world-chess-championship-2026-game-4",
     "fide-world-chess-championship-2026",
@@ -215,7 +216,7 @@ const post: BlogPost = {
     { type: "h2", id: "game-11", text: "What's next: Game 11" },
     {
       type: "p",
-      text: "Game 11 is on **Monday, 7 December**, at **7:30 pm IST** (3:00 pm in Geneva), and **Sindarov has White**. Game 12 follows on Tuesday, 8 December, Sindarov's 21st birthday, with Gukesh playing White. For the full schedule, see our [guide to the FIDE World Chess Championship 2026](/blog/fide-world-chess-championship-2026). We will review every game here on the blog.",
+      text: "Game 11 is on **Monday, 7 December**, at **7:30 pm IST** (3:00 pm in Geneva), and **Sindarov has White**. Game 12 follows on Tuesday, 8 December, Sindarov's 21st birthday, with Gukesh playing White. For the full schedule, see our [guide to the FIDE World Chess Championship 2026](/blog/fide-world-chess-championship-2026). Read our [Game 11 review](/blog/world-chess-championship-2026-game-11): Gukesh won it with Black.",
     },
     {
       type: "cta",

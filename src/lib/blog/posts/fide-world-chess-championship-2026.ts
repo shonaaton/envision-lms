@@ -33,9 +33,10 @@ const post: BlogPost = {
   excerpt:
     "India's D. Gukesh defends his title against Uzbekistan's Javokhir Sindarov in Geneva from 24 November. Here is who they are, how the match works, when to watch in India and what to look for.",
   publishedAt: "2026-11-23",
-  updatedAt: "2026-12-07",
+  updatedAt: "2026-12-08",
   relatedCourses: ["beginner-chess-course", "intermediate-chess-course", "semi-pro-chess-course"],
   relatedPosts: [
+    "world-chess-championship-2026-game-11",
     "world-chess-championship-2026-game-10",
     "world-chess-championship-2026-game-9",
     "world-chess-championship-2026-game-8",
@@ -72,7 +73,7 @@ const post: BlogPost = {
     },
     {
       type: "p",
-      text: "**Update, 7 December:** Sindarov leads **6–4** after ten games and needs 1½ points from the last four. Games 1 to 4 were drawn, Sindarov won Games 5 and 6, and Games 7 to 10 were drawn. Read our [Game 10 review](/blog/world-chess-championship-2026-game-10), [Game 9 review](/blog/world-chess-championship-2026-game-9), [Game 8 review](/blog/world-chess-championship-2026-game-8), [Game 7 review](/blog/world-chess-championship-2026-game-7), [Game 6 review](/blog/world-chess-championship-2026-game-6) and [Game 5 review](/blog/world-chess-championship-2026-game-5) for how it happened, and our [Game 1](/blog/world-chess-championship-2026-game-1), [Game 2](/blog/world-chess-championship-2026-game-2), [Game 3](/blog/world-chess-championship-2026-game-3) and [Game 4](/blog/world-chess-championship-2026-game-4) reviews for the earlier rounds.",
+      text: "**Update, 8 December:** Gukesh won Game 11 with Black, so Sindarov leads **6–5** with three games left. Games 1 to 4 were drawn, Sindarov won Games 5 and 6, Games 7 to 10 were drawn and Gukesh won Game 11. Read our [Game 11 review](/blog/world-chess-championship-2026-game-11), [Game 10 review](/blog/world-chess-championship-2026-game-10), [Game 9 review](/blog/world-chess-championship-2026-game-9), [Game 8 review](/blog/world-chess-championship-2026-game-8), [Game 7 review](/blog/world-chess-championship-2026-game-7), [Game 6 review](/blog/world-chess-championship-2026-game-6) and [Game 5 review](/blog/world-chess-championship-2026-game-5) for how it happened, and our [Game 1](/blog/world-chess-championship-2026-game-1), [Game 2](/blog/world-chess-championship-2026-game-2), [Game 3](/blog/world-chess-championship-2026-game-3) and [Game 4](/blog/world-chess-championship-2026-game-4) reviews for the earlier rounds.",
     },
     {
       type: "callout",

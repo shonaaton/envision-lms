@@ -36,6 +36,13 @@ export type ScheduleEndingState = {
   classesLeft: number;
   /** Start of the last class on the calendar. */
   lastClassAt: Date;
+  /**
+   * Syllabus topics neither taught nor on any class still to come: the level
+   * will not be finished by the classes booked. 0 = the level finishes on
+   * schedule (create the next classroom); more = add classes to this one.
+   * null = no topic plan, so the app cannot tell.
+   */
+  topicsUncovered: number | null;
 };
 
 function time(value: unknown) {
@@ -75,6 +82,29 @@ export function lastScheduledClassAt(classroom: any): Date | null {
   return Number.isFinite(last) ? new Date(last) : null;
 }
 
+const topicKey = (value: unknown) => String(value || "").trim().toLowerCase();
+
+/**
+ * How many topics in the classroom's plan are neither taught nor sitting on a
+ * class still to be held, or null when the classroom has no topic plan.
+ * "Taught" follows classroomLifecycle's sessionConsumesTopic: a completed
+ * class whose topic was not marked "continue next class".
+ */
+export function topicsNotCovered(classroom: any): number | null {
+  const plan = (Array.isArray(classroom?.sessionPlan) ? classroom.sessionPlan : [])
+    .map((topic: any) => topicKey(topic?.topicName))
+    .filter(Boolean);
+  if (!plan.length) return null;
+  const covered = new Set<string>();
+  for (const session of sessionsOf(classroom)) {
+    const status = String(session?.status || "scheduled").toLowerCase();
+    const taught = status === "completed" && session?.summary?.topicCompleted !== false;
+    const stillToCome = !isFinished(session);
+    if (taught || stillToCome) covered.add(topicKey(session?.topicName));
+  }
+  return new Set(plan.filter((topic: string) => !covered.has(topic))).size;
+}
+
 /** Classes not yet taught whose time has not passed. */
 export function upcomingClassesLeft(classroom: any, now = new Date()) {
   const nowMs = now.getTime();
@@ -103,7 +133,7 @@ export function scheduleEndingState(classroom: any, now = new Date()): ScheduleE
   const classesLeft = upcomingClassesLeft(classroom, now);
   if (classesLeft > SCHEDULE_ENDING_THRESHOLD) return null;
   if (classesLeft === 0 && now.getTime() - lastClassAt.getTime() > SCHEDULE_ENDED_GRACE_DAYS * 24 * 3600_000) return null;
-  return { classesLeft, lastClassAt };
+  return { classesLeft, lastClassAt, topicsUncovered: topicsNotCovered(classroom) };
 }
 
 function ids(values: unknown): string[] {

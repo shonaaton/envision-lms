@@ -30,6 +30,8 @@ export type ScheduleEndingInfo = {
   classesLeft: number;
   lastClassAt: string;
   suggestedStartDate: string;
+  /** See ScheduleEndingState.topicsUncovered. */
+  topicsUncovered: number | null;
   /** The task was cancelled or closed by hand without a next classroom. */
   taskClosed?: { status: string; reason: string } | null;
 };
@@ -112,6 +114,7 @@ export async function scheduleEndingInfoFor(classrooms: any[], now = new Date())
       classesLeft: state.classesLeft,
       lastClassAt: state.lastClassAt.toISOString(),
       suggestedStartDate: suggestedNextStartDate(state.lastClassAt).toISOString(),
+      topicsUncovered: state.topicsUncovered,
       taskClosed: closedByHand ? { status: String(task.status), reason: String(task.cancelReason || "") } : null,
     });
   }
@@ -126,7 +129,7 @@ export async function scheduleEndingInfoFor(classrooms: any[], now = new Date())
 export async function processScheduleEndingSweep(now = new Date()) {
   await dbConnect();
   const running: any[] = await Classroom.find(RUNNING_SERIES_FILTER)
-    .select("title classroomType status isActive isPaused isSessionInstance isTestClassroom branch batches students courseName levelName generatedSessions.scheduledFor generatedSessions.status generatedSessions.durationMinutes")
+    .select("title classroomType status isActive isPaused isSessionInstance isTestClassroom branch batches students courseName levelName sessionPlan generatedSessions.scheduledFor generatedSessions.status generatedSessions.durationMinutes generatedSessions.topicName generatedSessions.summary.topicCompleted")
     .lean();
   const needing = await classroomsNeedingNextClassroom(running, now);
   const needingIds = new Set(needing.map(({ classroom }) => String(classroom._id)));
@@ -141,6 +144,7 @@ export async function processScheduleEndingSweep(now = new Date()) {
       classroom,
       classesLeft: state.classesLeft,
       lastClassAt: state.lastClassAt,
+      topicsUncovered: state.topicsUncovered,
       batchNames: idList(classroom.batches).map((id) => batchName.get(id) || "").filter(Boolean),
     });
     if (task) open += 1;

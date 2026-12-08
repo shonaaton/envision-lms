@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  topicsNotCovered,
   isNextClassroomFor,
   scheduleEndingState,
   suggestedNextStartDate,
@@ -32,12 +33,12 @@ describe("scheduleEndingState", () => {
 
   it("warns at 3 classes left, with the last class date", () => {
     const state = scheduleEndingState(series([taught(-14), taught(-7), { days: 1 }, { days: 8 }, { days: 15 }]), now);
-    expect(state).toEqual({ classesLeft: 3, lastClassAt: at(15) });
+    expect(state).toEqual({ classesLeft: 3, lastClassAt: at(15), topicsUncovered: null });
   });
 
   it("does not count taught or cancelled classes as left, and ignores a cancelled last date", () => {
     const state = scheduleEndingState(series([taught(-14), taught(-7), { days: 1, status: "cancelled" }, { days: 8 }, { days: 20, status: "cancelled" }]), now);
-    expect(state).toEqual({ classesLeft: 1, lastClassAt: at(8) });
+    expect(state).toEqual({ classesLeft: 1, lastClassAt: at(8), topicsUncovered: null });
   });
 
   it("still warns for a week after the schedule ran out, then stops", () => {
@@ -91,4 +92,38 @@ describe("isNextClassroomFor", () => {
 
 it("suggests starting the day after the last class", () => {
   expect(suggestedNextStartDate(at(15))).toEqual(at(16));
+});
+
+describe("topicsNotCovered", () => {
+  const plan = ["A", "B", "C", "D", "E"].map((topicName, topicOrder) => ({ sessionNumber: topicOrder + 1, topicName, topicOrder }));
+  const cls = (topicName: string, days: number, status = "scheduled", summary: any = {}) => ({ topicName, scheduledFor: at(days), status, summary });
+
+  it("is null without a topic plan", () => {
+    expect(topicsNotCovered(series([{ days: 1 }]))).toBeNull();
+  });
+
+  it("is 0 when the classes left cover the rest of the plan", () => {
+    const classroom = { sessionPlan: plan, generatedSessions: [cls("A", -14, "completed"), cls("B", -7, "completed"), cls("C", 1), cls("D", 8), cls("E", 15)] };
+    expect(topicsNotCovered(classroom)).toBe(0);
+  });
+
+  it("counts topics lost to missed classes and 'continue next class'", () => {
+    const classroom = {
+      sessionPlan: plan,
+      generatedSessions: [
+        cls("A", -21, "completed"),
+        cls("B", -14, "completed", { topicCompleted: false }), // continued, not finished
+        cls("B", -7, "missed"),
+        cls("C", 1),
+      ],
+    };
+    // B, D and E are neither taught nor booked.
+    expect(topicsNotCovered(classroom)).toBe(3);
+  });
+
+  it("flows into the schedule-ending state", () => {
+    const classroom = series([taught(-14), taught(-7), { days: 1 }, { days: 8 }], { sessionPlan: plan });
+    // Sessions here carry no topic names, so all 5 plan topics are uncovered.
+    expect(scheduleEndingState(classroom, now)?.topicsUncovered).toBe(5);
+  });
 });

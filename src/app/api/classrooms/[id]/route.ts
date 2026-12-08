@@ -614,7 +614,7 @@ async function patchClassroom(req: Request, { params }: { params: { id: string }
     ? "cancel"
     : body.action === "substitute_coach" || body.action === "permanent_coach_change"
       ? "assign"
-      : body.action === "add_extra_class"
+      : body.action === "add_extra_class" || body.action === "add_classes"
         ? "create"
         : "edit";
   if (!(await canAccessFeature("classrooms", session.user as any, permission))) {
@@ -645,6 +645,7 @@ async function patchClassroom(req: Request, { params }: { params: { id: string }
   let shiftedRestartDate = "";
   let cancelledSessionId = "";
   let addedExtraScheduledFor: Date | null = null;
+  let addedClassesFrom: Date | null = null;
   const previousSession = body.sessionId
     ? JSON.parse(JSON.stringify(existing.generatedSessions?.id?.(String(body.sessionId || "")) || (existing.generatedSessions || []).find((item: any) => String(item._id) === String(body.sessionId || "")) || null))
     : null;
@@ -1071,6 +1072,40 @@ async function patchClassroom(req: Request, { params }: { params: { id: string }
       },
     ];
     addedExtraScheduledFor = extraScheduledFor;
+  } else if (body.action === "add_classes") {
+    // "Schedule ending" with syllabus topics still uncovered: more regular
+    // classes on the classroom's own weekly days and times, after its last
+    // class. They are ordinary (not extra) classes, so the topic planner below
+    // (recalculateFutureSessionTopics) fills them with the untaught topics in
+    // syllabus order.
+    if (existing.classroomType !== "series" || existing.status === "completed" || existing.status === "cancelled") return NextResponse.json({ error: "Classes can only be added to an active series" }, { status: 409 });
+    const count = Math.floor(Number(body.count));
+    if (!Number.isFinite(count) || count < 1 || count > 40) return NextResponse.json({ error: "Add between 1 and 40 classes" }, { status: 400 });
+    const lastAt = Math.max(0, ...(existing.generatedSessions || []).map((item: any) => new Date(item?.scheduledFor || 0).getTime()).filter((ms: number) => Number.isFinite(ms)));
+    const fromAt = Math.max(lastAt + 24 * 60 * 60 * 1000, Date.now());
+    const slots = scheduleDatesFrom((existing.daysOfWeek || []) as any, new Date(fromAt), count, Number(existing.durationMinutes || 60))
+      .filter((slot) => CLASS_TIME_PATTERN.test(String(slot.startTime || "")) && !Number.isNaN(slot.scheduledFor.getTime()));
+    if (slots.length < count) return NextResponse.json({ error: "This classroom has no weekly days and times set. Set them with Permanent Timing first, or use Add Extra Class." }, { status: 400 });
+    const firstNumber = (existing.generatedSessions?.length || 0) + 1;
+    existing.generatedSessions = [
+      ...(existing.generatedSessions || []),
+      ...slots.map((slot, index) => ({
+        sessionNumber: firstNumber + index,
+        topicName: String(existing.topicName || existing.title || "Class"),
+        topicOrder: 0,
+        scheduledFor: slot.scheduledFor,
+        startTime: slot.startTime,
+        durationMinutes: Math.max(15, Number(slot.durationMinutes || existing.durationMinutes || 60)),
+        status: "scheduled",
+        isExtra: false,
+      })),
+    ];
+    // Keep the stored end rule in step, so a later edit of the classroom
+    // does not regenerate the series without the added classes.
+    const lastAdded = slots[slots.length - 1].scheduledFor;
+    if (existing.endCondition === "on_date" && (!existing.endDate || new Date(existing.endDate).getTime() < lastAdded.getTime())) existing.endDate = lastAdded;
+    if (existing.endCondition === "after_n_sessions") existing.endAfterSessions = existing.generatedSessions.length;
+    addedClassesFrom = slots[0].scheduledFor;
   } else if (body.action === "delete_series") {
     await recordActivity({
       actor: (session.user as any).id,
@@ -1284,6 +1319,12 @@ async function patchClassroom(req: Request, { params }: { params: { id: string }
     : Array.isArray(existing.generatedSessions) && existing.generatedSessions.length === 1
       ? existing.generatedSessions[0]
       : null;
+  if (activityAction === "add_classes" && addedClassesFrom) {
+    const firstAt = addedClassesFrom.getTime();
+    const firstAdded = (existing.generatedSessions || []).find((item: any) => new Date(item?.scheduledFor || 0).getTime() === firstAt);
+    await notifyClassroomCoachAssigned({ classroom: existing, reason: "extra_class_added", session: firstAdded })
+      .catch((error) => console.error("Coach added classes notification failed", error));
+  }
   if (activityAction === "add_extra_class" && addedExtraScheduledFor) {
     const addedAt = addedExtraScheduledFor.getTime();
     const addedSession = (existing.generatedSessions || []).find((item: any) => item?.isExtra && new Date(item?.scheduledFor || 0).getTime() === addedAt);

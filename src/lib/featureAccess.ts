@@ -237,6 +237,7 @@ async function migrateLegacyCoachPayDoc(doc: any) {
 const COACH_SELF_VIEW_MIGRATION = "coach-self-view-2026-09";
 const MARKETING_DEMO_EXPORT_MIGRATION = "marketing-demo-export-2026-10";
 const SALES_DEMO_CRM_MIGRATION = "sales-demo-crm-2026-11";
+const CERTIFICATES_CENTER_MIGRATION = "certificates-center-2026-12";
 
 /**
  * Every coach sees their own pay: each class and substitution they took and
@@ -313,6 +314,19 @@ async function loadFeatureAccessStates(): Promise<Record<string, FeatureAccessSt
   if (contactEnquiries && !(contactEnquiries.appliedMigrations || []).includes(SALES_DEMO_CRM_MIGRATION)) {
     await grantContactEnquiriesToSalesRole();
     await FeatureAccess.updateOne({ _id: contactEnquiries._id }, { $addToSet: { appliedMigrations: SALES_DEMO_CRM_MIGRATION } });
+  }
+  // "Certificates" sat in the registry with no page, so every database holds it
+  // disabled with no grants. Once, when the Certificates Center shipped, it takes
+  // the registry defaults; the marker leaves later Feature Access changes alone.
+  const certificates: any = docs.find((doc: any) => doc.key === "certificates");
+  if (certificates && !(certificates.appliedMigrations || []).includes(CERTIFICATES_CENTER_MIGRATION)) {
+    const feature = FEATURE_DEFINITIONS.find((item) => item.key === "certificates")!;
+    await FeatureAccess.updateOne(
+      { _id: certificates._id },
+      { $set: { status: feature.defaultStatus || "enabled", rolePermissions: rolePermissionsFor(feature) }, $addToSet: { appliedMigrations: CERTIFICATES_CENTER_MIGRATION } }
+    );
+    console.info("[featureAccess] certificates: Certificates Center switched on with default role grants");
+    docs = await FeatureAccess.find({ key: { $in: featureKeys } }).lean();
   }
   const byKey = new Map(docs.map((doc: any) => [doc.key, doc]));
   return Object.fromEntries(FEATURE_DEFINITIONS.map((feature) => [feature.key, normalizeState(feature, byKey.get(feature.key))]));

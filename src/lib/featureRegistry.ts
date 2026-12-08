@@ -737,9 +737,12 @@ export const FEATURE_DEFINITIONS: FeatureDefinition[] = [
     key: "certificates",
     label: "Certificates",
     category: "Learning",
-    description: "Certificate generation and student achievement records.",
+    description: "Certificates Center: every certificate in one list (level exams and ones issued by hand), printable certificates, issue and revoke (create), and email one to the family (share).",
     routes: ["/certificates"],
+    apiPrefixes: ["/api/certificates"],
     permissions: [view, create, share],
+    defaultStatus: "enabled",
+    defaultRolePermissions: { student: ["view"], instructor: ["view"], admin: all(view, create, share), "sub-admin": ["view", "create", "share"] },
   },
   {
     key: "activityCentre",

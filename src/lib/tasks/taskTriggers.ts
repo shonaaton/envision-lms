@@ -1212,6 +1212,8 @@ export async function raiseClassroomScheduleEndingTask(input: {
   classroom: any;
   classesLeft: number;
   lastClassAt: Date;
+  /** Topics the booked classes will not cover; null = no topic plan. */
+  topicsUncovered?: number | null;
   batchNames?: string[];
 }) {
   const ownerId = await activeUserIdFor(scheduleEndingTaskOwner());
@@ -1224,22 +1226,31 @@ export async function raiseClassroomScheduleEndingTask(input: {
   // Due the day before the last class, so the families hear about the next
   // course before the current one stops. Never due in the past.
   const dueAt = new Date(Math.max(new Date(input.lastClassAt).getTime() - 24 * 3600_000, Date.now() + 12 * 3600_000));
+  const uncovered = Number(input.topicsUncovered || 0);
+  // Level not finished by the classes booked → more classes in this classroom;
+  // otherwise the level is done and the batch moves up to a new classroom.
+  const addClasses = uncovered > 0;
+  const level = classroom.levelName || classroom.courseName || "this level";
   return raise({
     kind: SCHEDULE_ENDING_TASK_KIND,
     referenceType: SCHEDULE_ENDING_REFERENCE,
     referenceId: idOf(classroom),
-    title: `Create next classroom — ${who}`.slice(0, 200),
+    title: (addClasses ? `Add classes to finish ${level} — ${who}` : `Create next classroom — ${who}`).slice(0, 200),
     details: [
       `"${classroom.title}"${classroom.courseName ? ` (${classroom.courseName}${classroom.levelName ? `, ${classroom.levelName}` : ""})` : ""} is running out of scheduled classes.`,
       `${left} ${when(input.lastClassAt)}.`,
-      "Nothing is booked for this batch after that. Create the next classroom (next level, or more classes) so the batch keeps going.",
-      "On the classroom, \"Create next classroom\" copies the batch, coach, students and timings. This task closes on its own once a next classroom exists.",
+      addClasses
+        ? `${uncovered} topic${uncovered === 1 ? " is" : "s are"} not covered by the classes booked, so the level will not be finished. Use "Add classes" on the classroom: about ${uncovered} more class${uncovered === 1 ? "" : "es"} on the usual days and times, with the missing topics filled in.`
+        : input.topicsUncovered === 0
+          ? "Every topic of the level is covered by then, so the batch is ready to move up. Use \"Create next classroom\" on the classroom (it copies the batch, coach, students and timings) and pick the next level."
+          : "Nothing is booked for this batch after that. Create the next classroom, or add classes to this one if the level is not finished.",
+      "This task closes on its own once a next classroom exists or more classes are added.",
     ].join("\n"),
     ...(ownerId ? { assignedTo: ownerId } : { pool: "admins" as const }),
     priority: input.classesLeft <= 1 ? "high" : "normal",
     dueAt,
     actionHref: batchIds.length === 1 ? `/classrooms/groups/${batchIds[0]}` : "/classrooms",
-    metadata: { classroomId: idOf(classroom), batchIds, lastClassAt: new Date(input.lastClassAt).toISOString(), classesLeft: input.classesLeft },
+    metadata: { classroomId: idOf(classroom), batchIds, lastClassAt: new Date(input.lastClassAt).toISOString(), classesLeft: input.classesLeft, topicsUncovered: input.topicsUncovered ?? null },
   });
 }
 

@@ -25,6 +25,7 @@ export const portalPaths = [
   "/booking",
   "/bowbazar",
   "/calendar",
+  "/certificates",
   "/chess-profile",
   "/class-monitor",
   "/classrooms",

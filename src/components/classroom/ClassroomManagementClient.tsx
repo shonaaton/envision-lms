@@ -157,6 +157,9 @@ type ScheduleEndingInfo = {
   classesLeft: number;
   lastClassAt: string;
   suggestedStartDate: string;
+  // Syllabus topics the booked classes will not cover (null = no topic plan):
+  // >0 means finish this level with more classes, 0 means move up a level.
+  topicsUncovered: number | null;
   taskClosed?: { status: string; reason: string } | null;
 };
 
@@ -1284,7 +1287,7 @@ export default function ClassroomManagementClient({
                           </div>
                           {endingCount ? (
                             <div className="mt-1 inline-flex items-center gap-1 rounded-full bg-amber-100 px-2 py-0.5 text-[11px] font-bold text-amber-800">
-                              <AlertTriangle size={11} /> Schedule ending - create next classroom
+                              <AlertTriangle size={11} /> Schedule ending - take action
                             </div>
                           ) : null}
                         </div>
@@ -1387,6 +1390,10 @@ export default function ClassroomManagementClient({
                             <ScheduleEndingBanner
                               info={item.scheduleEnding}
                               onCreateNext={permissions.create ? () => startNextClassroom(item) : undefined}
+                              onAddClasses={permissions.create ? () => {
+                                setActionModal({ type: "add_classes", item });
+                                setActionDraft({ count: Math.min(40, Math.max(1, item.scheduleEnding?.topicsUncovered || 4)) });
+                              } : undefined}
                             />
                           ) : null}
 
@@ -1887,6 +1894,30 @@ export default function ClassroomManagementClient({
                   </div>
                 </div>
               )}
+              {actionModal.type === "add_classes" && (
+                <div className="grid gap-4">
+                  <div className="rounded-xl bg-slate-50 p-4 text-sm leading-6 text-slate-600">
+                    New classes go on this classroom&apos;s usual days and times, starting after its last class
+                    {actionModal.item?.scheduleEnding?.lastClassAt ? ` (${formatDate(actionModal.item.scheduleEnding.lastClassAt)})` : ""}.
+                    The topics not taught yet are filled in, in syllabus order.
+                    {actionModal.item?.scheduleEnding?.topicsUncovered ? (
+                      <span className="mt-1 block font-semibold text-slate-900">
+                        {actionModal.item.scheduleEnding.topicsUncovered} topic{actionModal.item.scheduleEnding.topicsUncovered === 1 ? " is" : "s are"} not covered by the classes booked now.
+                      </span>
+                    ) : null}
+                  </div>
+                  <Field label="Number of classes to add">
+                    <input
+                      type="number"
+                      min={1}
+                      max={40}
+                      className="input h-10"
+                      value={actionDraft.count ?? ""}
+                      onChange={(event) => setActionDraft((current: any) => ({ ...current, count: event.target.value === "" ? "" : Number(event.target.value) }))}
+                    />
+                  </Field>
+                </div>
+              )}
               {actionModal.type === "push_session_forward" && (
                 <div className="grid gap-4">
                   <div className="rounded-xl bg-slate-50 p-4 text-sm leading-6 text-slate-600">
@@ -2131,13 +2162,38 @@ function ReviewRow({ label, value }: { label: string; value: string }) {
   );
 }
 
-/** On a classroom card: its schedule is running out with nothing after it. */
-function ScheduleEndingBanner({ info, onCreateNext }: { info: ScheduleEndingInfo; onCreateNext?: () => void }) {
+/**
+ * On a classroom card: its schedule is running out with nothing after it.
+ * Topics still uncovered → finish the level here (Add classes); every topic
+ * covered → move the batch up (Create next classroom). No topic plan → both.
+ */
+function ScheduleEndingBanner({ info, onCreateNext, onAddClasses }: { info: ScheduleEndingInfo; onCreateNext?: () => void; onAddClasses?: () => void }) {
   const lastClass = formatDate(info.lastClassAt);
   const message = info.classesLeft === 0
     ? `Schedule ended - the last class was on ${lastClass}.`
     : `Schedule about to end - only ${info.classesLeft} class${info.classesLeft === 1 ? "" : "es"} left (last on ${lastClass}).`;
   const closed = info.taskClosed;
+  const uncovered = info.topicsUncovered;
+  const finishHere = Boolean(uncovered && uncovered > 0);
+  const advice = closed
+    ? `No next classroom yet, but the task was ${closed.status === "cancelled" ? "cancelled" : "closed"}${closed.reason ? `: ${closed.reason}` : "."}`
+    : finishHere
+      ? `${uncovered} topic${uncovered === 1 ? " is" : "s are"} not covered by the classes booked, so this level will not be finished. Please take action: add classes to finish it.`
+      : uncovered === 0
+        ? "Every topic of this level is covered by then. Please take action: create the next classroom so the batch moves up and the classes continue."
+        : "Nothing is booked for this batch after that. Please take action: create the next classroom, or add classes if this level is not finished.";
+  const primary = "inline-flex h-8 shrink-0 items-center justify-center gap-1.5 rounded-md px-3 text-xs font-bold shadow-sm bg-amber-600 text-white hover:bg-amber-700";
+  const secondary = "inline-flex h-8 shrink-0 items-center justify-center gap-1.5 rounded-md border border-slate-200 bg-white px-3 text-xs font-bold text-slate-700 shadow-sm hover:bg-slate-100";
+  const addButton = onAddClasses ? (
+    <button key="add" type="button" onClick={onAddClasses} className={finishHere && !closed ? primary : secondary}>
+      <Plus size={13} /> Add classes
+    </button>
+  ) : null;
+  const nextButton = onCreateNext ? (
+    <button key="next" type="button" onClick={onCreateNext} className={!finishHere && !closed ? primary : secondary}>
+      <CopyPlus size={13} /> Create next classroom
+    </button>
+  ) : null;
   return (
     <div className={cn(
       "flex flex-col gap-2 rounded-md border px-3 py-2 text-xs sm:flex-row sm:items-center sm:justify-between",
@@ -2147,24 +2203,13 @@ function ScheduleEndingBanner({ info, onCreateNext }: { info: ScheduleEndingInfo
         <AlertTriangle size={15} className={cn("mt-0.5 shrink-0", closed ? "text-slate-400" : "text-amber-600")} />
         <div className="min-w-0">
           <div className="font-bold">{message}</div>
-          <div className="mt-0.5">
-            {closed
-              ? `No next classroom yet, but the task was ${closed.status === "cancelled" ? "cancelled" : "closed"}${closed.reason ? `: ${closed.reason}` : "."}`
-              : "Nothing is booked for this batch after that. Please take action: create the next classroom so the classes continue."}
-          </div>
+          <div className="mt-0.5">{advice}</div>
         </div>
       </div>
-      {onCreateNext ? (
-        <button
-          type="button"
-          onClick={onCreateNext}
-          className={cn(
-            "inline-flex h-8 shrink-0 items-center justify-center gap-1.5 rounded-md px-3 text-xs font-bold shadow-sm",
-            closed ? "border border-slate-200 bg-white text-slate-700 hover:bg-slate-100" : "bg-amber-600 text-white hover:bg-amber-700",
-          )}
-        >
-          <CopyPlus size={13} /> Create next classroom
-        </button>
+      {addButton || nextButton ? (
+        <div className="flex shrink-0 flex-wrap gap-1.5">
+          {finishHere ? [addButton, nextButton] : [nextButton, addButton]}
+        </div>
       ) : null}
     </div>
   );
@@ -2179,12 +2224,14 @@ function ScheduleEndingSummary({ items, batches }: { items: ClassroomItem[]; bat
     <div className="mb-3 rounded-md border border-amber-300 bg-amber-50 px-3 py-2.5 text-amber-900">
       <div className="flex items-center gap-2 text-sm font-bold">
         <AlertTriangle size={15} className="text-amber-600" />
-        {ending.length} classroom{ending.length === 1 ? " is" : "s are"} about to run out of classes - create the next classroom
+        {ending.length} classroom{ending.length === 1 ? " is" : "s are"} about to run out of classes - please take action
       </div>
       <div className="mt-1.5 flex flex-wrap gap-1.5">
         {ending.map((item) => {
           const batchId = String((item.batches?.[0] as any)?._id || item.batches?.[0] || "");
-          const label = `${batchName.get(batchId) || item.title} - ${item.scheduleEnding!.classesLeft === 0 ? "ended" : `${item.scheduleEnding!.classesLeft} left`}`;
+          const info = item.scheduleEnding!;
+          const todo = info.topicsUncovered ? "add classes" : info.topicsUncovered === 0 ? "next classroom" : "";
+          const label = `${batchName.get(batchId) || item.title} - ${info.classesLeft === 0 ? "ended" : `${info.classesLeft} left`}${todo ? ` - ${todo}` : ""}`;
           return (
             <Link
               key={item._id}
@@ -3039,6 +3086,7 @@ function normalizeClassroomItem(item: any): ClassroomItem {
           classesLeft: Number(item.scheduleEnding.classesLeft || 0),
           lastClassAt: String(item.scheduleEnding.lastClassAt || ""),
           suggestedStartDate: String(item.scheduleEnding.suggestedStartDate || ""),
+          topicsUncovered: item.scheduleEnding.topicsUncovered === null || item.scheduleEnding.topicsUncovered === undefined ? null : Number(item.scheduleEnding.topicsUncovered),
           taskClosed: item.scheduleEnding.taskClosed || null,
         }
       : null,
@@ -3089,6 +3137,7 @@ function actionTitle(type: string) {
   if (type === "substitute_coach") return "Substitute Coach";
   if (type === "permanent_coach_change") return "Permanent Coach Change";
   if (type === "add_extra_class") return "Add Extra Class";
+  if (type === "add_classes") return "Add Classes to Finish This Level";
   if (type === "mark_session_outcome") return "Correct Class Outcome";
   if (type === "change_session_topic") return "Change Class Topic";
   return "Update Class";
@@ -3106,6 +3155,7 @@ function actionConfirmLabel(type: string) {
   if (type === "update_session") return "Save Class";
   if (type === "mark_session_outcome") return "Save Outcome";
   if (type === "change_session_topic") return "Save Topic";
+  if (type === "add_classes") return "Add Classes";
   return "Apply";
 }
 
@@ -3124,6 +3174,7 @@ function actionCanSubmit(type: string, draft: any) {
   if (type === "update_session") return Boolean(String(draft?.topicName || "").trim() && draft?.classDate && draft?.startTime);
   if (type === "change_session_topic") return Boolean(String(draft?.topicName || "").trim());
   if (type === "add_extra_class") return Boolean(String(draft?.topicName || "").trim() && draft?.classDate && draft?.startTime);
+  if (type === "add_classes") return Number.isInteger(Number(draft?.count)) && Number(draft?.count) >= 1 && Number(draft?.count) <= 40;
   if (type === "mark_session_outcome") return Boolean(String(draft?.classOutcome || "").trim());
   return true;
 }
@@ -3137,6 +3188,7 @@ function actionSuccessMessage(type: string) {
   if (type === "permanent_schedule_change") return "Permanent timing updated";
   if (type === "update_session") return "Class updated";
   if (type === "add_extra_class") return "Extra class added";
+  if (type === "add_classes") return "Classes added with the remaining topics";
   if (type === "push_session_forward") return "Class pushed forward, later classes moved down, and an extra class added at the end";
   if (type === "substitute_coach") return "Coach assignment updated";
   if (type === "permanent_coach_change") return "Coach changed for all upcoming classes";

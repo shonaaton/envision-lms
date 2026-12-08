@@ -68,6 +68,8 @@ const quietMutationPatterns = [
   // would close the view pop-up right after Feature/Hide, and the add/edit pop-up
   // right after a photo upload.
   /^\/api\/admin\/achievements(\/|$)/,
+  // The Certificates Center reloads its own list and shows a notice after issue/send/revoke.
+  /^\/api\/certificates$/,
   // Closing a pop-up records it; a refresh would remount the frame and re-open it.
   // The admin Pop-ups page reloads its own lists.
   /^\/api\/popups(\/|$)/,

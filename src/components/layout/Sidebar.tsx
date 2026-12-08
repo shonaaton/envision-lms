@@ -7,6 +7,7 @@ import { useEffect, useMemo, useState } from "react";
 import { ASK_COACH_READ_EVENT } from "@/components/ask-coach/events";
 import {
   ActivitySquare,
+  Award,
   Archive,
   BadgeIndianRupee,
   Banknote,
@@ -115,6 +116,7 @@ const sections: NavSection[] = [
       { href: "/ask-coach", label: "Ask Coach", icon: MessageSquare, featureKey: "askCoach" },
       { href: "/homework", label: "Homework", icon: FileText, featureKey: "homework" },
       { href: "/exams", label: "Exam Center", icon: ClipboardCheck, featureKey: "exams", roles: ["student", "instructor"] },
+      { href: "/certificates", label: "Certificates", icon: Award, featureKey: "certificates", roles: ["student", "instructor", "admin", "sub-admin"] },
       { href: "/attendance", label: "Attendance", icon: ClipboardList, featureKey: "attendance" },
       { href: "/calendar", label: "Calendar", icon: CalendarDays, featureKey: "calendar" },
       { href: "/tournaments", label: "Tournaments", icon: Trophy, featureKey: "tournaments" },

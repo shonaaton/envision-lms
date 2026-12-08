@@ -19,8 +19,6 @@ export type CertificateRow = {
   status: "issued" | "pending" | "failed" | "revoked";
   /** The n8n-rendered PDF for an exam certificate, once issued. */
   downloadUrl: string;
-  signatoryName: string;
-  signatoryTitle: string;
   sharedAt: string | null;
   revokeReason: string;
 };
@@ -62,3 +60,51 @@ export function parseAwardedOn(value: unknown) {
 export function certificateDateLabel(iso: string) {
   return new Date(iso).toLocaleDateString("en-IN", { day: "numeric", month: "long", year: "numeric", timeZone: "Asia/Kolkata" });
 }
+
+/** The Drive file id in an n8n certificate link (…/file/d/<id>/view, ?id=<id>), or "". */
+export function driveFileId(url: string) {
+  const match = /drive\.google\.com\/(?:file\/d\/([\w-]{10,})|(?:open|uc)\?(?:[^#]*&)?id=([\w-]{10,}))/.exec(String(url || ""));
+  return match ? match[1] || match[2] : "";
+}
+
+/** Where to show and download the official (Google Slides) certificate PDF. */
+export function officialCertificateLinks(url: string) {
+  const id = driveFileId(url);
+  if (!id) return { previewUrl: "", downloadUrl: url, openUrl: url };
+  return {
+    previewUrl: `https://drive.google.com/file/d/${id}/preview`,
+    downloadUrl: `https://drive.google.com/uc?export=download&id=${id}`,
+    openUrl: `https://drive.google.com/file/d/${id}/view`,
+  };
+}
+
+const SLIDES_SUBTITLES: Record<CertificateKind, string> = {
+  course_completion: "OF COMPLETION",
+  tournament: "OF ACHIEVEMENT",
+  achievement: "OF ACHIEVEMENT",
+  participation: "OF PARTICIPATION",
+  other: "OF APPRECIATION",
+};
+
+/**
+ * The text n8n puts into the academy's certificate template (the same Google
+ * Slides file as exam certificates) for a hand-issued certificate: it replaces
+ * "OF COMPLETION" with `subtitle`, "for successfully completing" with "for",
+ * "Level" with `awardTitle` and "chess course at Envision Chess Academy" with
+ * `awardDetail`; Name, ISSUE_DATE and CERT_NUMBER as for exams.
+ */
+export function slidesTextFor(input: { kind: CertificateKind; title: string; description?: string }) {
+  return {
+    subtitle: SLIDES_SUBTITLES[input.kind] || SLIDES_SUBTITLES.other,
+    awardTitle: input.title.trim(),
+    awardDetail: (input.description || "").trim() || "at Envision Chess Academy",
+  };
+}
+
+/**
+ * What still fits the Slides template on one line each (checked against real
+ * n8n PDFs 2026-12-09): "awarded for" at 18pt bold, the line under it at 12pt.
+ * Longer text wraps into the signatures and certificate number.
+ */
+export const CERTIFICATE_TITLE_MAX = 38;
+export const CERTIFICATE_DETAIL_MAX = 60;

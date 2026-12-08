@@ -31,7 +31,7 @@ export default function NewClassroomPage() {
   }
 
   return (
-    <div className="mx-auto max-w-2xl">
+    <div className="w-full">
       <h1 className="mb-6 font-display text-3xl text-accent">New Classroom</h1>
       <form onSubmit={submit} className="card space-y-4">
         <input className="input" name="title" placeholder="Title (e.g. Sunday Beginners Batch)" required />

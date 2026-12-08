@@ -5,6 +5,8 @@ import { sendAutomationEmail } from "@/lib/emailAutomation";
 import { resolveAudienceEmails } from "@/lib/studentContact";
 import { branchAccountIds } from "@/lib/branch/hideFromOnline";
 import { examLevelLabel } from "@/lib/exams/examRules";
+import { nextCertificateAttemptAt } from "@/lib/exams/examCertificate";
+import { CERTIFICATE_PDF_MAX_ATTEMPTS, certificatePdfPayload, postCertificatePdfWebhook } from "./certificateWebhook";
 import { CERTIFICATE_KINDS, Certificate, type CertificateKind } from "@/models/Certificate";
 import { Classroom } from "@/models/Classroom";
 import { ExamAssignment } from "@/models/Exam";
@@ -12,6 +14,8 @@ import { Notification } from "@/models/Fee";
 import { User } from "@/models/User";
 import {
   CERTIFICATE_KIND_LABELS,
+  CERTIFICATE_DETAIL_MAX,
+  CERTIFICATE_TITLE_MAX,
   certificateNumberForManual,
   parseAwardedOn,
   type CertificateRow,
@@ -22,7 +26,8 @@ import {
  * The Certificates Center: one list of every certificate the academy has
  * issued. Two sources, read side by side:
  *  - exam certificates, on ExamAssignment (rendered by n8n, see examCertificate.ts)
- *  - certificates issued by hand here (models/Certificate.ts)
+ *  - certificates issued by hand here (models/Certificate.ts), rendered by n8n
+ *    from their own Google Slides template (certificateWebhook.ts)
  *
  * Scope: a student sees their own, a coach the students in classrooms they
  * teach, admins and sub-admins everyone online (Bowbazar exam results stay on
@@ -71,11 +76,16 @@ function examRow(doc: any): CertificateRow {
     awardedOn: (doc.submittedAt || doc.updatedAt || new Date()).toISOString(),
     status,
     downloadUrl: doc.certificate?.url || "",
-    signatoryName: "",
-    signatoryTitle: "",
     sharedAt: null,
     revokeReason: "",
   };
+}
+
+/** No pdf block = issued before the Slides template; the sweep queues those too. */
+function manualPdfStatus(doc: any): CertificateRow["status"] {
+  if (doc.pdf?.status === "issued" && doc.pdf?.url) return "issued";
+  if (doc.pdf?.status === "failed") return "failed";
+  return "pending";
 }
 
 function manualRow(doc: any): CertificateRow {
@@ -91,10 +101,8 @@ function manualRow(doc: any): CertificateRow {
     title: doc.title,
     description: doc.description || "",
     awardedOn: new Date(doc.awardedOn).toISOString(),
-    status: doc.revokedAt ? "revoked" : "issued",
-    downloadUrl: "",
-    signatoryName: doc.signatoryName || "",
-    signatoryTitle: doc.signatoryTitle || "",
+    status: doc.revokedAt ? "revoked" : manualPdfStatus(doc),
+    downloadUrl: doc.revokedAt ? "" : doc.pdf?.url || "",
     sharedAt: doc.sharedAt ? new Date(doc.sharedAt).toISOString() : null,
     revokeReason: doc.revokeReason || "",
   };
@@ -188,7 +196,7 @@ export async function searchStudents(q: string) {
   return users.map((user) => ({ id: idOf(user), name: user.name || "", username: user.username || "", active: user.isActive !== false }));
 }
 
-async function notifyStudent(studentId: string, certificateId: string, title: string) {
+async function notifyStudentIssued(studentId: string, certificateId: string, title: string) {
   await Notification.updateOne(
     { user: studentId, "metadata.dedupKey": `certificate:${certificateId}:issued` },
     {
@@ -205,17 +213,20 @@ async function notifyStudent(studentId: string, certificateId: string, title: st
 }
 
 export async function createCertificates(
-  input: { studentIds?: unknown; title?: unknown; kind?: unknown; description?: unknown; awardedOn?: unknown; signatoryName?: unknown; signatoryTitle?: unknown },
+  input: { studentIds?: unknown; title?: unknown; kind?: unknown; description?: unknown; awardedOn?: unknown },
   actorId: string
 ) {
   await dbConnect();
   const studentIds = Array.from(new Set((Array.isArray(input.studentIds) ? input.studentIds : []).map(String))).filter((id) => Types.ObjectId.isValid(id));
   if (!studentIds.length) throw new CertificateError("Choose at least one student.");
   if (studentIds.length > 200) throw new CertificateError("At most 200 students at a time.");
-  const title = String(input.title || "").trim().slice(0, 140);
-  if (!title) throw new CertificateError("Give the certificate a title.");
+  const title = String(input.title || "").trim();
+  if (!title) throw new CertificateError("Say what the certificate is awarded for.");
+  if (title.length > CERTIFICATE_TITLE_MAX) throw new CertificateError(`Keep "awarded for" under ${CERTIFICATE_TITLE_MAX} characters so it fits the certificate.`);
   const kind = String(input.kind || "other");
   if (!(CERTIFICATE_KINDS as readonly string[]).includes(kind)) throw new CertificateError("Choose a certificate type.");
+  const description = String(input.description || "").trim();
+  if (description.length > CERTIFICATE_DETAIL_MAX) throw new CertificateError(`Keep the line under it under ${CERTIFICATE_DETAIL_MAX} characters so it fits the certificate.`);
   const awardedOn = parseAwardedOn(input.awardedOn);
   if (!awardedOn) throw new CertificateError("Choose the award date.");
 
@@ -231,15 +242,16 @@ export async function createCertificates(
       recipientName: String(student.name || student.username || "").trim(),
       kind,
       title,
-      description: String(input.description || "").trim().slice(0, 400),
+      description,
       awardedOn,
-      signatoryName: String(input.signatoryName || "").trim().slice(0, 80),
-      signatoryTitle: String(input.signatoryTitle || "").trim().slice(0, 80),
       createdBy: actorId,
+      pdf: { status: "pending", attempts: 0, nextAttemptAt: new Date() },
     };
   });
   await Certificate.insertMany(docs);
-  await Promise.all(docs.map((doc) => notifyStudent(String(doc.student), String(doc._id), title).catch((error) => console.error("[certificates] notice failed", error))));
+  // The student hears once the PDF exists (recordCertificatePdf); the sweep retries any send that fails here.
+  const callback = certificateCallbackUrl();
+  void Promise.all(docs.map((doc) => sendCertificatePdf(String(doc._id), callback).catch((error) => console.error("[certificates] pdf request failed", error))));
   return { created: docs.length };
 }
 
@@ -278,4 +290,94 @@ export async function shareCertificate(viewer: CertificateViewer, id: string, re
   if (!results.some((result: any) => result?.delivered || result?.deduped)) throw new CertificateError("The email could not be sent. Try again later.", 502);
   if (row.source === "manual") await Certificate.updateOne({ _id: row.id.slice(2) }, { $set: { sharedAt: new Date(), sharedBy: viewer.id } });
   return { ok: true, sentTo: emails.length };
+}
+
+/* ------------------------------------------------------------- the PDF queue */
+
+function certificateCallbackUrl() {
+  const base = resolvePublicAppUrl(undefined, { allowRequestHeaders: false }) || "";
+  return `${base}/api/webhooks/certificate`;
+}
+
+/** Sends one queued PDF request. Claimed by pushing its next attempt out, so two runs never post twice. */
+export async function sendCertificatePdf(id: string, callbackUrl = certificateCallbackUrl(), now = new Date()) {
+  await dbConnect();
+  const claimed: any = await Certificate.findOneAndUpdate(
+    {
+      _id: id,
+      revokedAt: { $exists: false },
+      $or: [{ "pdf.status": "pending", "pdf.nextAttemptAt": { $lte: now } }, { pdf: { $exists: false } }],
+    },
+    { $set: { "pdf.status": "pending", "pdf.nextAttemptAt": new Date(now.getTime() + 10 * 60_000) } },
+    { new: true }
+  ).lean();
+  if (!claimed) return;
+  const student: any = await User.findById(claimed.student).select("name username parentName parentEmail").lean();
+  const result = await postCertificatePdfWebhook(certificatePdfPayload(claimed, student, callbackUrl));
+  if (result.ok) {
+    await Certificate.updateOne(
+      { _id: id, "pdf.status": "pending" },
+      { $set: { "pdf.status": "sent", "pdf.sentAt": new Date(), "pdf.lastError": "" }, $inc: { "pdf.attempts": 1 } }
+    );
+    return;
+  }
+  const attempts = Number(claimed.pdf?.attempts || 0) + (result.notConfigured ? 0 : 1);
+  const exhausted = attempts >= CERTIFICATE_PDF_MAX_ATTEMPTS;
+  await Certificate.updateOne(
+    { _id: id, "pdf.status": "pending" },
+    {
+      $set: {
+        "pdf.status": exhausted ? "failed" : "pending",
+        "pdf.attempts": attempts,
+        "pdf.lastError": result.error,
+        "pdf.nextAttemptAt": result.notConfigured ? new Date(now.getTime() + 30 * 60_000) : nextCertificateAttemptAt(attempts, now),
+      },
+    }
+  );
+}
+
+/** A "sent" request with no link back after 6 hours goes round again (n8n dropped it). */
+const SENT_STALE_MS = 6 * 3600_000;
+
+export async function processCertificateSweep(now = new Date()) {
+  await dbConnect();
+  await Certificate.updateMany(
+    { revokedAt: { $exists: false }, "pdf.status": "sent", "pdf.sentAt": { $lte: new Date(now.getTime() - SENT_STALE_MS) }, "pdf.attempts": { $lt: CERTIFICATE_PDF_MAX_ATTEMPTS } },
+    { $set: { "pdf.status": "pending", "pdf.nextAttemptAt": now } }
+  );
+  const due: any[] = await Certificate.find({
+    revokedAt: { $exists: false },
+    $or: [{ "pdf.status": "pending", "pdf.nextAttemptAt": { $lte: now } }, { pdf: { $exists: false } }],
+  })
+    .select("_id")
+    .limit(20)
+    .lean();
+  for (const doc of due) await sendCertificatePdf(String(doc._id), certificateCallbackUrl(), now);
+}
+
+export async function resendCertificatePdf(id: string) {
+  await dbConnect();
+  if (!id.startsWith("c_") || !Types.ObjectId.isValid(id.slice(2))) throw new CertificateError("Only certificates issued here can be re-sent.");
+  const updated = await Certificate.updateOne(
+    { _id: id.slice(2), revokedAt: { $exists: false }, "pdf.status": { $ne: "issued" } },
+    { $set: { "pdf.status": "pending", "pdf.attempts": 0, "pdf.nextAttemptAt": new Date(), "pdf.lastError": "" } }
+  );
+  if (!updated.matchedCount) throw new CertificateError("Only a certificate without its PDF can be re-sent.", 409);
+  await sendCertificatePdf(id.slice(2), certificateCallbackUrl());
+  return { ok: true };
+}
+
+/** n8n's call back with the finished PDF. */
+export async function recordCertificatePdf(certificateId: string, url: string) {
+  await dbConnect();
+  if (!Types.ObjectId.isValid(certificateId)) throw new CertificateError("No certificate with that id.", 404);
+  if (!/^https?:\/\//i.test(url)) throw new CertificateError("A certificate URL (http or https) is required.");
+  const doc: any = await Certificate.findByIdAndUpdate(
+    certificateId,
+    { $set: { "pdf.status": "issued", "pdf.url": url, "pdf.issuedAt": new Date(), "pdf.lastError": "" } },
+    { new: true, projection: { student: 1, title: 1, revokedAt: 1 } }
+  ).lean();
+  if (!doc) throw new CertificateError("No certificate with that id.", 404);
+  if (!doc.revokedAt) await notifyStudentIssued(String(doc.student), String(doc._id), doc.title).catch((error) => console.error("[certificates] notice failed", error));
+  return { ok: true };
 }

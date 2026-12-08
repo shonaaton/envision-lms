@@ -48,7 +48,7 @@ export default function ExamCenterClient({ role }: { role: string }) {
   const done = exams.filter((exam) => exam.status !== "assigned" && exam.status !== "in_progress");
 
   return (
-    <div className="mx-auto max-w-5xl space-y-4">
+    <div className="w-full space-y-4">
       <header className="flex items-start gap-3">
         <div className="rounded-xl bg-brand/10 p-2.5 text-brand">
           <ClipboardCheck size={22} />

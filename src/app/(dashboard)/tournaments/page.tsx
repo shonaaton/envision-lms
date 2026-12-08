@@ -151,7 +151,7 @@ export default async function TournamentsPage() {
   const canCreate = role === "admin";
 
   return (
-    <div className="mx-auto max-w-6xl px-4 py-6 sm:px-6 lg:px-8">
+    <div className="w-full px-4 py-6 sm:px-6 lg:px-8">
       <header className="tournament-hero mb-6 px-5 py-6 sm:px-7 sm:py-8">
         <div aria-hidden className="tournament-checker pointer-events-none absolute inset-0 opacity-[0.08]" />
         <div aria-hidden className="pointer-events-none absolute -bottom-8 right-4 select-none text-[9rem] leading-none text-white/[0.07]">♛</div>

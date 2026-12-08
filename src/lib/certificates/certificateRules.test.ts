@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { certificateDateLabel, certificateNumberForManual, parseAwardedOn } from "./certificateRules";
+import { certificateDateLabel, certificateNumberForManual, driveFileId, officialCertificateLinks, parseAwardedOn, slidesTextFor } from "./certificateRules";
 
 describe("certificate rules", () => {
   it("numbers a hand-issued certificate by kind, year and id", () => {
@@ -24,5 +24,29 @@ describe("certificate rules", () => {
     expect(parseAwardedOn("")).toBeNull();
     expect(parseAwardedOn("09/12/2026")).toBeNull();
     expect(parseAwardedOn("2026-02-30")).toBeNull();
+  });
+});
+
+describe("official certificate links", () => {
+  it("turns the n8n Drive link into preview and download links", () => {
+    const links = officialCertificateLinks("https://drive.google.com/file/d/1AbC_def-GHIjkl12345/view");
+    expect(links.previewUrl).toBe("https://drive.google.com/file/d/1AbC_def-GHIjkl12345/preview");
+    expect(links.downloadUrl).toBe("https://drive.google.com/uc?export=download&id=1AbC_def-GHIjkl12345");
+    expect(driveFileId("https://drive.google.com/open?id=1AbC_def-GHIjkl12345")).toBe("1AbC_def-GHIjkl12345");
+  });
+
+  it("leaves a non-Drive link as it is, with no preview", () => {
+    expect(officialCertificateLinks("https://example.test/cert.pdf")).toEqual({ previewUrl: "", downloadUrl: "https://example.test/cert.pdf", openUrl: "https://example.test/cert.pdf" });
+  });
+});
+
+describe("Slides template text", () => {
+  it("picks the subtitle from the type and falls back to the academy line", () => {
+    expect(slidesTextFor({ kind: "participation", title: " taking part in the Rapid Arena " })).toEqual({
+      subtitle: "OF PARTICIPATION",
+      awardTitle: "taking part in the Rapid Arena",
+      awardDetail: "at Envision Chess Academy",
+    });
+    expect(slidesTextFor({ kind: "tournament", title: "1st place", description: "Under-12 section" }).awardDetail).toBe("Under-12 section");
   });
 });

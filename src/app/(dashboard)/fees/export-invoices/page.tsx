@@ -49,7 +49,7 @@ export default async function ExportInvoicesPage({ searchParams }: { searchParam
   const currentMonth = academyDateKey(new Date()).slice(0, 7);
 
   return (
-    <div className="mx-auto max-w-6xl space-y-4 px-4 py-4 text-slate-950 sm:px-6 lg:px-8">
+    <div className="w-full space-y-4 px-4 py-4 text-slate-950 sm:px-6 lg:px-8">
       <div className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
         <div className="flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
           <div className="flex items-start gap-3">

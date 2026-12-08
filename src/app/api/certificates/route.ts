@@ -4,6 +4,7 @@ import {
   CertificateError,
   createCertificates,
   listCertificates,
+  resendCertificatePdf,
   revokeCertificate,
   searchStudents,
   shareCertificate,
@@ -37,7 +38,7 @@ export async function GET(req: Request) {
   }
 }
 
-/** { action: "create", ... } | { action: "revoke", id, reason } | { action: "share", id } */
+/** { action: "create", ... } | { action: "revoke", id, reason } | { action: "resend_pdf", id } | { action: "share", id } */
 export async function POST(req: Request) {
   const actor = await viewer();
   if (!actor) return forbidden();
@@ -50,6 +51,10 @@ export async function POST(req: Request) {
     if (body?.action === "revoke") {
       if (!actor.can.create) return forbidden();
       return NextResponse.json(await revokeCertificate(String(body.id || ""), body.reason, actor.id));
+    }
+    if (body?.action === "resend_pdf") {
+      if (!actor.can.create) return forbidden();
+      return NextResponse.json(await resendCertificatePdf(String(body.id || "")));
     }
     if (body?.action === "share") {
       if (!actor.can.share) return forbidden();

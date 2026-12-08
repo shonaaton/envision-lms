@@ -323,7 +323,7 @@ export function TournamentDetailClient({
   const startsIn = !isPlaying && !isFinished && tournament.startAt ? new Date(tournament.startAt).getTime() - now : 0;
 
   return (
-    <div className="mx-auto max-w-6xl space-y-4 px-4 py-5 sm:px-6 lg:px-8">
+    <div className="w-full space-y-4 px-4 py-5 sm:px-6 lg:px-8">
       {error ? (
         <div role="alert" className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">
           {error}

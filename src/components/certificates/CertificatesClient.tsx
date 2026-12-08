@@ -2,14 +2,13 @@
 
 import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Award, Ban, Download, Eye, Loader2, Plus, Search, Send, X } from "lucide-react";
-import { CERTIFICATE_KIND_LABELS, certificateDateLabel, type CertificateRow } from "@/lib/certificates/certificateRules";
+import { Award, Ban, Download, Eye, Loader2, Plus, RotateCcw, Search, Send, X } from "lucide-react";
+import { CERTIFICATE_DETAIL_MAX, CERTIFICATE_KIND_LABELS, CERTIFICATE_TITLE_MAX, certificateDateLabel, officialCertificateLinks, type CertificateRow } from "@/lib/certificates/certificateRules";
 
 type Can = { create: boolean; share: boolean };
 type StudentOption = { id: string; name: string; username: string; active: boolean };
 
 const ISSUE_KINDS = ["course_completion", "tournament", "achievement", "participation", "other"] as const;
-const SIGNATORY_KEY = "certificates:signatory";
 
 async function readJson(response: Response) {
   const data = await response.json().catch(() => ({}));
@@ -28,7 +27,7 @@ function StatusBadge({ status }: { status: CertificateRow["status"] }) {
     failed: "bg-red-50 text-red-700 ring-red-200",
     revoked: "bg-slate-100 text-slate-600 ring-slate-200",
   };
-  const label = { issued: "Issued", pending: "Being prepared", failed: "PDF failed", revoked: "Revoked" }[status];
+  const label = { issued: "Issued", pending: "PDF being made", failed: "PDF failed", revoked: "Revoked" }[status];
   return <span className={`rounded-full px-2 py-0.5 text-[11px] font-bold ring-1 ${styles[status]}`}>{label}</span>;
 }
 
@@ -87,7 +86,7 @@ export default function CertificatesClient({ role, can }: { role: string; can: C
   }
 
   return (
-    <div className="mx-auto max-w-5xl space-y-4">
+    <div className="w-full space-y-4">
       <header className="flex flex-wrap items-start gap-3">
         <div className="rounded-xl bg-brand/10 p-2.5 text-brand">
           <Award size={22} />
@@ -96,7 +95,7 @@ export default function CertificatesClient({ role, can }: { role: string; can: C
           <h1 className="text-2xl font-black text-slate-950">Certificates</h1>
           <p className="text-sm text-slate-600">
             {student
-              ? "Every certificate you have earned at the academy. Open one to print it or save it as a PDF."
+              ? "Every certificate you have earned at the academy. Open one to view or download it."
               : role === "instructor"
                 ? "Certificates of the students you teach."
                 : "Every certificate the academy has issued: level exams and the ones issued here."}
@@ -113,7 +112,7 @@ export default function CertificatesClient({ role, can }: { role: string; can: C
         <IssueForm
           onDone={(count) => {
             setIssueOpen(false);
-            setNotice(`${count} certificate${count === 1 ? "" : "s"} issued. The student${count === 1 ? " has" : "s have"} been told in the LMS.`);
+            setNotice(`${count} certificate${count === 1 ? "" : "s"} issued. The PDF is being made from the Google Slides template; the student${count === 1 ? " is" : "s are"} told in the LMS as soon as it is ready.`);
             void load(q, kind);
           }}
         />
@@ -182,7 +181,7 @@ export default function CertificatesClient({ role, can }: { role: string; can: C
                     </Link>
                   )}
                   {row.downloadUrl && (
-                    <a href={row.downloadUrl} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1.5 rounded-lg bg-accent px-3 py-1.5 text-sm font-black text-brand">
+                    <a href={officialCertificateLinks(row.downloadUrl).downloadUrl} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1.5 rounded-lg bg-accent px-3 py-1.5 text-sm font-black text-brand">
                       <Download size={14} /> PDF
                     </a>
                   )}
@@ -194,6 +193,11 @@ export default function CertificatesClient({ role, can }: { role: string; can: C
                       className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 px-3 py-1.5 text-sm font-bold text-slate-700 hover:bg-slate-50 disabled:opacity-50"
                     >
                       <Send size={14} /> Send to family
+                    </button>
+                  )}
+                  {can.create && row.source === "manual" && row.status === "failed" && (
+                    <button type="button" disabled={busyId === row.id} onClick={() => void act({ action: "resend_pdf", id: row.id }, "PDF requested again.")} className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 px-3 py-1.5 text-sm font-bold text-slate-700 hover:bg-slate-50 disabled:opacity-50">
+                      <RotateCcw size={14} /> Retry PDF
                     </button>
                   )}
                   {can.create && row.source === "manual" && row.status !== "revoked" && (
@@ -219,21 +223,9 @@ function IssueForm({ onDone }: { onDone: (count: number) => void }) {
   const [title, setTitle] = useState("");
   const [description, setDescription] = useState("");
   const [awardedOn, setAwardedOn] = useState(todayIst());
-  const [signatoryName, setSignatoryName] = useState("");
-  const [signatoryTitle, setSignatoryTitle] = useState("");
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
   const seq = useRef(0);
-
-  useEffect(() => {
-    try {
-      const saved = JSON.parse(localStorage.getItem(SIGNATORY_KEY) || "{}");
-      setSignatoryName(saved.name || "");
-      setSignatoryTitle(saved.title || "");
-    } catch {
-      /* nothing saved */
-    }
-  }, []);
 
   useEffect(() => {
     const text = search.trim();
@@ -259,12 +251,11 @@ function IssueForm({ onDone }: { onDone: (count: number) => void }) {
     if (!picked.length) return setError("Choose at least one student.");
     setSaving(true);
     try {
-      localStorage.setItem(SIGNATORY_KEY, JSON.stringify({ name: signatoryName, title: signatoryTitle }));
       const data = await readJson(
         await fetch("/api/certificates", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ action: "create", studentIds: picked.map((student) => student.id), kind, title, description, awardedOn, signatoryName, signatoryTitle }),
+          body: JSON.stringify({ action: "create", studentIds: picked.map((student) => student.id), kind, title, description, awardedOn }),
         })
       );
       onDone(Number(data.created || picked.length));
@@ -331,14 +322,14 @@ function IssueForm({ onDone }: { onDone: (count: number) => void }) {
           </select>
         </label>
         <label className="text-xs font-bold text-slate-600 sm:col-span-2">
-          Awarded for (printed after &ldquo;for&rdquo;)
-          <input value={title} onChange={(event) => setTitle(event.target.value)} maxLength={140} placeholder="e.g. winning 1st place in the December Rapid Arena" className="input mt-1 w-full" required />
+          Awarded for (printed after &ldquo;for&rdquo;, up to {CERTIFICATE_TITLE_MAX} characters)
+          <input value={title} onChange={(event) => setTitle(event.target.value)} maxLength={CERTIFICATE_TITLE_MAX} placeholder="e.g. 1st place in the December Rapid Arena" className="input mt-1 w-full" required />
         </label>
       </div>
 
       <label className="block text-xs font-bold text-slate-600">
-        Extra line (optional)
-        <input value={description} onChange={(event) => setDescription(event.target.value)} maxLength={400} placeholder="e.g. Scored 6/7 in the under-12 section" className="input mt-1 w-full" />
+        Line under it (optional, else &ldquo;at Envision Chess Academy&rdquo;)
+        <input value={description} onChange={(event) => setDescription(event.target.value)} maxLength={CERTIFICATE_DETAIL_MAX} placeholder="e.g. Under-12 section, scored 6/7" className="input mt-1 w-full" />
       </label>
 
       <div className="grid gap-3 sm:grid-cols-3">
@@ -346,14 +337,9 @@ function IssueForm({ onDone }: { onDone: (count: number) => void }) {
           Date
           <input type="date" value={awardedOn} onChange={(event) => setAwardedOn(event.target.value)} className="input mt-1 w-full" required />
         </label>
-        <label className="text-xs font-bold text-slate-600">
-          Signed by (optional)
-          <input value={signatoryName} onChange={(event) => setSignatoryName(event.target.value)} maxLength={80} placeholder="Envision Chess Academy" className="input mt-1 w-full" />
-        </label>
-        <label className="text-xs font-bold text-slate-600">
-          Signer&apos;s title (optional)
-          <input value={signatoryTitle} onChange={(event) => setSignatoryTitle(event.target.value)} maxLength={80} placeholder="Academy Director" className="input mt-1 w-full" />
-        </label>
+        <p className="self-end text-xs text-slate-500 sm:col-span-2">
+          Made from the academy&apos;s Google Slides certificate, signed by Sayantan Chandra and Sayan Bose like the exam certificates.
+        </p>
       </div>
 
       {error && <div className="rounded-lg border border-red-200 bg-red-50 p-2 text-sm font-semibold text-red-700">{error}</div>}

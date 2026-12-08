@@ -33,6 +33,7 @@ export async function register() {
   const { processCrmDemoStageReconcile } = await import("@/lib/crm/reconcile");
   const { processWeeklyEngagement } = await import("@/lib/engagement/weeklyEngagementJob");
   const { processExamSweep } = await import("@/lib/exams/examService");
+  const { processCertificateSweep } = await import("@/lib/certificates/certificateService");
   const { processWhatsAppCampaigns, processWhatsAppFollowUps } = await import("@/lib/whatsappCampaigns");
   const { processBranchFeeJobs } = await import("@/lib/branch/feeJobs");
   const { processBranchMonthlyReports } = await import("@/lib/branch/reports");
@@ -147,6 +148,16 @@ export async function register() {
       name: "exam_sweeps",
       intervalMs: 5 * 60_000,
       run: () => processExamSweep(),
+    },
+    {
+      /**
+       * Certificates Center: asks n8n for the PDF of every hand-issued
+       * certificate still without one (Google Slides template), with backoff,
+       * and re-asks for any n8n never answered.
+       */
+      name: "certificate_pdfs",
+      intervalMs: 5 * 60_000,
+      run: () => processCertificateSweep(),
     },
     {
       name: "ask_coach_email_reminders",

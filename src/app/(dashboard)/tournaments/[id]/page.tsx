@@ -139,14 +139,14 @@ export default async function TournamentDetailPage({ params }: { params: { id: s
   const series = role === "admin" ? await seriesSummaryFor(tournament).catch(() => null) : null;
   return (
     <div>
-      {role === "admin" && eventOpen ? <StudentAccessWarning className="mx-auto max-w-6xl px-4 pt-5 sm:px-6 lg:px-8" /> : null}
+      {role === "admin" && eventOpen ? <StudentAccessWarning className="w-full px-4 pt-5 sm:px-6 lg:px-8" /> : null}
       {series ? (
-        <div className="mx-auto max-w-6xl px-4 pt-5 sm:px-6 lg:px-8">
+        <div className="w-full px-4 pt-5 sm:px-6 lg:px-8">
           <TournamentSeriesCard tournamentId={params.id} summary={series} />
         </div>
       ) : null}
       {role === "admin" && externalInviteUrl ? (
-        <div className="mx-auto max-w-6xl px-4 pt-5 sm:px-6 lg:px-8">
+        <div className="w-full px-4 pt-5 sm:px-6 lg:px-8">
           <div className="card border-brand/20 bg-brand-50/50">
             <h2 className="flex items-center gap-2 text-sm font-semibold text-brand-700">
               <Link2 size={15} aria-hidden /> External invitation link

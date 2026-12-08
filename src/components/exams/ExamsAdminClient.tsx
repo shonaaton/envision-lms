@@ -73,7 +73,7 @@ export default function ExamsAdminClient() {
   const published = papers.filter((paper) => paper.status === "published");
 
   return (
-    <div className="mx-auto max-w-6xl space-y-4">
+    <div className="w-full space-y-4">
       <header className="flex flex-wrap items-start gap-3">
         <div className="rounded-xl bg-brand/10 p-2.5 text-brand">
           <ClipboardCheck size={22} />

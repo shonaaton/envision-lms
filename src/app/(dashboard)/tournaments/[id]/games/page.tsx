@@ -80,7 +80,7 @@ export default async function TournamentGamesPage({ params, searchParams }: { pa
   const selectedName = selected ? playerMap.get(selected) : "";
 
   return (
-    <div className="mx-auto max-w-6xl space-y-4 px-4 py-5 sm:px-6 lg:px-8">
+    <div className="w-full space-y-4 px-4 py-5 sm:px-6 lg:px-8">
       <header className="tournament-hero px-5 py-5 sm:px-7 sm:py-6">
         <div aria-hidden className="tournament-checker pointer-events-none absolute inset-0 opacity-[0.07]" />
         <div className="relative flex flex-wrap items-end justify-between gap-4">

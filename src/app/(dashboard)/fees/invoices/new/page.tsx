@@ -230,7 +230,7 @@ export default async function NewInvoicePage({ searchParams }: { searchParams?: 
   const createdInvoice = createdInvoiceDoc ? createdInvoiceSummary(createdInvoiceDoc) : null;
 
   return (
-    <div className="mx-auto max-w-6xl space-y-4 text-slate-950">
+    <div className="w-full space-y-4 text-slate-950">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <a href="/fees/invoices" className="inline-flex items-center gap-1.5 text-xs font-bold text-slate-500 hover:text-brand"><ArrowLeft size={14} /> All invoices</a>

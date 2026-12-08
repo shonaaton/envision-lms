@@ -168,7 +168,7 @@ export default async function DemoFeedbackPage({ params }: { params: { bookingId
   const coachName = booking.assignedCoach?.name || booking.instructor?.name || "Unassigned";
 
   return (
-    <main className="mx-auto max-w-3xl space-y-4 p-4 sm:p-6">
+    <main className="w-full space-y-4 p-4 sm:p-6">
       <DemoAssessmentLeaveGuard />
       <section className="rounded-xl border border-amber-200 bg-amber-50 p-4 text-amber-950 shadow-sm">
         <div className="flex items-center gap-2 text-[11px] font-black uppercase tracking-[0.12em]"><ClipboardList size={15} /> Demo Feedback</div>

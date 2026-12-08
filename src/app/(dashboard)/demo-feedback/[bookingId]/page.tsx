@@ -100,7 +100,12 @@ async function submitDemoFeedback(formData: FormData) {
     },
     { upsert: true, new: true }
   );
-  await Booking.findByIdAndUpdate(booking._id, { demoStatus: "COMPLETED", feedbackStatus: "submitted" });
+  // An admin may convert the student while the assessment is still a draft; a
+  // later submit must not pull the demo back out of Converted.
+  await Booking.findByIdAndUpdate(booking._id, {
+    demoStatus: String(booking.demoStatus || "") === "CONVERTED" ? "CONVERTED" : "COMPLETED",
+    feedbackStatus: "submitted",
+  });
   await resolveDemoAssessmentTask(booking._id, actorId);
   if (!alreadySubmitted) {
     await raiseConversionCallTask({ booking, student: booking.student, ownerId: booking.salesOwner || salesPerson?.id, level: recommendedCourseLevel });

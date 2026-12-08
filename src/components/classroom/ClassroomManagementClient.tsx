@@ -3029,6 +3029,19 @@ function normalizeClassroomItem(item: any): ClassroomItem {
     meetingUrl: item?.meetingUrl ? String(item.meetingUrl) : "",
     isTestClassroom: Boolean(item?.isTestClassroom),
     isDemo: item?.classroomType === "demo",
+    // Server-derived prompts. Every field the server adds must be copied here,
+    // or the page silently never shows it.
+    readyToComplete: Boolean(item?.readyToComplete),
+    completeAfterLastSession: Boolean(item?.completeAfterLastSession),
+    classesLeftToTeach: Number(item?.classesLeftToTeach || 0),
+    scheduleEnding: item?.scheduleEnding && typeof item.scheduleEnding === "object"
+      ? {
+          classesLeft: Number(item.scheduleEnding.classesLeft || 0),
+          lastClassAt: String(item.scheduleEnding.lastClassAt || ""),
+          suggestedStartDate: String(item.scheduleEnding.suggestedStartDate || ""),
+          taskClosed: item.scheduleEnding.taskClosed || null,
+        }
+      : null,
   };
 }
 

@@ -875,6 +875,8 @@ export default async function DemoCenterPage({ searchParams }: { searchParams?: 
   const canConvertDemo = await canAccessFeature("demoCenter", session.user as any, "convert");
   // Booking a re-demo confirms a class, the same grant as Assign Demo.
   const canApproveDemo = await canAccessFeature("demoCenter", session.user as any, "approve");
+  // Admins may convert before the coach submits the assessment - a saved draft is enough.
+  const canConvertDraft = canConvertDemo && (session.user as any).role === "admin";
   await dbConnect();
   const activeTab = tabs.some((tab) => tab.id === searchParams?.tab) ? searchParams?.tab as DemoTab : "requested";
   const errorNotice = String(searchParams?.error || "").trim();
@@ -1209,7 +1211,7 @@ export default async function DemoCenterPage({ searchParams }: { searchParams?: 
             </div>
           ) : null}
           {visibleBookings.map((booking: any) => (
-            <DemoCard key={booking._id.toString()} booking={booking} activeTab={activeTab} coaches={coaches} courses={courses} batches={batches} feedback={feedbackByBooking.get(String(booking._id))} salesOwnerName={salesOwnerOf(booking)} salesOwnerManualId={booking.salesOwnerSource === "manual" ? String(booking.salesOwner || "") : ""} ownerOptions={ownerOptions} canConvertDemo={canConvertDemo} canApproveDemo={canApproveDemo} />
+            <DemoCard key={booking._id.toString()} booking={booking} activeTab={activeTab} coaches={coaches} courses={courses} batches={batches} feedback={feedbackByBooking.get(String(booking._id))} salesOwnerName={salesOwnerOf(booking)} salesOwnerManualId={booking.salesOwnerSource === "manual" ? String(booking.salesOwner || "") : ""} ownerOptions={ownerOptions} canConvertDemo={canConvertDemo} canConvertDraft={canConvertDraft} canApproveDemo={canApproveDemo} />
           ))}
           {activeTab === "converted"
             ? convertedWithoutBooking.map((student: any) => (
@@ -1365,6 +1367,7 @@ function DemoCard({
   salesOwnerManualId = "",
   ownerOptions = [],
   canConvertDemo,
+  canConvertDraft = false,
   canApproveDemo = false,
 }: {
   booking: any;
@@ -1377,9 +1380,12 @@ function DemoCard({
   salesOwnerManualId?: string;
   ownerOptions?: SalesOwnerOption[];
   canConvertDemo: boolean;
+  canConvertDraft?: boolean;
   canApproveDemo?: boolean;
 }) {
   const student = booking.student || {};
+  const assessmentIsDraft = booking.feedbackStatus !== "submitted" && String(feedback?.status || "") === "draft";
+  const showConvert = canConvertDemo && (booking.feedbackStatus === "submitted" || (canConvertDraft && assessmentIsDraft && String(booking.demoStatus || "") !== "CONVERTED"));
   const startAt = toLocalInput(booking.startAt);
   const duration = Math.max(15, Math.round((new Date(booking.endAt).getTime() - new Date(booking.startAt).getTime()) / 60000) || 30);
   const isExpired = student.demoExpiresAt && new Date(student.demoExpiresAt).getTime() < Date.now();
@@ -1516,9 +1522,10 @@ function DemoCard({
             `feedbackStatus` stopped being armed at scheduling time do not keep
             asking for an assessment of a class that never happened. */}
         {booking.demoStatus === "ASSESSMENT_PENDING" && booking.classroom ? <Link href={`/demo-feedback/${booking._id}`} className="btn-outline bg-white"><Clock3 size={15} /> Assessment Pending</Link> : null}
-        {booking.feedbackStatus === "submitted" && canConvertDemo ? (
+        {showConvert ? (
           <form action={convertDemoStudent} className="grid w-full gap-2 rounded-lg border border-emerald-100 bg-emerald-50 p-3 xl:max-w-3xl">
             <div className="text-sm font-semibold text-emerald-950">Convert {student.name || "demo student"} to Student</div>
+            {assessmentIsDraft ? <div className="text-[12px] font-medium text-amber-700">The coach&apos;s assessment is still a draft. Admins can convert now; the coach can still submit it afterwards.</div> : null}
             <input type="hidden" name="booking" value={booking._id.toString()} />
             <input type="hidden" name="student" value={String(student._id || booking.student)} />
             <div className="grid gap-2 md:grid-cols-2 xl:grid-cols-5">

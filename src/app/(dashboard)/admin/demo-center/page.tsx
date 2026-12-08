@@ -18,6 +18,7 @@ import { duplicateReasonSummary } from "@/lib/identityMatch";
 import { recordActivity } from "@/lib/activity";
 import { cancelDemoClassrooms, isConfirmedDemo, markDemoClassroomDelivered, markDemoClassroomMissed, upsertDemoClassroom } from "@/lib/demoClassroom";
 import { COURSE_TIER_LABELS } from "@/lib/courseTiers";
+import { CURRICULUM_TIER_OPTIONS, curriculumLevels, curriculumSessionByNumber } from "@/lib/demoCurriculum";
 import { bookDemoForAccount, bookReDemo, changeDemoCoach, coachClash, confirmDemoBooking } from "@/lib/demoScheduling";
 import { deleteDemoRecords } from "@/lib/deleteDemoRecords";
 import { normalizeGoogleMeetUrl, parseMeetingUrlInput } from "@/lib/meetingUrl";
@@ -683,6 +684,34 @@ async function deleteDemoPermanently(formData: FormData) {
   );
 }
 
+/**
+ * `User.studentLevel` is a player rating band (it drives the puzzle trainer), not
+ * a course tier, so a conversion maps the course onto the nearest band rather
+ * than storing a tier the enum would reject.
+ */
+const STUDENT_LEVEL_FOR_TIER: Record<string, string> = {
+  beginner: "beginner",
+  intermediate: "intermediate",
+  semi_pro: "advanced",
+  pro: "advanced",
+  masters: "advanced",
+  masters_plus: "advanced",
+};
+
+/** "Intermediate · Level 2" from what a conversion saved. */
+function conversionLevelLabel(setup: any) {
+  const tier = levelLabel(setup?.recommendedLevel);
+  return [tier, tier ? setup?.recommendedLevelName : ""].filter(Boolean).join(" · ");
+}
+
+/** The course + level the coach's assessment recommended, as the convert picker's value. */
+function assessedCourseLevel(feedback?: any) {
+  const tier = String(feedback?.recommendedCourseLevel || "");
+  if (!CURRICULUM_TIER_OPTIONS.some((option) => option.value === tier)) return "";
+  const levelName = curriculumSessionByNumber(tier, Number(feedback?.recommendedStartingSession || 0))?.levelName || "Level 1";
+  return `${tier}|${levelName}`;
+}
+
 async function convertDemoStudent(formData: FormData) {
   "use server";
   const session = await requireDemoManager("convert", formData);
@@ -694,8 +723,14 @@ async function convertDemoStudent(formData: FormData) {
   const batchId = String(formData.get("batch") || "");
   const startingDateText = String(formData.get("startingDate") || "");
   const course: any = courseId ? await Course.findById(courseId).select("name").lean() : null;
+  // "intermediate|Level 2": the course tier and its sub-level from the syllabus.
+  const [pickedTier = "", pickedLevelName = ""] = String(formData.get("courseLevel") || "").split("|").map((part) => part.trim());
+  const tier = CURRICULUM_TIER_OPTIONS.some((option) => option.value === pickedTier) ? pickedTier : "";
+  const levelName = tier && curriculumLevels(tier).some((level) => level.name === pickedLevelName) ? pickedLevelName : "";
+  const studentLevel = STUDENT_LEVEL_FOR_TIER[tier] || "";
   const conversionSetup = {
-    recommendedLevel: String(formData.get("recommendedLevel") || "").trim(),
+    recommendedLevel: tier,
+    recommendedLevelName: levelName,
     course: courseId || undefined,
     courseName: course?.name || String(formData.get("courseName") || "").trim(),
     classType: String(formData.get("classType") || "").trim(),
@@ -708,7 +743,7 @@ async function convertDemoStudent(formData: FormData) {
   await User.findByIdAndUpdate(studentId, {
     accountStatus: "enrolled",
     conversionSetup,
-    ...(conversionSetup.recommendedLevel ? { studentLevel: conversionSetup.recommendedLevel } : {}),
+    ...(studentLevel ? { studentLevel } : {}),
     ...(batchId ? { $addToSet: { batches: batchId }, $pull: { tags: "demo" } } : { $pull: { tags: "demo" } }),
   });
   if (batchId) {
@@ -1487,13 +1522,15 @@ function DemoCard({
             <input type="hidden" name="booking" value={booking._id.toString()} />
             <input type="hidden" name="student" value={String(student._id || booking.student)} />
             <div className="grid gap-2 md:grid-cols-2 xl:grid-cols-5">
-              <select name="recommendedLevel" defaultValue={student.studentLevel || "beginner"} className="input bg-white">
-                <option value="absolute_beginner">Absolute Beginner</option>
-                <option value="beginner">Beginner</option>
-                <option value="intermediate">Intermediate</option>
-                <option value="advanced">Advanced</option>
-                <option value="federated">Federated</option>
-                <option value="not_set">Not set</option>
+              <select name="courseLevel" defaultValue={assessedCourseLevel(feedback)} required className="input bg-white" aria-label="Course and level">
+                <option value="">Course &amp; level</option>
+                {CURRICULUM_TIER_OPTIONS.map((option) => (
+                  <optgroup key={option.value} label={option.label}>
+                    {curriculumLevels(option.value).map((level) => (
+                      <option key={level.name} value={`${option.value}|${level.name}`}>{option.label} · {level.name}</option>
+                    ))}
+                  </optgroup>
+                ))}
               </select>
               <select name="course" defaultValue="" className="input bg-white">
                 <option value="">Course optional</option>
@@ -1893,7 +1930,7 @@ function ConvertedStudentCard({ student, batches, feedback, salesOwnerName }: { 
         <Field label="Course" value={setup.courseName} />
         <Field label="Batch" value={batchNames} />
         <Field label="Starting date" value={setup.startingDate ? formatAcademyDateTime(setup.startingDate) : ""} />
-        <Field label="Chess level" value={levelLabel(setup.recommendedLevel || student.studentLevel)} />
+        <Field label="Course level" value={conversionLevelLabel(setup) || levelLabel(student.studentLevel)} />
         <Field label="Salesperson" value={salesOwnerName} />
         <Field label="Location" value={[student.city, student.country].filter(Boolean).join(", ")} />
       </dl>

@@ -89,7 +89,9 @@ const UserSchema = new Schema(
     demoExpiresAt: { type: Date, index: true },
     demoExtensionCount: { type: Number, default: 0 },
     conversionSetup: {
+      // Course tier (lib/courseTiers) and its syllabus sub-level, e.g. "intermediate" + "Level 2".
       recommendedLevel: String,
+      recommendedLevelName: String,
       course: { type: Schema.Types.ObjectId, ref: "Course" },
       courseName: String,
       classType: { type: String, enum: ["group", "individual", "either", ""] },

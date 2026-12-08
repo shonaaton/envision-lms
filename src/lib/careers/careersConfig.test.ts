@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { OPENING_PRESETS, answerText, isPostingAcceptingApplications, jobPostingSchema, slugify, validateApplication, type JobQuestion } from "@/lib/careers/careersConfig";
+import { OPENING_PRESETS, answerText, isPostingAcceptingApplications, jobPostingSchema, slugify, rejectionReasonsFor, validateApplication, type JobQuestion } from "@/lib/careers/careersConfig";
 
 const questions: JobQuestion[] = [
   { id: "years", text: "Years coaching?", help: "", type: "choice", options: ["0-1", "1-3", "3+"], required: true, active: true },
@@ -133,5 +133,25 @@ describe("weekly time slots and the chess coach preset", () => {
   it("keeps ordinary choice questions to 15 options", () => {
     const many = Array.from({ length: 16 }, (_, index) => `Option ${index}`);
     expect(() => jobPostingSchema.parse({ ...OPENING_PRESETS.chess_coach.posting, questions: [{ id: "a", text: "Pick one", type: "choice", options: many }] })).toThrow(/at most 15/);
+  });
+});
+
+describe("rejectionReasonsFor", () => {
+  const values = (department?: string) => rejectionReasonsFor(department).map((item) => item.value);
+
+  it("offers sales reasons only for sales openings", () => {
+    expect(values("sales")).toEqual(expect.arrayContaining(["sales_pitch", "sales_targets", "experience", "other"]));
+    expect(values("sales")).not.toContain("chess_level");
+  });
+
+  it("offers coaching reasons only for coaching openings", () => {
+    expect(values("coaching")).toEqual(expect.arrayContaining(["chess_level", "teaching", "other"]));
+    expect(values("coaching")).not.toContain("sales_pitch");
+  });
+
+  it("offers just the general reasons elsewhere", () => {
+    expect(values("marketing")).not.toContain("chess_level");
+    expect(values("marketing")).not.toContain("sales_pitch");
+    expect(values("marketing")).toContain("position_filled");
   });
 });

@@ -21,5 +21,5 @@ export async function GET(req: Request) {
     const users = await User.find({ $or: [{ _id: { $in: ownerIds } }, { role: { $in: ["admin", "sub-admin", "instructor"] } }] }).select("name email role").sort({ name: 1 }).lean();
     return NextResponse.json({ assignees: users.map((user: any) => ({ _id: String(user._id), name: user.name || user.email, email: user.email || "", label: user.role })) });
   }
-  return NextResponse.json({ assignees: await manualAssigneeOptions() });
+  return NextResponse.json({ assignees: await manualAssigneeOptions((session.user as any)?.role) });
 }

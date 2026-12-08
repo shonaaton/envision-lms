@@ -36,8 +36,17 @@ export function isAssignableCoachName(name?: string | null) {
   return Boolean(name) && assignableCoachNamePatterns().some((pattern) => pattern.test(String(name)));
 }
 
-/** Roles allowed to assign tasks by hand. */
-export const MANUAL_ASSIGNER_ROLES = ["admin", "sub-admin"] as const;
+/**
+ * Roles allowed to assign tasks by hand. Coaches can hand a task up to an admin
+ * or sub-admin (user, 2026-12-08), but never to another coach.
+ */
+export const MANUAL_ASSIGNER_ROLES = ["admin", "sub-admin", "instructor"] as const;
+
+/** Whether `assigner` may hand a task to someone with `assigneeRole`. */
+export function canAssignToRole(assignerRole: string | undefined, assigneeRole: string | undefined) {
+  if (assignerRole === "instructor") return (MANUAL_ASSIGNEE_ROLES as readonly string[]).includes(String(assigneeRole));
+  return true;
+}
 
 export function taskReminderHour() {
   const value = Number(process.env.TASK_REMINDER_HOUR);

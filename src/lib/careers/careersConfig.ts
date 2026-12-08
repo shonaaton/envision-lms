@@ -111,6 +111,37 @@ export const APPLICATION_STAGES = [
 ] as const;
 export type ApplicationStage = (typeof APPLICATION_STAGES)[number]["value"];
 export const APPLICATION_STAGE_VALUES = APPLICATION_STAGES.map((item) => item.value) as [ApplicationStage, ...ApplicationStage[]];
+/**
+ * Why an applicant was turned down (user, 2026-12-08). Internal only: the
+ * applicant's message stays the polite generic one. A reason tagged with a
+ * department is offered only for that department's openings; untagged ones
+ * are offered everywhere.
+ */
+export const REJECTION_REASONS = [
+  { value: "experience", label: "Not enough experience" },
+  { value: "chess_level", label: "Chess level / rating too low", department: "coaching" },
+  { value: "teaching", label: "Teaching / demo not up to the mark", department: "coaching" },
+  { value: "sales_experience", label: "No sales / counselling experience", department: "sales" },
+  { value: "sales_pitch", label: "Weak pitch or call handling", department: "sales" },
+  { value: "sales_targets", label: "Not comfortable with targets / incentives", department: "sales" },
+  { value: "sales_terms", label: "Didn't accept the consultancy terms", department: "sales" },
+  { value: "communication", label: "Communication or language" },
+  { value: "availability", label: "Availability doesn't match our slots" },
+  { value: "pay", label: "Pay expectations don't match" },
+  { value: "no_show", label: "Didn't respond / missed the interview" },
+  { value: "position_filled", label: "Position already filled" },
+  { value: "other", label: "Other" },
+] as const;
+export type RejectionReason = (typeof REJECTION_REASONS)[number]["value"];
+export const REJECTION_REASON_VALUES = REJECTION_REASONS.map((item) => item.value) as [RejectionReason, ...RejectionReason[]];
+export function rejectionReasonLabel(value?: string | null) {
+  return REJECTION_REASONS.find((item) => item.value === value)?.label || "";
+}
+/** The reasons offered when rejecting an applicant to an opening in `department`. */
+export function rejectionReasonsFor(department?: string | null) {
+  return REJECTION_REASONS.filter((item) => !("department" in item) || item.department === department);
+}
+
 /** An application in one of these still blocks a second one from the same number for the same opening. */
 export const LIVE_STAGES: ApplicationStage[] = ["new", "shortlisted", "interview", "offered"];
 

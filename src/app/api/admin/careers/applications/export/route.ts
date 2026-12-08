@@ -37,6 +37,8 @@ export async function GET(req: Request) {
       { label: "Chess rating" },
       { label: "Rating (1-5)" },
       { label: "Interview" },
+      { label: "Rejection reason" },
+      { label: "Rejection note" },
       { label: "Resume" },
       ...questions.map((label) => ({ label })),
     ],
@@ -60,6 +62,8 @@ export async function GET(req: Request) {
         item.chessRating,
         item.rating || "",
         item.interviewAt ? new Date(item.interviewAt).toISOString().replace("T", " ").slice(0, 16) + " UTC" : "",
+        item.rejectionReasonLabel,
+        item.rejectionNote,
         item.resume ? item.resume.name : "",
         ...questions.map((question) => byQuestion.get(question) || ""),
       ];

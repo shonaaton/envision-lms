@@ -13,7 +13,6 @@ export type JourneyStage = {
   goal: string;
   milestone: string;
   outcome: string;
-  syllabusHref?: string;
   levels: { name: string; sessions: number; topics: string[]; more: number }[];
 };
 
@@ -147,11 +146,6 @@ export default function CurriculumJourney({
                     </details>
                   ))}
                 </div>
-                {stage.syllabusHref ? (
-                  <Link className="rung-link" href={stage.syllabusHref}>
-                    Full {stage.name} syllabus →
-                  </Link>
-                ) : null}
               </article>
             </li>
           </Fragment>

@@ -61,9 +61,10 @@ export async function poolMembers(pool: TaskPool): Promise<TaskStaffMember[]> {
 }
 
 /** People a task can be assigned to by hand, labelled for the picker. */
-export async function manualAssigneeOptions() {
+export async function manualAssigneeOptions(assignerRole?: string) {
   await dbConnect();
-  const coachNames = assignableCoachNamePatterns();
+  // A coach assigns upwards only, so other coaches are left out of their picker.
+  const coachNames = assignerRole === "instructor" ? [] : assignableCoachNamePatterns();
   const [users, sales] = await Promise.all([
     User.find({
       isActive: { $ne: false },

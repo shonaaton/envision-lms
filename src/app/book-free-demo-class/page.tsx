@@ -390,7 +390,6 @@ const journeyStages: JourneyStage[] = journeyCopy.flatMap((copy) => {
       square: copy.square,
       milestone: copy.milestone,
       outcome: copy.outcome,
-      syllabusHref: `/${page.slug}`,
       levels: curriculumLevels(copy.tier).map((level) => ({
         name: level.name,
         sessions: level.sessions.length,

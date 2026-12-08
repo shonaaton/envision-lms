@@ -22,7 +22,7 @@ import {
   X,
   XCircle,
 } from "lucide-react";
-import { APPLICATION_STAGES, BASIC_FIELDS, HIRE_ACCOUNT_ROLES, answerText, stageLabel } from "@/lib/careers/careersConfig";
+import { APPLICATION_STAGES, BASIC_FIELDS, HIRE_ACCOUNT_ROLES, answerText, rejectionReasonsFor, stageLabel } from "@/lib/careers/careersConfig";
 import type { ApplicationView } from "@/lib/careers/careersService";
 import InvitesPanel from "@/components/admin/careers/InvitesPanel";
 
@@ -236,7 +236,10 @@ export default function ApplicationsClient({
                   <div className="flex items-center gap-1">{row.countryCode} {row.phone}{row.whatsappVerified ? <CheckCircle2 size={13} className="text-emerald-600" aria-label="WhatsApp verified" /> : <ShieldAlert size={13} className="text-amber-600" aria-label="Not verified" />}</div>
                   <div className="text-slate-500">{row.email}</div>
                 </td>
-                <td className="px-4 py-3"><span className={`rounded-full px-2.5 py-0.5 text-xs font-black ${stageTone(row.stage)}`}>{stageLabel(row.stage)}</span></td>
+                <td className="px-4 py-3">
+                  <span className={`rounded-full px-2.5 py-0.5 text-xs font-black ${stageTone(row.stage)}`}>{stageLabel(row.stage)}</span>
+                  {row.stage === "rejected" && row.rejectionReasonLabel ? <p className="mt-1 max-w-[180px] text-xs text-rose-700">{row.rejectionReasonLabel}</p> : null}
+                </td>
                 <td className="px-4 py-3"><Stars value={row.rating} /></td>
                 <td className="px-4 py-3 text-xs text-slate-500">{when(row.createdAt)}</td>
               </tr>
@@ -314,6 +317,7 @@ function Drawer({
   const [note, setNote] = useState("");
   const [panel, setPanel] = useState<"" | "interview" | "hire" | "reject">("");
   const [notify, setNotify] = useState(true);
+  const [reject, setReject] = useState({ reason: "", note: "" });
   const [interview, setInterview] = useState({ date: "", time: "16:00", link: "", note: "" });
   const [hire, setHire] = useState({ accountRole: posting?.hireRole || "instructor", accessRole: posting?.hireAccessRole || "", email: application.email });
 
@@ -321,6 +325,7 @@ function Drawer({
     setPanel("");
     setNote("");
     setNotify(true);
+    setReject({ reason: "", note: "" });
     setHire({ accountRole: posting?.hireRole || "instructor", accessRole: posting?.hireAccessRole || "", email: application.email });
   }, [application.id, application.email, posting?.hireRole, posting?.hireAccessRole]);
 
@@ -423,8 +428,27 @@ function Drawer({
 
               {panel === "reject" ? (
                 <div className="mt-3 grid gap-2 rounded-lg bg-rose-50 p-3">
+                  <label className="text-xs font-black uppercase tracking-wide text-rose-900" htmlFor="reject-reason">Reason for rejecting</label>
+                  <select id="reject-reason" className={inputClass} value={reject.reason} onChange={(event) => setReject({ ...reject, reason: event.target.value })}>
+                    <option value="">Choose a reason…</option>
+                    {rejectionReasonsFor(application.department).map((item) => <option key={item.value} value={item.value}>{item.label}</option>)}
+                  </select>
+                  <textarea
+                    className={`${inputClass} min-h-[70px]`}
+                    maxLength={1000}
+                    placeholder={reject.reason === "other" ? "Write the reason (required)" : "More detail (optional)"}
+                    value={reject.note}
+                    onChange={(event) => setReject({ ...reject, note: event.target.value })}
+                  />
+                  <p className="text-xs text-rose-900/70">Kept for the hiring team only. The applicant is never shown the reason.</p>
                   <NotifyBox checked={notify} onChange={setNotify} label="Send a polite “not moving forward” message" />
-                  <button disabled={busy} className="btn-primary h-9 justify-center bg-rose-600 text-sm hover:bg-rose-700" onClick={() => void patch({ action: "stage", stage: "rejected", notify }, "Rejected.")}>Confirm reject</button>
+                  <button
+                    disabled={busy || !reject.reason || (reject.reason === "other" && reject.note.trim().length < 3)}
+                    className="btn-primary h-9 justify-center bg-rose-600 text-sm hover:bg-rose-700"
+                    onClick={() => void patch({ action: "stage", stage: "rejected", notify, reason: reject.reason, reasonNote: reject.note }, "Rejected.")}
+                  >
+                    Confirm reject
+                  </button>
                 </div>
               ) : null}
 
@@ -451,6 +475,13 @@ function Drawer({
                   </button>
                 </div>
               ) : null}
+            </div>
+          ) : null}
+
+          {application.stage === "rejected" && application.rejectionReasonLabel ? (
+            <div className="rounded-xl border border-rose-200 bg-rose-50 px-3 py-2 text-sm text-rose-900">
+              <p><XCircle size={14} className="mr-1 inline" /> Rejected: <strong>{application.rejectionReasonLabel}</strong>{application.rejectedAt ? <span className="text-rose-900/70"> · {when(application.rejectedAt)} IST</span> : null}</p>
+              {application.rejectionNote ? <p className="mt-1 whitespace-pre-wrap">{application.rejectionNote}</p> : null}
             </div>
           ) : null}
 

@@ -2549,6 +2549,31 @@ export const WHATSAPP_TEMPLATE_DEFINITIONS = [
     ]
   },
   {
+    "name": "student_paused_coach",
+    "language": "en",
+    "sourceAutomation": "Student Paused - Coach",
+    "body": "Hello {{1}},\n\n{{2}} is taking a break from classes from {{3}} and is expected back on {{4}}.\n\nAffected: {{5}}\n\nThey have been taken off your upcoming classes until they return. We will let you know when they restart.\n\nRegards,\nTeam Envision Chess Academy",
+    "variables": [
+      { "position": 1, "key": "coach_name", "sample": "Coach Sanjib" },
+      { "position": 2, "key": "student_name", "sample": "Aarav Sharma" },
+      { "position": 3, "key": "paused_from", "sample": "1 Dec 2026" },
+      { "position": 4, "key": "expected_back", "sample": "5 Jan 2027" },
+      { "position": 5, "key": "groups", "sample": "I2-100" }
+    ]
+  },
+  {
+    "name": "student_resumed_coach",
+    "language": "en",
+    "sourceAutomation": "Student Resumed - Coach",
+    "body": "Hello {{1}},\n\n{{2}} is back from their break and restarts classes on {{3}}.\n\nClasses: {{4}}\n\nThey are on your upcoming classes again from that date.\n\nRegards,\nTeam Envision Chess Academy",
+    "variables": [
+      { "position": 1, "key": "coach_name", "sample": "Coach Sanjib" },
+      { "position": 2, "key": "student_name", "sample": "Aarav Sharma" },
+      { "position": 3, "key": "restart_date", "sample": "5 Jan 2027" },
+      { "position": 4, "key": "groups", "sample": "I2-100" }
+    ]
+  },
+  {
     "name": "coach_no_show_family_free",
     "language": "en",
     "sourceAutomation": "Coach No-Show Ruling - Student/Parent (free next class)",

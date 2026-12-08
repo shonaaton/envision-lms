@@ -1,5 +1,5 @@
 import { Schema, model, models, type InferSchemaType } from "mongoose";
-import { APPLICATION_STAGE_VALUES, BASIC_FIELDS, FIELD_MODES, JOB_STATUSES, QUESTION_TYPES } from "@/lib/careers/careersConfig";
+import { APPLICATION_STAGE_VALUES, BASIC_FIELDS, FIELD_MODES, JOB_STATUSES, QUESTION_TYPES, REJECTION_REASON_VALUES } from "@/lib/careers/careersConfig";
 
 /**
  * Job openings shown on /careers, and the applications made to them.
@@ -99,6 +99,10 @@ const JobApplicationSchema = new Schema(
     interviewAt: Date,
     interviewLink: String,
     interviewNote: String,
+    /** Set when rejected; cleared if the application is reopened (the log keeps it). */
+    rejectionReason: { type: String, enum: [...REJECTION_REASON_VALUES, null], default: undefined },
+    rejectionNote: String,
+    rejectedAt: Date,
     log: {
       type: [
         new Schema(

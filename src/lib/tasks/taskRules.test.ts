@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { canActOnTask, canManageTask, isOverdue, sortForDigest, taskActionSchema, taskCreateSchema } from "@/lib/tasks/taskRules";
+import { canActOnTask, canAssignToRole, canManageTask, isOverdue, sortForDigest, taskActionSchema, taskCreateSchema } from "@/lib/tasks/taskRules";
 
 const me = "aaaaaaaaaaaaaaaaaaaaaaa1";
 const other = "aaaaaaaaaaaaaaaaaaaaaaa2";
@@ -90,5 +90,18 @@ describe("task schemas", () => {
     expect(taskActionSchema.safeParse({ action: "cancel" }).success).toBe(false);
     expect(taskActionSchema.safeParse({ action: "cancel", reason: "   " }).success).toBe(false);
     expect(taskActionSchema.parse({ action: "cancel", reason: "  Student left the academy " })).toMatchObject({ reason: "Student left the academy" });
+  });
+});
+
+describe("canAssignToRole", () => {
+  it("lets a coach hand a task to an admin or sub-admin, never to another coach", () => {
+    expect(canAssignToRole("instructor", "admin")).toBe(true);
+    expect(canAssignToRole("instructor", "sub-admin")).toBe(true);
+    expect(canAssignToRole("instructor", "instructor")).toBe(false);
+  });
+
+  it("leaves admins and sub-admins as before", () => {
+    expect(canAssignToRole("admin", "instructor")).toBe(true);
+    expect(canAssignToRole("sub-admin", "admin")).toBe(true);
   });
 });

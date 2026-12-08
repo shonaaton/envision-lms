@@ -14,6 +14,7 @@ import {
   isAssignableCoachName,
   OPEN_TASK_STATUSES,
   canActOnTask,
+  canAssignToRole,
   canManageTask,
   isTaskAdmin,
   type TaskActionInput,
@@ -218,9 +219,10 @@ async function accessActor(actor: TaskActor) {
   return { id: actor.id, role: actor.role, isSuperAdmin: actor.isSuperAdmin, pools: await poolsForActor(actor) };
 }
 
-async function assertAssignable(userId: string) {
+async function assertAssignable(userId: string, actor?: TaskActor) {
   const user: any = await User.findById(userId).select("_id name role isActive").lean();
   if (!user || user.isActive === false) throw new TaskError("That person is not an active account.");
+  if (!canAssignToRole(actor?.role, user.role)) throw new TaskError("Coaches can assign tasks to admins and sub-admins only.", 403);
   const isNamedCoach = user.role === "instructor" && isAssignableCoachName(user.name);
   if (!(MANUAL_ASSIGNEE_ROLES as readonly string[]).includes(user.role) && !isNamedCoach) {
     throw new TaskError("Tasks can only be assigned to admins, sub-admins, sales staff and the named coaches.");
@@ -230,7 +232,7 @@ async function assertAssignable(userId: string) {
 
 export async function createManualTask(input: TaskCreateInput, actor: TaskActor) {
   await dbConnect();
-  await assertAssignable(input.assignedTo);
+  await assertAssignable(input.assignedTo, actor);
   const _id = new Types.ObjectId();
   const task: any = await InternalTask.create({
     _id,
@@ -419,7 +421,7 @@ export async function applyTaskAction(id: string, input: TaskActionInput, actor:
       if (!open) throw new TaskError("Reopen the task before reassigning it.");
       const selfHandOff = String(task.assignedTo?._id || task.assignedTo || "") === actor.id;
       if (!manager && !selfHandOff) throw new TaskError("Only the assigner or current assignee can reassign this task.", 403);
-      await assertAssignable(input.assignedTo);
+      await assertAssignable(input.assignedTo, actor);
       update = { assignedTo: new Types.ObjectId(input.assignedTo), pool: null, overdueNotifiedAt: null };
       break;
     }

@@ -11,6 +11,8 @@ import {
   APPLICATION_STAGE_VALUES,
   JOB_STATUSES,
   defaultBasicFields,
+  rejectionReasonLabel,
+  rejectionReasonsFor,
   isPostingAcceptingApplications,
   jobPostingSchema,
   slugify,
@@ -95,6 +97,10 @@ export function shapeApplication(row: any) {
     interviewAt: row.interviewAt ? new Date(row.interviewAt).toISOString() : null,
     interviewLink: str(row.interviewLink),
     interviewNote: str(row.interviewNote),
+    rejectionReason: str(row.rejectionReason),
+    rejectionReasonLabel: rejectionReasonLabel(row.rejectionReason),
+    rejectionNote: str(row.rejectionNote),
+    rejectedAt: row.rejectedAt ? new Date(row.rejectedAt).toISOString() : null,
     log: (row.log || [])
       .map((entry: any) => ({ id: str(entry._id), kind: str(entry.kind), text: str(entry.text), byName: str(entry.byName), at: entry.at ? new Date(entry.at).toISOString() : null }))
       .reverse() as { id: string; kind: string; text: string; byName: string; at: string | null }[],
@@ -330,19 +336,40 @@ const MESSAGE_LABEL = (result: { email: boolean; whatsapp: boolean } | null) => 
  * applicant unless `notify` is false; Interview has its own call
  * (scheduleInterview) and Hired goes through hireApplicant.
  */
-export async function setApplicationStage(id: string, stage: ApplicationStage, actor: Actor, options: { notify?: boolean } = {}) {
+export async function setApplicationStage(
+  id: string,
+  stage: ApplicationStage,
+  actor: Actor,
+  options: { notify?: boolean; reason?: string; reasonNote?: string } = {}
+) {
   if (!(APPLICATION_STAGE_VALUES as string[]).includes(stage)) throw new Error("Unknown stage.");
   if (stage === "hired") throw new Error("Use Hire to mark someone hired.");
+  const reason = str(options.reason).trim();
+  const reasonNote = str(options.reasonNote).trim().slice(0, 1000);
   await dbConnect();
   const current: any = await JobApplication.findOne({ _id: id, ...SUBMITTED }).lean();
   if (!current) throw new Error("This application no longer exists.");
   if (current.stage === stage) return;
+  if (stage === "rejected") {
+    if (!rejectionReasonsFor(current.department).some((item) => item.value === reason)) throw new Error("Choose a reason for rejecting.");
+    if (reason === "other" && reasonNote.length < 3) throw new Error("Write the reason for rejecting.");
+  }
   const notify = options.notify !== false;
   let sent: { email: boolean; whatsapp: boolean } | null = null;
   if (notify && stage === "shortlisted") sent = await sendShortlisted(current);
   if (notify && stage === "rejected") sent = await sendRejected(current);
-  const note = `Stage: ${current.stage} → ${stage}${sent || (notify && ["shortlisted", "rejected"].includes(stage)) ? ` (${MESSAGE_LABEL(sent)})` : ""}`;
-  await JobApplication.updateOne({ _id: id }, { $set: { stage, stageChangedAt: new Date() }, $push: { log: logEntry("stage", note, actor) } });
+  const why = stage === "rejected" ? ` - Reason: ${rejectionReasonLabel(reason)}${reasonNote ? ` (${reasonNote})` : ""}` : "";
+  const note = `Stage: ${current.stage} → ${stage}${sent || (notify && ["shortlisted", "rejected"].includes(stage)) ? ` (${MESSAGE_LABEL(sent)})` : ""}${why}`;
+  const rejection =
+    stage === "rejected"
+      ? { $set: { rejectionReason: reason, rejectionNote: reasonNote, rejectedAt: new Date() } }
+      : current.stage === "rejected"
+        ? { $unset: { rejectionReason: 1, rejectionNote: 1, rejectedAt: 1 } }
+        : {};
+  await JobApplication.updateOne(
+    { _id: id },
+    { ...rejection, $set: { stage, stageChangedAt: new Date(), ...((rejection as any).$set || {}) }, $push: { log: logEntry("stage", note, actor) } }
+  );
   if (stage !== "new") await resolveJobApplicationTask(id, actor.id, note);
 }
 

@@ -6,6 +6,7 @@ import { syncClassroomSessionInstances } from "@/lib/classroomSessionInstances";
 import { sessionRosterWithStudent, studentsMissingFromSessionRoster } from "@/lib/classroomStudentExits";
 import { pauseEmptyGroupsForStudent, resumeGroupsForStudent } from "@/lib/groupLifecycle";
 import { notifyPauseStarted, notifyStudentResumed } from "@/lib/studentLifecycleNotifications";
+import { notifyCoachesStudentPaused, notifyCoachesStudentResumed } from "@/lib/studentPauseCoachNotifications";
 import { Batch } from "@/models/Batch";
 import { Classroom } from "@/models/Classroom";
 import { FeeAssignment, FeePlan, Invoice, Notification } from "@/models/Fee";
@@ -549,6 +550,8 @@ export async function pauseStudent(input: PauseStudentInput) {
 
   // Fire-and-forget: a messaging failure must not undo a completed pause.
   void notifyPauseStarted(pause, student).catch((error) => console.error("Pause start notice failed", error));
+  // Batch membership stays through a pause, so the coaches are still findable here.
+  void notifyCoachesStudentPaused(pause).catch((error) => console.error("Pause coach notice failed", error));
 
   return { pause, shiftedInvoices, classroomsUpdated: sessionsUpdated, classroomsPaused, batchesPaused };
 }
@@ -716,6 +719,7 @@ export async function resumeStudent(input: ResumeStudentInput) {
   });
 
   void notifyStudentResumed(pause, student, restartDate).catch((error) => console.error("Resume notice failed", error));
+  void notifyCoachesStudentResumed(pause, restartDate).catch((error) => console.error("Resume coach notice failed", error));
 
   await resolvePauseReinstateTask(pause._id, input.actor?.id);
   return { pause, invoice, classroomsUpdated, classroomsResumed, batchesResumed, invoicesShifted };
@@ -837,5 +841,10 @@ export async function cancelPause(input: CancelPauseInput) {
   });
 
   await cancelPauseReinstateTask(pause._id);
+  // The coaches were told the student was away; tell them it is off. A pause
+  // cancelled before it began leaves the student due back on its start day.
+  const pauseStart = pauseDayStart(pause.pausedFrom);
+  const backOn = pauseStart && pauseStart.getTime() > restoreFrom.getTime() ? pauseStart : restoreFrom;
+  void notifyCoachesStudentResumed(pause, backOn).catch((error) => console.error("Cancel pause coach notice failed", error));
   return { pause, invoicesRestored: restored, classroomsUpdated, classroomsResumed, batchesResumed };
 }

@@ -24,7 +24,7 @@ export async function GET(_req: Request, { params }: Params) {
 
 /**
  * One action per call:
- * - `{ action: "stage", stage, notify }`
+ * - `{ action: "stage", stage, notify, reason?, reasonNote? }` (reason required to reject)
  * - `{ action: "interview", at, link, note, notify }`
  * - `{ action: "note", text }` / `{ action: "rating", rating }`
  * - `{ action: "hire", accountRole, accessRole, email, notify }` (needs Approve)
@@ -36,7 +36,7 @@ export async function PATCH(req: Request, { params }: Params) {
   try {
     switch (body?.action) {
       case "stage":
-        await setApplicationStage(params.id, body.stage, actor, { notify: body.notify !== false });
+        await setApplicationStage(params.id, body.stage, actor, { notify: body.notify !== false, reason: body.reason, reasonNote: body.reasonNote });
         break;
       case "interview":
         await scheduleInterview(params.id, { at: new Date(body.at), link: body.link, note: body.note, notify: body.notify !== false }, actor);

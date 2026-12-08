@@ -322,7 +322,7 @@ export const orderSchema = z.object({
  */
 const choice = (values: [string, ...string[]], message: string) => z.enum(values, { errorMap: () => ({ message }) });
 
-export const demoRequestSchema = z.object({
+const demoRequestFields = z.object({
   parentName: z.string().trim().min(2, "Please enter your full name.").max(80),
   countryCode: z.string().trim().min(1).max(8),
   phone: z.string().trim().min(6, "Please enter a valid WhatsApp number.").max(40),
@@ -344,11 +344,28 @@ export const demoRequestSchema = z.object({
   /** Ad tags from the landing link. Cleaned by sanitizeLeadSource, never trusted as-is. */
   source: z.unknown().optional(),
   website: optionalText(200),
-}).superRefine((value, context) => {
+});
+
+function exactPhoneCheck(value: { phone: string; countryCode: string }, context: z.RefinementCtx) {
   // Exact length, not the portal's looser check: the code goes to this number on WhatsApp.
   const problem = exactPhoneNumberProblem(value.phone, value.countryCode);
   if (problem) context.addIssue({ code: z.ZodIssueCode.custom, path: ["phone"], message: problem });
-});
+}
+
+export const demoRequestSchema = demoRequestFields.superRefine(exactPhoneCheck);
+
+/**
+ * /register's first submit (2026-12-08): the assessment form's questions
+ * (`childName` is the student's name) plus what a demo account needs on top.
+ * The password is not here: it is only sent once the WhatsApp code is right.
+ */
+export const registerStartSchema = demoRequestFields
+  .extend({
+    email: z.string().trim().email("Please enter a valid email address.").max(120),
+    city: z.string().trim().min(1, "Please enter the city.").max(80),
+    country: z.string().trim().min(1, "Please select the country.").max(80),
+  })
+  .superRefine(exactPhoneCheck);
 
 export const contactMessageSchema = z.object({
   name: z.string().trim().min(2, "Please enter your name.").max(80),

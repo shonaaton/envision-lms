@@ -346,6 +346,20 @@ export async function addCentreEnquiryToDemoLeads(contact: any) {
   }
 }
 
+/**
+ * Campaign-form and /register leads: where the family came from (ad tags,
+ * search, referrer), plus which form they used and any demo account made.
+ */
+function formLeadSummary(doc: any): LeadSourceSummary {
+  const summary = summarizeLeadSource(doc.leadSource);
+  const accounts = Array.isArray(doc.registeredUsers) ? doc.registeredUsers.length : 0;
+  const extra = [
+    { label: "Form", value: doc.leadEntry === "register" ? "Demo account sign-up (/register)" : "" },
+    { label: "Demo account", value: accounts ? (accounts === 1 ? "Created" : `${accounts} created`) : "" },
+  ].filter((item) => item.value);
+  return extra.length ? { ...summary, details: [...extra, ...summary.details] } : summary;
+}
+
 function manualLeadSummary(doc: any): LeadSourceSummary {
   const how = manualLeadSourceLabel(doc.manualSource);
   return {
@@ -444,7 +458,7 @@ export async function getDemoLeads(viewer: DemoLeadViewer, filters: DemoLeadFilt
   const rows: DemoLeadRow[] = (docs as any[]).map((doc) => ({
     id: String(doc._id),
     name: String(doc.name || ""),
-    source: doc.leadEntry === "manual" ? manualLeadSummary(doc) : doc.leadEntry === "contact_form" ? contactFormSummary(doc) : summarizeLeadSource(doc.leadSource),
+    source: doc.leadEntry === "manual" ? manualLeadSummary(doc) : doc.leadEntry === "contact_form" ? contactFormSummary(doc) : formLeadSummary(doc),
     manual: doc.leadEntry === "manual",
     email: String(doc.email || ""),
     countryCode: String(doc.countryCode || ""),
@@ -665,7 +679,7 @@ export async function sendDemoLeadStageEvent(leadId: string, stage: DemoLeadStag
   await dbConnect();
   const claimedAt = new Date();
   const lead: any = await ContactMessage.findOneAndUpdate(
-    // Only form leads came through the pixel; hand-added and centre contact-form leads have no ad to credit.
+    // Form leads only (campaign form and, since 2026-12-08, /register); hand-added and centre contact-form leads have no Lead event to follow.
     { _id: new Types.ObjectId(leadId), kind: DEMO_REQUEST_KIND, leadEntry: { $nin: ["manual", "contact_form"] }, [`metaStageSent.${stage}`]: null },
     { $set: { [`metaStageSent.${stage}`]: claimedAt } },
     { new: true },

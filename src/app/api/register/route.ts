@@ -9,6 +9,11 @@ import { consumeRateLimit, getClientIp, jsonRateLimitHeaders } from "@/lib/reque
 import { notifyDemoAccountCreated } from "@/lib/demoWorkflow";
 import { flagDuplicateAccount } from "@/lib/duplicateAccounts";
 import { canonicalEmail } from "@/lib/identityMatch";
+import { isValidObjectId } from "mongoose";
+import { DEMO_REQUEST_KIND } from "@/lib/demoRequest";
+import { exactNationalNumber } from "@/lib/phoneCountryCodes";
+import { registerClearedAt, studentLevelFromChildLevel } from "@/lib/registerLead";
+import { ContactMessage } from "@/models/ContactMessage";
 
 export const dynamic = "force-dynamic";
 
@@ -40,6 +45,26 @@ export async function POST(req: Request) {
       return NextResponse.json({ error: "Please accept the academy policies to continue." }, { status: 400 });
     }
 
+    // Since 2026-12-08 an account is made only for a WhatsApp number that
+    // /api/register/otp has just checked, and from the lead that check saved
+    // (src/lib/registerLead.ts). The lead is what puts the family in the CRM.
+    const leadId = String(body?.demoRequestId || "");
+    const phone = exactNationalNumber(data.phone, data.countryCode || "");
+    const lead: any = isValidObjectId(leadId)
+      ? await ContactMessage.findOne({ _id: leadId, kind: DEMO_REQUEST_KIND, countryCode: data.countryCode, phone }).select("childLevel registerVerifiedAt registerOtpFailedAt").lean()
+      : null;
+    // Claimed in one step, so one code makes one account: a sibling's sign-up on the same number needs its own.
+    const claimed =
+      lead && registerClearedAt(lead)
+        ? await ContactMessage.updateOne(
+            { _id: lead._id, registerVerifiedAt: lead.registerVerifiedAt ?? null, registerOtpFailedAt: lead.registerOtpFailedAt ?? null },
+            { $unset: { registerVerifiedAt: 1, registerOtpFailedAt: 1 } },
+          )
+        : null;
+    if (!claimed?.modifiedCount) {
+      return NextResponse.json({ error: "Please verify your WhatsApp number again to create the account." }, { status: 400 });
+    }
+
     const passwordHash = await bcrypt.hash(data.password, 10);
     const now = new Date();
     const user: any = await createUserWithUsername({
@@ -51,12 +76,12 @@ export async function POST(req: Request) {
       demoExpiresAt: new Date(now.getTime() + 14 * 24 * 60 * 60 * 1000),
       demoLimits: { playComputer: 3, squareTrainer: 3, tacticsTrainer: 3, kingHunt: 3, analysisBoard: 0 },
       demoUsage: { playComputer: 0, squareTrainer: 0, tacticsTrainer: 0, kingHunt: 0, analysisBoard: 0 },
-      phone: data.phone,
+      phone,
       countryCode: data.countryCode,
       parentName: data.parentName,
       city: data.city,
       country: data.country,
-      studentLevel: data.level || "not_set",
+      studentLevel: data.level || studentLevelFromChildLevel(lead.childLevel),
       acceptedPrivacyAt: now,
       acceptedTermsAt: now,
       acceptedRefundAt: now,
@@ -74,6 +99,13 @@ export async function POST(req: Request) {
     });
     await notifyDemoAccountCreated(user).catch((error) => console.error("Demo account notification failed", error));
     await flagDuplicateAccount(user).catch((error) => console.error("Duplicate account check failed", error));
+    await ContactMessage.updateOne(
+      { _id: lead._id },
+      {
+        $addToSet: { registeredUsers: user._id },
+        $push: { leadLog: { kind: "note", text: `Demo account created: ${user.name} (${user.email}, username ${user.username})`, byName: "System", at: new Date() } },
+      },
+    ).catch((error) => console.error("Lead not linked to the new demo account", error));
     return NextResponse.json({
       id: user._id.toString(),
       type: "demo_student",

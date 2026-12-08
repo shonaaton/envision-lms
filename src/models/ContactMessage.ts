@@ -129,6 +129,16 @@ const ContactMessageSchema = new Schema(
     whatsappVerifiedAt: Date,
     /** Set when the code could not be sent, so sales knows why it is unverified. */
     otpFailedAt: Date,
+    /**
+     * /register (2026-12-08): the demo-account form saves its answers as this
+     * lead and checks the number with its own code (reference `register:<id>`).
+     * `registerVerifiedAt` / `registerOtpFailedAt` are what let /api/register
+     * create the account for this number, for a short while after; the
+     * accounts made from it are listed in `registeredUsers`.
+     */
+    registerVerifiedAt: Date,
+    registerOtpFailedAt: Date,
+    registeredUsers: [{ type: Schema.Types.ObjectId, ref: "User" }],
     /** When sales was told about this request. Claimed once - see src/lib/demoRequestLead.ts. */
     announcedAt: Date,
     /**

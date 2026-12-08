@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import type { InputHTMLAttributes, ReactNode, SelectHTMLAttributes } from "react";
 import { signIn } from "next-auth/react";
 import { useRouter } from "next/navigation";
@@ -13,12 +13,16 @@ import {
   BookOpen,
   CalendarDays,
   Check,
+  ChevronDown,
+  Clock3,
   Eye,
   EyeOff,
   FileText,
   GraduationCap,
+  Loader2,
   Mail,
   MapPin,
+  MessageCircle,
   Phone,
   ShieldCheck,
   Sparkles,
@@ -29,19 +33,21 @@ import {
 import { ACADEMY_LOGO_URL } from "@/lib/branding";
 import { trackConversion } from "@/lib/siteAnalytics";
 import { LEGAL_LINKS } from "@/lib/publicLinks";
+import { captureLeadSource, readLeadSource } from "@/lib/leadSource";
+import { DIAL_CODE_OPTIONS, dialCodeEntry, exactPhoneNumberProblem } from "@/lib/phoneCountryCodes";
+import {
+  DEMO_AGE_GROUPS,
+  DEMO_CHILD_LEVELS,
+  DEMO_COACHING_FORMATS,
+  DEMO_FEE_COMFORT,
+  DEMO_GOALS,
+  DEMO_START_TIMELINES,
+  DEMO_STARTING_FEE,
+} from "@/lib/demoRequest";
 
-const countries = [
-  { code: "+91", country: "India" },
-  { code: "+1", country: "United States / Canada" },
-  { code: "+44", country: "United Kingdom" },
-  { code: "+61", country: "Australia" },
-  { code: "+65", country: "Singapore" },
-  { code: "+971", country: "United Arab Emirates" },
-  { code: "+974", country: "Qatar" },
-  { code: "+966", country: "Saudi Arabia" },
-];
+const countryOptions = ["India", "United States", "Canada", "United Kingdom", "Australia", "Singapore", "United Arab Emirates", "Qatar", "Saudi Arabia", "Other"];
 
-const countryOptions = [...countries.map((item) => item.country), "Other"];
+const CODE_LENGTH = 6;
 
 const initialForm = {
   name: "",
@@ -53,21 +59,36 @@ const initialForm = {
   phone: "",
   city: "",
   country: "",
-  level: "",
+  ageGroup: "",
+  childLevel: "",
+  goal: "",
+  coachingFormat: "",
+  feeComfort: "",
+  startTimeline: "",
+  preferredTime: "",
   acceptedPrivacy: true,
   acceptedTerms: true,
   acceptedRefund: true,
-  parentConsent: true,
+  parentConfirmed: false,
   academyUpdates: true,
+  website: "",
 };
 
 type FormState = typeof initialForm;
 
+/**
+ * 2026-12-08: the campaign assessment form's questions (age, level, goal,
+ * format, fee comfort, start, best time to call, parent confirmation) were
+ * added, and "Create Demo Account" now sends a WhatsApp code first. The answers
+ * become a Demo Leads CRM lead with the visitor's source (ad tags, search,
+ * referrer) - see src/lib/registerLead.ts.
+ */
 const STEPS = [
   { id: "account", title: "Account", subtitle: "Contact details", icon: UserRound },
-  { id: "profile", title: "Student Profile", subtitle: "Level and location", icon: GraduationCap },
+  { id: "profile", title: "Student", subtitle: "Age, level, location", icon: GraduationCap },
+  { id: "programme", title: "Programme", subtitle: "Goals and format", icon: Target },
   { id: "security", title: "Security", subtitle: "Password", icon: ShieldCheck },
-  { id: "consent", title: "Review", subtitle: "Policies", icon: FileText },
+  { id: "consent", title: "Review", subtitle: "Verify WhatsApp", icon: FileText },
 ];
 
 const journeyNotes = [
@@ -76,18 +97,61 @@ const journeyNotes = [
   { title: "Connected portal", detail: "Practice, homework, tournaments, reports.", icon: Target },
 ];
 
+async function postJson(url: string, body: unknown) {
+  const response = await fetch(url, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+  const payload = await response.json().catch(() => ({}));
+  return { ok: response.ok, payload };
+}
+
+function browserTimeZone() {
+  try {
+    return Intl.DateTimeFormat().resolvedOptions().timeZone || "";
+  } catch {
+    return "";
+  }
+}
+
+function choiceLabel(list: ReadonlyArray<{ value: string; label: string }>, value: string) {
+  return list.find((item) => item.value === value)?.label || "Not selected";
+}
+
 export default function RegisterForm() {
   const router = useRouter();
   const [loading, setLoading] = useState(false);
   const [stepIndex, setStepIndex] = useState(0);
   const [showPassword, setShowPassword] = useState(false);
   const [form, setForm] = useState<FormState>(initialForm);
+  // The WhatsApp code step, shown in place of the Review step once the answers are saved.
+  const [leadId, setLeadId] = useState("");
+  const [sentTo, setSentTo] = useState("");
+  const [code, setCode] = useState("");
+  const [codeError, setCodeError] = useState("");
+  const [resendIn, setResendIn] = useState(0);
+  const codeInput = useRef<HTMLInputElement>(null);
+  const verifying = Boolean(leadId && sentTo);
 
   // Student demo signup only. Staff hiring moved to /careers (2026-11-24).
   const steps = STEPS;
 
   const activeStep = steps[stepIndex];
   const progress = ((stepIndex + 1) / steps.length) * 100;
+  const dial = dialCodeEntry(form.countryCode);
+
+  // The ad tags (utm_*, campaign/ad set/ad ids, fbclid/gclid) or referrer this visit
+  // arrived with. Public pages keep the first ones of the visit too (DemoFormModal).
+  useEffect(() => {
+    captureLeadSource();
+  }, []);
+
+  useEffect(() => {
+    if (!verifying || resendIn <= 0) return;
+    const timer = window.setTimeout(() => setResendIn((seconds) => seconds - 1), 1000);
+    return () => window.clearTimeout(timer);
+  }, [verifying, resendIn]);
+
+  useEffect(() => {
+    if (verifying) codeInput.current?.focus();
+  }, [verifying]);
 
   const passwordScore = useMemo(() => {
     let score = 0;
@@ -118,14 +182,25 @@ export default function RegisterForm() {
         toast.error("Please enter a valid email address.");
         return false;
       }
-      if (!requireText(form.countryCode, "Please enter the country code.")) return false;
-      if (!requireText(form.phone, "Please enter a phone number.")) return false;
+      const numberProblem = exactPhoneNumberProblem(form.phone, form.countryCode);
+      if (numberProblem) {
+        toast.error(numberProblem);
+        return false;
+      }
     }
 
     if (activeStep.id === "profile") {
+      if (!requireText(form.ageGroup, "Please choose the student's age.")) return false;
+      if (!requireText(form.childLevel, "Please choose the current chess level.")) return false;
       if (!requireText(form.city, "Please enter the city.")) return false;
       if (!requireText(form.country, "Please select the country.")) return false;
-      if (!requireText(form.level, "Please select the current chess level.")) return false;
+    }
+
+    if (activeStep.id === "programme") {
+      if (!requireText(form.goal, "Please choose what you would like to achieve through chess.")) return false;
+      if (!requireText(form.coachingFormat, "Please choose a coaching format.")) return false;
+      if (!requireText(form.feeComfort, "Please tell us whether you are comfortable with the programme fees.")) return false;
+      if (!requireText(form.startTimeline, "Please tell us when you are looking to start.")) return false;
     }
 
     if (activeStep.id === "security") {
@@ -144,8 +219,8 @@ export default function RegisterForm() {
         toast.error("Please accept the academy policies to continue.");
         return false;
       }
-      if (!form.parentConsent) {
-        toast.error("Please confirm parent or guardian consent.");
+      if (!form.parentConfirmed) {
+        toast.error("Please confirm that you are the child's parent or legal guardian.");
         return false;
       }
     }
@@ -159,46 +234,151 @@ export default function RegisterForm() {
   }
 
   function goBack() {
+    if (verifying) {
+      leaveCodeStep();
+      return;
+    }
     setStepIndex((current) => Math.max(current - 1, 0));
   }
 
+  function leaveCodeStep() {
+    setLeadId("");
+    setSentTo("");
+    setCode("");
+    setCodeError("");
+  }
+
+  /** Step 1 of the submit: the answers become a CRM lead and a WhatsApp code goes out. */
   async function onSubmit(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
-    if (!validateCurrentStep()) return;
+    if (verifying) {
+      void checkCode(code);
+      return;
+    }
+    if (!validateCurrentStep() || loading) return;
 
     setLoading(true);
+    try {
+      const { ok, payload } = await postJson("/api/register/start", {
+        name: form.name.trim(),
+        childName: form.name.trim(),
+        parentName: form.parentName.trim(),
+        email: form.email.trim(),
+        countryCode: form.countryCode,
+        phone: form.phone.trim(),
+        city: form.city.trim(),
+        country: form.country,
+        ageGroup: form.ageGroup,
+        childLevel: form.childLevel,
+        goal: form.goal,
+        coachingFormat: form.coachingFormat,
+        feeComfort: form.feeComfort,
+        startTimeline: form.startTimeline,
+        preferredTime: form.preferredTime.trim(),
+        parentConfirmed: form.parentConfirmed,
+        sourcePath: window.location.pathname,
+        source: readLeadSource(),
+        timeZone: browserTimeZone(),
+        website: form.website,
+      });
+      if (!ok) {
+        toast.error(payload?.error || "Could not save your details. Please try again.");
+        return;
+      }
+      if (payload.dropped) return;
+      if (!payload.otpSent) {
+        // WhatsApp could not send a code: the account is still made, as on the campaign form.
+        await createAccount(String(payload.id));
+        return;
+      }
+      setLeadId(String(payload.id));
+      setSentTo(String(payload.sentTo || ""));
+      setResendIn(Number(payload.resendInSeconds) || 30);
+      setCode("");
+      setCodeError("");
+    } catch {
+      toast.error("Could not reach us. Please check your connection and try again.");
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  async function checkCode(value: string) {
+    if (loading || value.length !== CODE_LENGTH) return;
+    setLoading(true);
+    setCodeError("");
+    try {
+      const { ok, payload } = await postJson("/api/register/otp", { id: leadId, code: value });
+      if (!ok) {
+        setCodeError(payload?.error || "Could not check that code. Please try again.");
+        setCode("");
+        codeInput.current?.focus();
+        return;
+      }
+      await createAccount(leadId);
+    } catch {
+      setCodeError("Could not reach us. Please check your connection and try again.");
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  async function resendCode() {
+    if (loading || resendIn > 0) return;
+    setLoading(true);
+    setCodeError("");
+    try {
+      const { ok, payload } = await postJson("/api/register/otp", { id: leadId, action: "resend" });
+      if (!ok) {
+        setCodeError(payload?.error || "Could not send a new code. Please try again.");
+        return;
+      }
+      if (!payload.otpSent) {
+        await createAccount(leadId);
+        return;
+      }
+      setCode("");
+      setResendIn(Number(payload.resendInSeconds) || 30);
+      codeInput.current?.focus();
+    } catch {
+      setCodeError("Could not reach us. Please check your connection and try again.");
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  /** Step 2: the number is cleared, so the demo account is made and signed in. */
+  async function createAccount(demoRequestId: string) {
     const payload = {
+      demoRequestId,
       name: form.name.trim(),
       parentName: form.parentName.trim(),
       email: form.email.trim(),
       password: form.password,
       role: "student",
-      countryCode: form.countryCode.trim(),
+      countryCode: form.countryCode,
       phone: form.phone.trim(),
       city: form.city.trim(),
       country: form.country,
-      level: form.level,
       acceptedPrivacy: form.acceptedPrivacy,
       acceptedTerms: form.acceptedTerms,
       acceptedRefund: form.acceptedRefund,
     };
-
     const res = await fetch("/api/register", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(payload),
     });
-
     if (!res.ok) {
-      const { error } = await res.json().catch(() => ({ error: "Failed" }));
-      setLoading(false);
-      return toast.error(error);
+      const { error } = await res.json().catch(() => ({ error: "Could not create the account. Please try again." }));
+      if (verifying) setCodeError(error);
+      else toast.error(error);
+      return;
     }
 
     const result = await res.json();
     trackConversion("demo_registration");
     await signIn("credentials", { redirect: false, email: payload.email, password: payload.password });
-    setLoading(false);
     // Every self-registered student is a free-demo account, and the one thing
     // they still have to do is pick a date, time and slot. The dashboard's only
     // real call to action is a link to that page, so go straight there.
@@ -270,7 +450,7 @@ export default function RegisterForm() {
             <div className="h-2 overflow-hidden rounded-full bg-slate-100">
               <div className="h-full rounded-full bg-brand transition-all duration-500" style={{ width: `${progress}%` }} />
             </div>
-            <div className="mt-3 grid gap-2 sm:grid-cols-4">
+            <div className="mt-3 grid gap-2 sm:grid-cols-5">
               {steps.map((step, index) => {
                 const Icon = step.icon;
                 const isDone = index < stepIndex;
@@ -279,7 +459,7 @@ export default function RegisterForm() {
                   <button
                     key={step.id}
                     type="button"
-                    onClick={() => (index <= stepIndex ? setStepIndex(index) : undefined)}
+                    onClick={() => (index <= stepIndex && !verifying && !loading ? setStepIndex(index) : undefined)}
                     className={`flex items-center gap-2 rounded-lg border px-3 py-2 text-left transition ${
                       isActive
                         ? "border-brand bg-brand text-white shadow-lg shadow-brand/20"
@@ -301,49 +481,118 @@ export default function RegisterForm() {
             </div>
           </div>
 
-          <section className="mt-4 min-h-0 flex-1 overflow-y-auto rounded-lg border border-slate-200 bg-[#fbfcff] p-4">
-            <StepHeader icon={activeStep.icon} title={activeStep.title} subtitle={activeStep.subtitle} />
-            {activeStep.id === "account" && (
-              <div className="mt-5 grid gap-4">
-                <div className="grid gap-4 sm:grid-cols-2">
-                  <TextField icon={<UserRound size={18} />} label="Student name" value={form.name} onChange={(value) => setField("name", value)} autoComplete="name" />
-                  <TextField icon={<UsersRound size={18} />} label="Parent or guardian name" value={form.parentName} onChange={(value) => setField("parentName", value)} />
-                  <TextField icon={<Mail size={18} />} label="Email address" value={form.email} onChange={(value) => setField("email", value)} type="email" autoComplete="email" />
-                  <div className="grid grid-cols-[118px_minmax(0,1fr)] gap-3">
-                    <TextField icon={<Phone size={18} />} label="Code" value={form.countryCode} onChange={(value) => setField("countryCode", value)} autoComplete="tel-country-code" inputMode="tel" placeholder="+91" />
-                    <TextField icon={<Phone size={18} />} label="Phone number" value={form.phone} onChange={(value) => setField("phone", value)} autoComplete="tel-national" inputMode="tel" />
+          <section className="relative mt-4 min-h-0 flex-1 overflow-y-auto rounded-lg border border-slate-200 bg-[#fbfcff] p-4">
+            {verifying ? (
+              <div className="grid gap-4">
+                <StepHeader icon={MessageCircle} title="Check your WhatsApp" subtitle={`We sent a ${CODE_LENGTH}-digit code to ${sentTo}`} />
+                <div className="rounded-lg border border-slate-200 bg-white p-4">
+                  <label htmlFor="register-code" className="mb-2 block text-xs font-black uppercase text-slate-500">Verification code</label>
+                  <input
+                    ref={codeInput}
+                    id="register-code"
+                    inputMode="numeric"
+                    autoComplete="one-time-code"
+                    maxLength={CODE_LENGTH}
+                    value={code}
+                    aria-invalid={Boolean(codeError)}
+                    onChange={(event) => {
+                      const next = event.target.value.replace(/\D/g, "").slice(0, CODE_LENGTH);
+                      setCode(next);
+                      if (next.length === CODE_LENGTH) void checkCode(next);
+                    }}
+                    className="h-14 w-full max-w-xs rounded-lg border border-brand/20 bg-white px-4 text-center text-2xl font-black tracking-[0.5em] text-slate-950 outline-none focus:border-brand focus:ring-4 focus:ring-brand/10"
+                  />
+                  {codeError ? <p role="alert" className="mt-3 text-sm font-bold text-red-600">{codeError}</p> : null}
+                  <div className="mt-4 flex flex-wrap gap-4 text-sm font-black text-brand">
+                    <button type="button" onClick={resendCode} disabled={loading || resendIn > 0} className="underline underline-offset-2 disabled:no-underline disabled:opacity-50">
+                      {resendIn > 0 ? `Resend code in ${resendIn}s` : "Resend code"}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        leaveCodeStep();
+                        setStepIndex(0);
+                      }}
+                      className="underline underline-offset-2"
+                    >
+                      Change number
+                    </button>
                   </div>
                 </div>
-                <PremiumNote>Demo requests are reviewed with this contact record, so the academy team can follow up cleanly.</PremiumNote>
+                <PremiumNote>Enter the code to confirm your number. Your demo account is created as soon as it is right, and you go straight on to pick a demo slot.</PremiumNote>
+              </div>
+            ) : (
+              <StepHeader icon={activeStep.icon} title={activeStep.title} subtitle={activeStep.subtitle} />
+            )}
+            {!verifying && activeStep.id === "account" && (
+              <div className="mt-5 grid gap-4">
+                <div className="grid gap-4 sm:grid-cols-2">
+                  <TextField icon={<UserRound size={18} />} label="Student name" value={form.name} onChange={(value) => setField("name", value)} autoComplete="off" maxLength={60} />
+                  <TextField icon={<UsersRound size={18} />} label="Parent or guardian name" value={form.parentName} onChange={(value) => setField("parentName", value)} autoComplete="name" maxLength={80} />
+                  <TextField icon={<Mail size={18} />} label="Email address" value={form.email} onChange={(value) => setField("email", value)} type="email" autoComplete="email" />
+                  <div className="grid grid-cols-[118px_minmax(0,1fr)] gap-3">
+                    <label className="block">
+                      <span className="mb-2 block text-xs font-black uppercase text-slate-500">Code</span>
+                      {/* The open list shows country names; the closed control shows only the code. */}
+                      <span className="relative flex h-12 items-center gap-2 rounded-lg border border-brand/15 bg-white px-3 text-sm font-bold text-slate-950 shadow-sm focus-within:border-brand focus-within:ring-4 focus-within:ring-brand/10">
+                        <Phone size={16} className="text-slate-500" />
+                        <span aria-hidden="true">{form.countryCode}</span>
+                        <ChevronDown size={15} className="ml-auto text-slate-500" />
+                        <select aria-label="Country code" value={form.countryCode} onChange={(event) => setField("countryCode", event.target.value)} className="absolute inset-0 cursor-pointer opacity-0">
+                          {DIAL_CODE_OPTIONS.map((entry) => (
+                            <option key={entry.country} value={`+${entry.code}`}>{entry.country} (+{entry.code})</option>
+                          ))}
+                        </select>
+                      </span>
+                    </label>
+                    <TextField
+                      icon={<Phone size={18} />}
+                      label="WhatsApp number"
+                      value={form.phone}
+                      onChange={(value) => setField("phone", value)}
+                      type="tel"
+                      autoComplete="tel-national"
+                      inputMode="numeric"
+                      maxLength={20}
+                      placeholder={dial ? `${dial.nationalLengths.join(" or ")}-digit number` : "Your number"}
+                    />
+                  </div>
+                </div>
+                <PremiumNote>We send a code to this WhatsApp number before the account is created, so use a number the parent can open now.</PremiumNote>
               </div>
             )}
 
-            {activeStep.id === "profile" && (
+            {!verifying && activeStep.id === "profile" && (
               <div className="mt-5 grid gap-4">
-                <div className="grid gap-4 sm:grid-cols-2">
-                  <TextField icon={<MapPin size={18} />} label="City" value={form.city} onChange={(value) => setField("city", value)} />
+                <div className="grid gap-4 sm:grid-cols-3">
+                  <SelectField label="Student's age" value={form.ageGroup} onChange={(value) => setField("ageGroup", value)}>
+                    <option value="">Select age</option>
+                    {DEMO_AGE_GROUPS.map((item) => <option key={item.value} value={item.value}>{item.label}</option>)}
+                  </SelectField>
+                  <TextField icon={<MapPin size={18} />} label="City" value={form.city} onChange={(value) => setField("city", value)} maxLength={80} />
                   <SelectField label="Country" value={form.country} onChange={(value) => setField("country", value)}>
                     <option value="">Select country</option>
                     {countryOptions.map((country) => <option key={country} value={country}>{country}</option>)}
                   </SelectField>
                 </div>
-                <SelectField label="Current chess level" value={form.level} onChange={(value) => setField("level", value)}>
-                  <option value="">Select current level</option>
-                  <option value="absolute_beginner">Absolute Beginner</option>
-                  <option value="beginner">Beginner</option>
-                  <option value="intermediate">Intermediate</option>
-                  <option value="advanced">Advanced</option>
-                  <option value="federated">Federated Player</option>
-                </SelectField>
-                <div className="grid gap-3 sm:grid-cols-3">
-                  <MiniMetric label="Placement" value="Demo first" />
-                  <MiniMetric label="Portal access" value="Instant" />
-                  <MiniMetric label="Review" value="Admin tracked" />
-                </div>
+                <RadioList name="childLevel" label="What is the student's current chess level?" options={DEMO_CHILD_LEVELS} value={form.childLevel} onChange={(value) => setField("childLevel", value)} />
               </div>
             )}
 
-            {activeStep.id === "security" && (
+            {!verifying && activeStep.id === "programme" && (
+              <div className="mt-5 grid gap-5">
+                <RadioList name="goal" label="What would you like your child to achieve through chess?" options={DEMO_GOALS} value={form.goal} onChange={(value) => setField("goal", value)} />
+                <RadioList name="coachingFormat" label="Which coaching format are you interested in?" options={DEMO_COACHING_FORMATS} value={form.coachingFormat} onChange={(value) => setField("coachingFormat", value)} />
+                <RadioList name="feeComfort" label="Are you comfortable with the programme fees?" options={DEMO_FEE_COMFORT} value={form.feeComfort} onChange={(value) => setField("feeComfort", value)} />
+                <RadioList name="startTimeline" label="When are you looking to start?" options={DEMO_START_TIMELINES} value={form.startTimeline} onChange={(value) => setField("startTimeline", value)} />
+                <TextField icon={<Clock3 size={18} />} label="Best time to call you (optional)" value={form.preferredTime} onChange={(value) => setField("preferredTime", value)} maxLength={80} placeholder="e.g., 4:00 PM - 5:00 PM" />
+                <p className="text-sm font-semibold text-slate-600">
+                  Coaching starts at <strong>{DEMO_STARTING_FEE} per month</strong> (group) and <strong>₹4,000 per month</strong> (individual). The demo itself is free.
+                </p>
+              </div>
+            )}
+
+            {!verifying && activeStep.id === "security" && (
               <div className="mt-5 grid gap-4">
                 <div className="grid gap-4 sm:grid-cols-2">
                   <PasswordField label="Password" value={form.password} onChange={(value) => setField("password", value)} show={showPassword} onToggle={() => setShowPassword((value) => !value)} />
@@ -367,7 +616,7 @@ export default function RegisterForm() {
               </div>
             )}
 
-            {activeStep.id === "consent" && (
+            {!verifying && activeStep.id === "consent" && (
               <div className="mt-5 grid gap-4">
                 <div className="rounded-lg border border-slate-200 bg-white p-4">
                   <p className="text-sm font-black text-slate-900">Review before submission</p>
@@ -375,33 +624,58 @@ export default function RegisterForm() {
                     <ReviewItem label="Student" value={form.name || "Not added"} />
                     <ReviewItem label="Parent" value={form.parentName || "Not added"} />
                     <ReviewItem label="Email" value={form.email || "Not added"} />
-                    <ReviewItem label="Phone" value={`${form.countryCode} ${form.phone}`.trim()} />
+                    <ReviewItem label="WhatsApp" value={`${form.countryCode} ${form.phone}`.trim()} />
+                    <ReviewItem label="Age" value={choiceLabel(DEMO_AGE_GROUPS, form.ageGroup)} />
                     <ReviewItem label="Location" value={[form.city, form.country].filter(Boolean).join(", ") || "Not added"} />
-                    <ReviewItem label="Level" value={form.level || "Not selected"} />
+                    <ReviewItem label="Level" value={choiceLabel(DEMO_CHILD_LEVELS, form.childLevel)} />
+                    <ReviewItem label="Goal" value={choiceLabel(DEMO_GOALS, form.goal)} />
+                    <ReviewItem label="Format" value={choiceLabel(DEMO_COACHING_FORMATS, form.coachingFormat)} />
+                    <ReviewItem label="Start" value={choiceLabel(DEMO_START_TIMELINES, form.startTimeline)} />
                   </div>
                 </div>
                 <div className="space-y-3 rounded-lg border border-slate-200 bg-white p-4 text-sm">
                   <PolicyCheck checked={form.acceptedPrivacy} onChange={(value) => setField("acceptedPrivacy", value)} label="I accept the Privacy Policy" href={LEGAL_LINKS.privacy} />
                   <PolicyCheck checked={form.acceptedTerms} onChange={(value) => setField("acceptedTerms", value)} label="I accept the Terms and Conditions" href={LEGAL_LINKS.terms} />
                   <PolicyCheck checked={form.acceptedRefund} onChange={(value) => setField("acceptedRefund", value)} label="I accept the Refund Policy" href={LEGAL_LINKS.refund} />
-                  <PlainCheck checked={form.parentConsent} onChange={(value) => setField("parentConsent", value)} label="Parent or guardian consent is confirmed." />
+                  <PlainCheck
+                    checked={form.parentConfirmed}
+                    onChange={(value) => setField("parentConfirmed", value)}
+                    label="I am the child's parent or legal guardian and I am submitting this on their behalf. I understand that this assessment is for families considering paid chess coaching."
+                  />
                   <PlainCheck checked={form.academyUpdates} onChange={(value) => setField("academyUpdates", value)} label="Receive academy updates and event announcements." />
                 </div>
+                <p className="text-xs leading-5 text-slate-500">
+                  Envision Chess Academy may contact you on WhatsApp or phone about this request. We will send a code to your WhatsApp to confirm the number.
+                </p>
               </div>
             )}
+
+            {/* Hidden from people; a bot that fills it is answered as a success and dropped. */}
+            <div className="absolute -left-[9999px] h-px w-px overflow-hidden" aria-hidden="true">
+              <label>
+                Website
+                <input tabIndex={-1} autoComplete="off" value={form.website} onChange={(event) => setField("website", event.target.value)} />
+              </label>
+            </div>
           </section>
 
           <div className="mt-4 flex shrink-0 items-center justify-between gap-3">
-            <button type="button" onClick={goBack} disabled={stepIndex === 0 || loading} className="inline-flex h-12 items-center gap-2 rounded-lg border border-slate-200 px-5 text-sm font-black text-slate-700 transition hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-40">
+            <button type="button" onClick={goBack} disabled={(stepIndex === 0 && !verifying) || loading} className="inline-flex h-12 items-center gap-2 rounded-lg border border-slate-200 px-5 text-sm font-black text-slate-700 transition hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-40">
               <ArrowLeft size={17} /> Back
             </button>
-            {stepIndex < steps.length - 1 ? (
-              <button type="button" onClick={goNext} className="btn-primary h-12 px-6">
+            {verifying ? (
+              <button key="verify" className="btn-primary h-12 px-6" disabled={loading || code.length !== CODE_LENGTH}>
+                {loading ? <Loader2 size={17} className="animate-spin" /> : null}
+                {loading ? "Checking..." : "Verify and create account"}
+              </button>
+            ) : stepIndex < steps.length - 1 ? (
+              <button key="next" type="button" onClick={goNext} className="btn-primary h-12 px-6">
                 Continue <ArrowRight size={17} />
               </button>
             ) : (
-              <button className="btn-primary h-12 px-6" disabled={loading}>
-                {loading ? "Submitting..." : "Create Demo Account"} <ArrowRight size={17} />
+              <button key="send" className="btn-primary h-12 px-6" disabled={loading}>
+                {loading ? <Loader2 size={17} className="animate-spin" /> : null}
+                {loading ? "Sending code..." : "Send WhatsApp code"} {loading ? null : <ArrowRight size={17} />}
               </button>
             )}
           </div>
@@ -546,12 +820,36 @@ function PlainCheck({ checked, onChange, label }: { checked: boolean; onChange: 
   );
 }
 
-function MiniMetric({ label, value }: { label: string; value: string }) {
+function RadioList({
+  name,
+  label,
+  options,
+  value,
+  onChange,
+}: {
+  name: string;
+  label: string;
+  options: ReadonlyArray<{ value: string; label: string }>;
+  value: string;
+  onChange: (value: string) => void;
+}) {
   return (
-    <div className="rounded-lg border border-slate-200 bg-white p-4">
-      <span className="block text-xs font-black uppercase text-brand">{label}</span>
-      <span className="mt-1 block text-sm font-black text-slate-950">{value}</span>
-    </div>
+    <fieldset>
+      <legend className="mb-2 block text-xs font-black uppercase text-slate-500">{label}</legend>
+      <div className="grid gap-2">
+        {options.map((item) => (
+          <label
+            key={item.value}
+            className={`flex cursor-pointer items-start gap-3 rounded-lg border px-3 py-2.5 text-sm transition ${
+              value === item.value ? "border-brand bg-brand-50 font-bold text-brand" : "border-slate-200 bg-white text-slate-700 hover:border-brand/40"
+            }`}
+          >
+            <input type="radio" name={name} value={item.value} checked={value === item.value} onChange={() => onChange(item.value)} className="mt-0.5 h-4 w-4 shrink-0 accent-brand" />
+            <span>{item.label}</span>
+          </label>
+        ))}
+      </div>
+    </fieldset>
   );
 }
 

@@ -54,6 +54,8 @@ export async function announceDemoRequest(leadId: string, request: Request) {
 
   // The server copy of the form's Lead event (the thank-you page's pixel sends
   // the same id, and Meta keeps one). Runs once, inside the announcedAt claim.
+  // /register sign-ups too (user, 2026-12-08: "Send Lead to Meta"). That page has
+  // no pixel, so this server copy is the only one and nothing needs deduplicating.
   await sendDemoLeadToMeta(lead, metaContext, siteUrl);
 
   // A number the CRM already knows may be further along, even a current student's
@@ -67,7 +69,7 @@ export async function announceDemoRequest(leadId: string, request: Request) {
     phone: crmPhoneNumber(lead),
     stage: "DEMO_REQUESTED",
     note: [
-      "Free demo form",
+      lead.leadEntry === "register" ? "Demo account sign-up (/register)" : "Free demo form",
       `Source: ${leadSourceLine(lead.leadSource)}`,
       `Age: ${demoAgeGroupLabel(lead.ageGroup)}`,
       `Level: ${demoChildLevelLabel(lead.childLevel)}`,
@@ -86,7 +88,7 @@ async function sendDemoLeadToMeta(lead: any, context: ReturnType<typeof metaRequ
   const result = await sendMetaLead({
     eventId: demoRequestEventId(id),
     eventTime: Math.floor(Date.now() / 1000),
-    eventSourceUrl: `${siteUrl || "https://envisionchessacademy.com"}/book-free-demo-class/thank-you`,
+    eventSourceUrl: `${siteUrl || "https://envisionchessacademy.com"}${lead.leadEntry === "register" ? "/register" : "/book-free-demo-class/thank-you"}`,
     email: lead.email,
     phone: crmPhoneNumber(lead),
     name: lead.name,

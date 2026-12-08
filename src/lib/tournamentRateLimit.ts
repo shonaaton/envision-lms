@@ -1,3 +1,5 @@
+import { getClientIp } from "@/lib/requestSecurity";
+
 type Bucket = { tokens: number; updatedAt: number };
 
 declare global {
@@ -84,8 +86,7 @@ export function rateIdentity(input: { userId?: string; guestUsername?: string; r
   if (input.userId) return `user:${input.userId}`;
   if (input.guestUsername) return `guest:${input.guestUsername.toLowerCase()}`;
   const headers = input.request?.headers;
-  const forwarded = String(headers?.get("x-forwarded-for") || "").split(",")[0]?.trim();
-  return `ip:${forwarded || headers?.get("x-real-ip") || "unknown"}`;
+  return `ip:${headers ? getClientIp(headers) : "unknown"}`;
 }
 
 export function rateLimitedResponse(retryAfterMs: number) {

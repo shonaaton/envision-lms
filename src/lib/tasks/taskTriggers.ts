@@ -1185,3 +1185,64 @@ export async function processDueTournamentMessagePings(now = new Date()) {
   }
   return { pinged };
 }
+
+// ---------------------------------------------------------------------------
+// Classroom schedule ending (Muktara, user, 2026-12-08)
+// ---------------------------------------------------------------------------
+
+/** Kind and referenceType of the "create the next classroom" task. */
+export const SCHEDULE_ENDING_TASK_KIND = "classroom_schedule_ending";
+export const SCHEDULE_ENDING_REFERENCE = "ClassroomScheduleEnding";
+
+/**
+ * Who creates a batch's next classroom when its schedule is running out
+ * (Muktara). An email or portal user ID; a missing account falls back to the
+ * admins' queue rather than losing the task.
+ */
+export function scheduleEndingTaskOwner() {
+  return String(process.env.NEXT_CLASSROOM_TASK_OWNER || "Muktara@ENV").trim();
+}
+
+/**
+ * A series classroom is down to its last classes (or just ran out) and the
+ * batch has nothing booked after it. One task per classroom, keyed by its id;
+ * the sweep settles it once a next classroom exists or classes are added.
+ */
+export async function raiseClassroomScheduleEndingTask(input: {
+  classroom: any;
+  classesLeft: number;
+  lastClassAt: Date;
+  batchNames?: string[];
+}) {
+  const ownerId = await activeUserIdFor(scheduleEndingTaskOwner());
+  const classroom = input.classroom;
+  const batchIds = (classroom.batches || []).map((batch: any) => idOf(batch)).filter(Boolean);
+  const who = input.batchNames?.length ? input.batchNames.join(", ") : classroom.title;
+  const left = input.classesLeft === 0
+    ? "Its last class was"
+    : `${input.classesLeft} class${input.classesLeft === 1 ? "" : "es"} left; the last one is`;
+  // Due the day before the last class, so the families hear about the next
+  // course before the current one stops. Never due in the past.
+  const dueAt = new Date(Math.max(new Date(input.lastClassAt).getTime() - 24 * 3600_000, Date.now() + 12 * 3600_000));
+  return raise({
+    kind: SCHEDULE_ENDING_TASK_KIND,
+    referenceType: SCHEDULE_ENDING_REFERENCE,
+    referenceId: idOf(classroom),
+    title: `Create next classroom — ${who}`.slice(0, 200),
+    details: [
+      `"${classroom.title}"${classroom.courseName ? ` (${classroom.courseName}${classroom.levelName ? `, ${classroom.levelName}` : ""})` : ""} is running out of scheduled classes.`,
+      `${left} ${when(input.lastClassAt)}.`,
+      "Nothing is booked for this batch after that. Create the next classroom (next level, or more classes) so the batch keeps going.",
+      "On the classroom, \"Create next classroom\" copies the batch, coach, students and timings. This task closes on its own once a next classroom exists.",
+    ].join("\n"),
+    ...(ownerId ? { assignedTo: ownerId } : { pool: "admins" as const }),
+    priority: input.classesLeft <= 1 ? "high" : "normal",
+    dueAt,
+    actionHref: batchIds.length === 1 ? `/classrooms/groups/${batchIds[0]}` : "/classrooms",
+    metadata: { classroomId: idOf(classroom), batchIds, lastClassAt: new Date(input.lastClassAt).toISOString(), classesLeft: input.classesLeft },
+  });
+}
+
+export function resolveClassroomScheduleEndingTask(classroomId: unknown, note: string) {
+  return settle(SCHEDULE_ENDING_REFERENCE, classroomId, undefined, note);
+}

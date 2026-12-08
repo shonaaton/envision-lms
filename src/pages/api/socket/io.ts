@@ -8,7 +8,7 @@ import { resolvePublicAppUrl } from "@/lib/appUrl";
 import { getTournamentGuestSessionFromCookieHeader } from "@/lib/tournamentGuests";
 import { TournamentGame } from "@/models/TournamentGame";
 import { registerTournamentSocketServer, tournamentGameRoomName, tournamentRoomName } from "@/lib/tournamentSocketServer";
-import { pruneExpiredEntries } from "@/lib/requestSecurity";
+import { getClientIp, pruneExpiredEntries } from "@/lib/requestSecurity";
 import { playerSocketClosed, playerSocketOpened, setPresenceNotifier } from "@/lib/tournament/presence";
 import { memberCanPlayTournaments } from "@/lib/tournament/studentAccess";
 
@@ -43,8 +43,8 @@ const socketAttempts = global._tournamentSocketAttempts ?? new Map<string, Attem
 if (!global._tournamentSocketAttempts) global._tournamentSocketAttempts = socketAttempts;
 
 function socketIpAddress(headers: Record<string, string | string[] | undefined>) {
-  const forwardedFor = String(headers["x-forwarded-for"] || "").split(",")[0]?.trim();
-  return forwardedFor || String(headers["x-real-ip"] || "").trim() || "unknown";
+  const flat = Object.fromEntries(Object.entries(headers).map(([key, value]) => [key, Array.isArray(value) ? value.join(",") : value]));
+  return getClientIp(flat);
 }
 
 function consumeSocketAttempt(ip: string) {

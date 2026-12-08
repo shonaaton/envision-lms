@@ -16,6 +16,7 @@ import { normalizeGoogleMeetUrl } from "@/lib/meetingUrl";
 import { classroomTier, isCourseTier } from "@/lib/courseTiers";
 import { hasClassesLeftToTeach, isReadyToComplete, TERMINAL_SESSION_STATUSES } from "@/lib/classroomLifecycle";
 import { notifyClassroomCoachAssigned } from "@/lib/classroomCoachNotifications";
+import { scheduleEndingInfoFor } from "@/lib/classroomScheduleEndingService";
 
 export const dynamic = "force-dynamic";
 
@@ -151,6 +152,19 @@ export async function GET() {
         ).length
       : 0,
   }));
+  // "Schedule ending - create the next classroom": staff and coaches only,
+  // and never allowed to break the list.
+  if (role !== "student") {
+    try {
+      const ending = await scheduleEndingInfoFor(withReadiness);
+      for (const item of withReadiness) {
+        const info = ending.get(String(item._id));
+        if (info) item.scheduleEnding = info;
+      }
+    } catch (error) {
+      console.error("[classrooms] schedule-ending check failed", error);
+    }
+  }
   return withReadiness;
   };
   if (role === "admin" || role === "sub-admin") {

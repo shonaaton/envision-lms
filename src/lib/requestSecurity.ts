@@ -51,11 +51,68 @@ function readHeader(headers: Headers | { get?(name: string): string | null | und
   return String(direct || lower || "");
 }
 
+/**
+ * Cloudflare's published edge ranges (cloudflare.com/ips-v4 and ips-v6, read
+ * 2026-12-08). The same list is in Traefik's forwardedHeaders.trustedIPs in
+ * /root/docker-compose.yml on the VPS; change both together.
+ */
+const CLOUDFLARE_RANGES = [
+  "173.245.48.0/20", "103.21.244.0/22", "103.22.200.0/22", "103.31.4.0/22",
+  "141.101.64.0/18", "108.162.192.0/18", "190.93.240.0/20", "188.114.96.0/20",
+  "197.234.240.0/22", "198.41.128.0/17", "162.158.0.0/15", "104.16.0.0/13",
+  "104.24.0.0/14", "172.64.0.0/13", "131.0.72.0/22",
+  "2400:cb00::/32", "2606:4700::/32", "2803:f800::/32", "2405:b500::/32",
+  "2405:8100::/32", "2a06:98c0::/29", "2c0f:f248::/32",
+];
+
+function ipToBigInt(ip: string): { value: bigint; bits: 32 | 128 } | null {
+  const v4 = ip.match(/^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/);
+  if (v4) {
+    const parts = v4.slice(1).map(Number);
+    if (parts.some((part) => part > 255)) return null;
+    return { value: parts.reduce((acc, part) => (acc << BigInt(8)) + BigInt(part), BigInt(0)), bits: 32 };
+  }
+  if (!ip.includes(":")) return null;
+  const [head, tail = ""] = ip.split("::");
+  if (ip.split("::").length > 2) return null;
+  const headParts = head ? head.split(":") : [];
+  const tailParts = tail ? tail.split(":") : [];
+  const missing = 8 - headParts.length - tailParts.length;
+  if (missing < 0 || (!ip.includes("::") && missing !== 0)) return null;
+  const groups = [...headParts, ...Array(missing).fill("0"), ...tailParts];
+  if (groups.some((group) => !/^[0-9a-f]{1,4}$/i.test(group))) return null;
+  return { value: groups.reduce((acc, group) => (acc << BigInt(16)) + BigInt(parseInt(group, 16)), BigInt(0)), bits: 128 };
+}
+
+const cloudflareNetworks = CLOUDFLARE_RANGES.map((range) => {
+  const [base, prefix] = range.split("/");
+  const parsed = ipToBigInt(base)!;
+  const shift = BigInt(parsed.bits - Number(prefix));
+  return { bits: parsed.bits, shift, network: parsed.value >> shift };
+});
+
+export function isCloudflareIp(ip: string) {
+  const parsed = ipToBigInt(ip.trim());
+  if (!parsed) return false;
+  return cloudflareNetworks.some((net) => net.bits === parsed.bits && parsed.value >> net.shift === net.network);
+}
+
+/**
+ * The visitor's address. Traefik drops X-Forwarded-For from anyone but
+ * Cloudflare, and Cloudflare appends the address that reached it to whatever
+ * the browser sent. So the list is trustworthy only from the right: walk in
+ * from the right past Cloudflare's own edges and take the first other address.
+ * The leftmost entry is whatever the browser claimed - taking it let anyone
+ * pick their own address and step around the login rate limit.
+ */
 export function getClientIp(headers: Headers | { get?(name: string): string | null | undefined; [key: string]: unknown }) {
-  const forwardedFor = readHeader(headers, "x-forwarded-for").split(",")[0]?.trim();
+  const chain = readHeader(headers, "x-forwarded-for").split(",").map((entry) => entry.trim()).filter(Boolean);
+  for (let i = chain.length - 1; i >= 0; i -= 1) {
+    if (!isCloudflareIp(chain[i])) return normalizeIp(chain[i]);
+  }
   const realIp = readHeader(headers, "x-real-ip").trim();
   const cfConnectingIp = readHeader(headers, "cf-connecting-ip").trim();
-  return normalizeIp(forwardedFor || realIp || cfConnectingIp);
+  return normalizeIp(realIp || cfConnectingIp || chain[0] || "");
 }
 
 export function consumeRateLimit(key: string, limit: number, windowMs: number): RateLimitResult {

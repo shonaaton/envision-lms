@@ -44,6 +44,7 @@ export async function register() {
   const { processDueOfflineLeadReminders } = await import("@/lib/offlineLeads");
   const { processInviteReminders } = await import("@/lib/careers/inviteService");
   const { processDueTournamentSeries } = await import("@/lib/tournament/series");
+  const { processScheduleEndingSweep } = await import("@/lib/classroomScheduleEndingService");
   const { processDueTournamentMessagePings } = await import("@/lib/tasks/taskTriggers");
 
   installRuntimeProcessLogging();
@@ -278,6 +279,16 @@ export async function register() {
       name: "retention_risk_sweep",
       intervalMs: 60 * 60_000,
       run: () => processRetentionSweep(),
+    },
+    {
+      /**
+       * A series classroom down to its last 3 classes with nothing booked after
+       * it for the batch: "Create next classroom" lands in Muktara's tasks
+       * (NEXT_CLASSROOM_TASK_OWNER), and settles once a next classroom exists.
+       */
+      name: "classroom_schedule_ending",
+      intervalMs: 60 * 60_000,
+      run: () => processScheduleEndingSweep(),
     },
     {
       /**

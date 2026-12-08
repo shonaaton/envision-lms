@@ -10,6 +10,7 @@ import { getTournamentGuestUsername, setTournamentGuestUsername } from "@/lib/to
 import { notifyAdmins } from "@/lib/tournamentNotifications";
 import { sendTournamentRegistrationConfirmation } from "@/lib/tournamentReminders";
 import { consumeTournamentRate } from "@/lib/tournamentRateLimit";
+import { getClientIp } from "@/lib/requestSecurity";
 import { lateEntryOpen } from "@/lib/tournament/lichessRules";
 import { findReturningGuest, registrationClash, validateGuestRegistration, type GuestFormState } from "@/lib/tournament/externalRegistration";
 
@@ -47,7 +48,7 @@ function fail(code: string, field?: string): GuestFormState {
 
 async function requestIp() {
   const headerStore = await headers();
-  return String(headerStore.get("x-forwarded-for") || "").split(",")[0]?.trim() || headerStore.get("x-real-ip") || "unknown";
+  return getClientIp(headerStore);
 }
 
 const GUEST_FIELDS =

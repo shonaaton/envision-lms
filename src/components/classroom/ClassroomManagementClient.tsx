@@ -5,6 +5,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   CalendarDays,
   CheckSquare,
+  AlertTriangle,
   ChevronLeft,
   ChevronRight,
   ChevronsRight,
@@ -147,6 +148,16 @@ type ClassroomItem = {
   // Armed to close once its last class has been taught and marked.
   completeAfterLastSession?: boolean;
   classesLeftToTeach?: number;
+  // Server-derived (staff and coaches): 3 or fewer classes left and nothing
+  // booked for the batch after the last one - the next classroom is needed.
+  scheduleEnding?: ScheduleEndingInfo | null;
+};
+
+type ScheduleEndingInfo = {
+  classesLeft: number;
+  lastClassAt: string;
+  suggestedStartDate: string;
+  taskClosed?: { status: string; reason: string } | null;
 };
 
 type SessionFilterStatus =
@@ -517,6 +528,7 @@ export default function ClassroomManagementClient({
         const levelNames = uniqueText(batchItems.map((item) => item.levelName || batch.level || ""));
         return {
           batch,
+          endingCount: batchItems.filter((item) => item.scheduleEnding && !item.scheduleEnding.taskClosed).length,
           classroomCount: batchItems.length,
           sessionCount: sessions.length,
           upcomingCount: sessions.filter((row) => isSessionUpcomingLike(deriveScheduledSessionStatus(row.session, new Date()))).length,
@@ -536,6 +548,7 @@ export default function ClassroomManagementClient({
           level: "",
           students: [],
         },
+        endingCount: unassignedItems.filter((item) => item.scheduleEnding && !item.scheduleEnding.taskClosed).length,
         classroomCount: unassignedItems.length,
         sessionCount: sessions.length,
         upcomingCount: sessions.filter((row) => isSessionUpcomingLike(deriveScheduledSessionStatus(row.session, new Date()))).length,
@@ -703,6 +716,36 @@ export default function ClassroomManagementClient({
       endDate: item.endDate ? formatDateInput(item.endDate) : "",
       endAfterSessions: item.endAfterSessions || item.generatedSessions?.length || 20,
       students: (item.students || []).map((student) => student._id),
+      batches: (item.batches || []).map((batch: any) => batch._id || batch),
+      coach: String((item.coach as any)?._id || item.coach || ""),
+    });
+    setStep(1);
+    setOpen(true);
+  }
+
+  /**
+   * "Create next classroom" from a classroom whose schedule is running out:
+   * a new series form with the same batch, coach, students, meeting link and
+   * weekly timings, starting the day after the last class. The course / level
+   * is left for the person to pick - it is usually the next one.
+   */
+  function startNextClassroom(item: ClassroomItem) {
+    setStudentSearch("");
+    setCoachSearch("");
+    setEditItem(null);
+    const durationMinutes = item.daysOfWeek?.[0]?.slots?.[0]?.durationMinutes || item.durationMinutes || 60;
+    setForm({
+      ...blankForm(),
+      classroomType: "series",
+      seriesTopicMode: "all",
+      endCondition: "course_complete",
+      durationMinutes,
+      meetingUrl: item.meetingUrl || "",
+      startDate: formatDateInput(item.scheduleEnding?.suggestedStartDate || new Date().toISOString()),
+      frequency: item.frequency || "weekly",
+      sessionsPerWeek: item.sessionsPerWeek || 1,
+      daysOfWeek: normalizeDays(item),
+      students: (item.students || []).filter((student) => student?.isActive !== false).map((student) => student._id),
       batches: (item.batches || []).map((batch: any) => batch._id || batch),
       coach: String((item.coach as any)?._id || item.coach || ""),
     });
@@ -1159,6 +1202,7 @@ export default function ClassroomManagementClient({
           </div>
 
           <div className="p-3">
+            {!loading && overviewTab === "groups" ? <ScheduleEndingSummary items={filteredItems} batches={targets.batches} /> : null}
             {listAsOf && !loadFailed && !loading && overviewTab !== "closed" && overviewTab !== "paused" ? (
               <div className="mb-3 flex flex-wrap items-center justify-between gap-3 rounded-md border border-amber-200 bg-amber-50 px-3 py-2.5 text-sm text-amber-900">
                 <span>
@@ -1223,8 +1267,8 @@ export default function ClassroomManagementClient({
                   <div className="rounded-md border border-dashed border-slate-300 px-3 py-3 text-sm text-slate-500">No groups match the current filters.</div>
                 ) : (
                   <div className="grid gap-2 md:grid-cols-2 xl:grid-cols-3">
-                    {visibleGroupSummaries.map(({ batch, classroomCount, sessionCount, upcomingCount, courseNames, levelNames }) => (
-                      <div key={batch._id} className="flex items-center justify-between gap-3 rounded-md border border-slate-200 bg-slate-50 px-3 py-2">
+                    {visibleGroupSummaries.map(({ batch, endingCount, classroomCount, sessionCount, upcomingCount, courseNames, levelNames }) => (
+                      <div key={batch._id} className={cn("flex items-center justify-between gap-3 rounded-md border px-3 py-2", endingCount ? "border-amber-300 bg-amber-50" : "border-slate-200 bg-slate-50")}>
                         <div className="min-w-0">
                           <Link href={`/classrooms/groups/${batch._id}`} className="truncate text-sm font-bold text-slate-950 hover:text-brand" title={batch.name}>
                             {batch.name}
@@ -1238,6 +1282,11 @@ export default function ClassroomManagementClient({
                             <span>{sessionCount} classes</span>
                             <span>{upcomingCount} upcoming</span>
                           </div>
+                          {endingCount ? (
+                            <div className="mt-1 inline-flex items-center gap-1 rounded-full bg-amber-100 px-2 py-0.5 text-[11px] font-bold text-amber-800">
+                              <AlertTriangle size={11} /> Schedule ending - create next classroom
+                            </div>
+                          ) : null}
                         </div>
                         <Link href={`/classrooms/groups/${batch._id}`} className="shrink-0 rounded-md bg-brand px-3 py-1.5 text-xs font-bold text-white shadow-sm hover:bg-brand/90">
                           Open
@@ -1333,6 +1382,13 @@ export default function ClassroomManagementClient({
                               {permissions.cancel && <IconAction destructive icon={<Trash2 size={15} />} label={item.classroomType === "series" ? "Delete entire series" : "Delete class"} onClick={() => deleteItem(item)} />}
                             </div>
                           </div>
+
+                          {item.scheduleEnding ? (
+                            <ScheduleEndingBanner
+                              info={item.scheduleEnding}
+                              onCreateNext={permissions.create ? () => startNextClassroom(item) : undefined}
+                            />
+                          ) : null}
 
                           <div className="grid gap-1.5 md:grid-cols-2 xl:grid-cols-[minmax(160px,1.1fr)_repeat(6,minmax(86px,auto))]">
                             <CompactInfo label="Topic" value={item.topicName || "Not set"} />
@@ -2071,6 +2127,76 @@ function ReviewRow({ label, value }: { label: string; value: string }) {
     <div className="rounded-xl bg-slate-50 px-3 py-2">
       <div className="text-xs font-bold uppercase tracking-wide text-slate-500">{label}</div>
       <div className="mt-1 text-sm font-semibold text-slate-900">{value}</div>
+    </div>
+  );
+}
+
+/** On a classroom card: its schedule is running out with nothing after it. */
+function ScheduleEndingBanner({ info, onCreateNext }: { info: ScheduleEndingInfo; onCreateNext?: () => void }) {
+  const lastClass = formatDate(info.lastClassAt);
+  const message = info.classesLeft === 0
+    ? `Schedule ended - the last class was on ${lastClass}.`
+    : `Schedule about to end - only ${info.classesLeft} class${info.classesLeft === 1 ? "" : "es"} left (last on ${lastClass}).`;
+  const closed = info.taskClosed;
+  return (
+    <div className={cn(
+      "flex flex-col gap-2 rounded-md border px-3 py-2 text-xs sm:flex-row sm:items-center sm:justify-between",
+      closed ? "border-slate-200 bg-slate-50 text-slate-600" : "border-amber-300 bg-amber-50 text-amber-900",
+    )}>
+      <div className="flex min-w-0 items-start gap-2">
+        <AlertTriangle size={15} className={cn("mt-0.5 shrink-0", closed ? "text-slate-400" : "text-amber-600")} />
+        <div className="min-w-0">
+          <div className="font-bold">{message}</div>
+          <div className="mt-0.5">
+            {closed
+              ? `No next classroom yet, but the task was ${closed.status === "cancelled" ? "cancelled" : "closed"}${closed.reason ? `: ${closed.reason}` : "."}`
+              : "Nothing is booked for this batch after that. Please take action: create the next classroom so the classes continue."}
+          </div>
+        </div>
+      </div>
+      {onCreateNext ? (
+        <button
+          type="button"
+          onClick={onCreateNext}
+          className={cn(
+            "inline-flex h-8 shrink-0 items-center justify-center gap-1.5 rounded-md px-3 text-xs font-bold shadow-sm",
+            closed ? "border border-slate-200 bg-white text-slate-700 hover:bg-slate-100" : "bg-amber-600 text-white hover:bg-amber-700",
+          )}
+        >
+          <CopyPlus size={13} /> Create next classroom
+        </button>
+      ) : null}
+    </div>
+  );
+}
+
+/** Above the groups: every classroom running out, with a link to its group. */
+function ScheduleEndingSummary({ items, batches }: { items: ClassroomItem[]; batches: BatchOption[] }) {
+  const ending = items.filter((item) => item.scheduleEnding && !item.scheduleEnding.taskClosed);
+  if (!ending.length) return null;
+  const batchName = new Map(batches.map((batch) => [String(batch._id), batch.name]));
+  return (
+    <div className="mb-3 rounded-md border border-amber-300 bg-amber-50 px-3 py-2.5 text-amber-900">
+      <div className="flex items-center gap-2 text-sm font-bold">
+        <AlertTriangle size={15} className="text-amber-600" />
+        {ending.length} classroom{ending.length === 1 ? " is" : "s are"} about to run out of classes - create the next classroom
+      </div>
+      <div className="mt-1.5 flex flex-wrap gap-1.5">
+        {ending.map((item) => {
+          const batchId = String((item.batches?.[0] as any)?._id || item.batches?.[0] || "");
+          const label = `${batchName.get(batchId) || item.title} - ${item.scheduleEnding!.classesLeft === 0 ? "ended" : `${item.scheduleEnding!.classesLeft} left`}`;
+          return (
+            <Link
+              key={item._id}
+              href={batchId ? `/classrooms/groups/${batchId}` : "/classrooms"}
+              className="rounded-full bg-white px-2.5 py-1 text-[11px] font-bold text-amber-800 ring-1 ring-amber-200 hover:bg-amber-100"
+              title={item.title}
+            >
+              {label}
+            </Link>
+          );
+        })}
+      </div>
     </div>
   );
 }

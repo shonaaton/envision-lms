@@ -50,6 +50,7 @@ const post: BlogPost = {
   updatedAt: "2026-12-08",
   relatedCourses: ["intermediate-chess-course", "semi-pro-chess-course"],
   relatedPosts: [
+    "world-chess-championship-2026-game-12",
     "world-chess-championship-2026-game-10",
     "world-chess-championship-2026-game-5",
     "fide-world-chess-championship-2026",
@@ -247,7 +248,7 @@ const post: BlogPost = {
     { type: "h2", id: "game-12", text: "What's next: Game 12" },
     {
       type: "p",
-      text: "Game 12 is on **Tuesday, 8 December**, at **7:30 pm IST** (3:00 pm in Geneva), and **Gukesh has White**. It is also Sindarov's 21st birthday. Games 13 and 14 follow on 10 and 11 December, with tiebreaks, if needed, on 12 December. For the full schedule and tiebreak rules, see our [guide to the FIDE World Chess Championship 2026](/blog/fide-world-chess-championship-2026). We will review every game here on the blog.",
+      text: "Game 12 is on **Tuesday, 8 December**, at **7:30 pm IST** (3:00 pm in Geneva), and **Gukesh has White**. It is also Sindarov's 21st birthday. Games 13 and 14 follow on 10 and 11 December, with tiebreaks, if needed, on 12 December. For the full schedule and tiebreak rules, see our [guide to the FIDE World Chess Championship 2026](/blog/fide-world-chess-championship-2026). Read our [Game 12 review](/blog/world-chess-championship-2026-game-12): Sindarov won it on his birthday to lead 7–5.",
     },
     {
       type: "cta",

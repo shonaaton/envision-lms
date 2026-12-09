@@ -255,6 +255,10 @@ async function deliverBrochures(lead: any, byName: string, by?: string): Promise
  */
 export async function sendDemoLeadWhatsAppNow(lead: any, which: "welcome" | "brochures", viewer: { id: string; name: string }): Promise<SendResult> {
   if (!whatsappDigits(lead.countryCode, lead.phone)) return { ok: false, error: "This lead has no WhatsApp number." };
+  // Both messages are the online course and online fees: never for a centre family (2026-12-09).
+  if (lead.interest && lead.interest !== "online") {
+    return { ok: false, error: "This family asked for a centre, not online classes, so the online welcome and fee PDFs are not sent." };
+  }
   if (which === "welcome") {
     await ContactMessage.updateOne({ _id: lead._id, waWelcomeClaimedAt: null }, { $set: { waWelcomeClaimedAt: new Date() } });
     return deliverWelcome(lead, viewer.name, viewer.id);

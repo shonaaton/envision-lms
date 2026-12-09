@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { Check, Copy, Inbox, Loader2, Mail, MessageCircle, Phone, RotateCw, UserPlus } from "lucide-react";
+import { Check, Copy, Inbox, Loader2, Mail, MessageCircle, Phone, Plus, RotateCw, UserPlus } from "lucide-react";
 import { toast } from "sonner";
 import { cn } from "@/lib/utils";
 import { Badge, BranchHeader, Drawer, EmptyState, Field, MoreMenu, Panel, Stat, api, type BadgeTone } from "./shared";
@@ -22,6 +22,8 @@ type Lead = {
   admissionId: string;
   createdAt: string;
   updatedByName: string;
+  source: "manual" | "crm" | "website";
+  createdByName: string;
 };
 
 const STATUS: Record<Lead["status"], { label: string; tone: BadgeTone }> = {
@@ -49,6 +51,7 @@ export default function LeadsClient({ can }: { can: string[] }) {
   const [sent, setSent] = useState<{ name: string; delivery: Delivery } | null>(null);
   const [noting, setNoting] = useState<Lead | null>(null);
   const [message, setMessage] = useState<{ lead: Lead; text: string; whatsappLink: string } | null>(null);
+  const [adding, setAdding] = useState(false);
 
   const load = useCallback(async () => {
     try {
@@ -99,8 +102,13 @@ export default function LeadsClient({ can }: { can: string[] }) {
     <div className="space-y-4">
       <BranchHeader
         title="Lead Center"
-        subtitle="Families who asked about the centre on the website. They got the open slots and fees automatically; call them, then send the admission form."
+        subtitle="Families who asked about the centre on the website, or that you added here. Call them, then send the admission form."
         can={can}
+        actions={
+          <button type="button" className="btn-primary h-10 px-4" onClick={() => setAdding(true)}>
+            <Plus size={16} /> Add lead
+          </button>
+        }
       />
 
       <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
@@ -116,7 +124,16 @@ export default function LeadsClient({ can }: { can: string[] }) {
             <Loader2 size={16} className="animate-spin" /> Loading leads...
           </div>
         ) : !shown.length ? (
-          <EmptyState icon={<Inbox size={20} />} title="No leads here" hint="Enquiries from the website's contact form, with this centre chosen, land here." />
+          <EmptyState
+            icon={<Inbox size={20} />}
+            title="No leads here"
+            hint="Enquiries from the website's contact form, with this centre chosen, land here. Walk-ins and phone calls: add them yourself."
+            action={
+              <button type="button" className="btn-outline h-9 px-3 text-sm" onClick={() => setAdding(true)}>
+                <Plus size={15} /> Add lead
+              </button>
+            }
+          />
         ) : (
           <div className="divide-y divide-slate-100">
             {shown.map((lead) => {
@@ -128,6 +145,7 @@ export default function LeadsClient({ can }: { can: string[] }) {
                     <div className="flex flex-wrap items-center gap-2">
                       <span className="text-base font-black text-slate-950">{lead.name}</span>
                       <Badge tone={STATUS[lead.status].tone}>{STATUS[lead.status].label}</Badge>
+                      {lead.source === "manual" && <Badge tone="muted">Added{lead.createdByName ? ` by ${lead.createdByName}` : ""}</Badge>}
                       <span className="text-xs text-slate-400">{when(lead.createdAt)}</span>
                     </div>
                     <div className="flex flex-wrap gap-x-4 gap-y-1 text-sm text-slate-600">
@@ -182,7 +200,12 @@ export default function LeadsClient({ can }: { can: string[] }) {
             parentName: converting.name,
             phone: !converting.countryCode || converting.countryCode === "+91" ? converting.phone : "",
             email: converting.email,
-            note: converting.message ? `From the website enquiry: ${converting.message}` : "From the website enquiry",
+            note:
+              converting.source === "manual"
+                ? converting.message || "Added in the Lead Center"
+                : converting.message
+                  ? `From the website enquiry: ${converting.message}`
+                  : "From the website enquiry",
           }}
           onClose={() => setConverting(null)}
           onSent={(name, delivery) => {
@@ -204,6 +227,20 @@ export default function LeadsClient({ can }: { can: string[] }) {
         />
       )}
       {message && <MessageDrawer {...message} onClose={() => setMessage(null)} />}
+      {adding && (
+        <AddLeadDrawer
+          onClose={() => setAdding(false)}
+          onAdded={(data) => {
+            setAdding(false);
+            setLeads((current) => [data.lead, ...(current || [])]);
+            setFilter("open");
+            if (data.duplicate) toast.warning(`Same phone as an earlier lead: ${data.duplicate.name}. Both are kept; check it isn't the same family.`);
+            if (data.lead.autoReply.sentAt) {
+              toast.success(`Lead added. Slots and fees: email ${replyLabel(data.lead.autoReply.email)}, WhatsApp ${replyLabel(data.lead.autoReply.whatsapp)}.`);
+            } else toast.success("Lead added.");
+          }}
+        />
+      )}
     </div>
   );
 }
@@ -266,6 +303,90 @@ function MessageDrawer({ lead, text, whatsappLink, onClose }: { lead: Lead; text
           <RotateCw size={16} /> Close
         </button>
       </div>
+    </Drawer>
+  );
+}
+
+type AddedLead = { lead: Lead; duplicate: { id: string; name: string; status: string } | null };
+
+function AddLeadDrawer({ onClose, onAdded }: { onClose: () => void; onAdded: (data: AddedLead) => void }) {
+  const [form, setForm] = useState({
+    name: "",
+    countryCode: "+91",
+    phone: "",
+    email: "",
+    address: "",
+    message: "",
+    note: "",
+    status: "new" as "new" | "contacted",
+    sendDetails: true,
+  });
+  const [saving, setSaving] = useState(false);
+  const set = <K extends keyof typeof form>(key: K, value: (typeof form)[K]) => setForm((current) => ({ ...current, [key]: value }));
+
+  async function save() {
+    if (!form.name.trim()) return toast.error("Enter the family's name.");
+    if (!form.phone.trim()) return toast.error("Enter a phone number.");
+    setSaving(true);
+    try {
+      onAdded(await api<AddedLead>("/api/bowbazar/leads", { method: "POST", json: form }));
+    } catch (error: any) {
+      toast.error(error.message);
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  return (
+    <Drawer
+      title="Add a lead"
+      onClose={onClose}
+      footer={
+        <>
+          <button type="button" className="btn-outline h-10" onClick={onClose}>Cancel</button>
+          <button type="button" className="btn-primary h-10" disabled={saving} onClick={() => void save()}>
+            {saving && <Loader2 size={16} className="animate-spin" />} Add lead
+          </button>
+        </>
+      }
+    >
+      <p className="text-sm text-slate-600">A walk-in, a phone call or a referral. It joins the list like a website enquiry.</p>
+      <Field label="Parent or student name">
+        <input className="input" value={form.name} onChange={(event) => set("name", event.target.value)} autoFocus />
+      </Field>
+      <div className="grid grid-cols-[90px_1fr] gap-2">
+        <Field label="Code">
+          <input className="input" value={form.countryCode} onChange={(event) => set("countryCode", event.target.value)} />
+        </Field>
+        <Field label="Phone (WhatsApp)">
+          <input className="input" inputMode="tel" value={form.phone} onChange={(event) => set("phone", event.target.value)} placeholder="98XXXXXXXX" />
+        </Field>
+      </div>
+      <Field label="Email" hint="Optional">
+        <input className="input" type="email" value={form.email} onChange={(event) => set("email", event.target.value)} />
+      </Field>
+      <Field label="Area or address" hint="Optional">
+        <input className="input" value={form.address} onChange={(event) => set("address", event.target.value)} />
+      </Field>
+      <Field label="What they asked about" hint="Child's age, preferred days, how they heard of us">
+        <textarea className="input min-h-[80px]" value={form.message} onChange={(event) => set("message", event.target.value)} />
+      </Field>
+      <Field label="Note" hint="For the centre only">
+        <input className="input" value={form.note} onChange={(event) => set("note", event.target.value)} />
+      </Field>
+      <Field label="Status">
+        <select className="input" value={form.status} onChange={(event) => set("status", event.target.value as "new" | "contacted")}>
+          <option value="new">New: still to call</option>
+          <option value="contacted">Contacted: already spoke to them</option>
+        </select>
+      </Field>
+      <label className="flex items-start gap-2 rounded-lg bg-slate-50 p-3 text-sm text-slate-700">
+        <input type="checkbox" className="mt-0.5" checked={form.sendDetails} onChange={(event) => set("sendDetails", event.target.checked)} />
+        <span>
+          <span className="font-bold">Send the open slots and fees now</span>
+          <span className="block text-xs text-slate-500">By WhatsApp (Indian numbers) and email, if given.</span>
+        </span>
+      </label>
     </Drawer>
   );
 }

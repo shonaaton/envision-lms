@@ -146,6 +146,8 @@ function serializeLead(lead: any) {
     admissionId: lead.admission ? id(lead.admission) : "",
     createdAt: lead.createdAt,
     updatedByName: lead.updatedByName || "",
+    source: (lead.source === "manual" ? "manual" : lead.offlineLead ? "crm" : "website") as "manual" | "crm" | "website",
+    createdByName: lead.createdByName || "",
   };
 }
 export type BranchLeadView = ReturnType<typeof serializeLead>;
@@ -301,6 +303,55 @@ export async function listLeads(branch: BranchKey) {
 }
 
 const LEAD_STATUSES = ["new", "contacted", "converted", "closed"];
+
+/**
+ * Branch staff add a lead by hand: a walk-in, a phone call, a referral.
+ * `sendDetails` sends the open slots and fees at once, as a website enquiry gets.
+ * A phone already in the Lead Center is flagged back, never blocked (siblings share a parent's phone).
+ */
+export async function createLeadByHand(branch: BranchKey, input: any, actor: { id: string; name?: string }) {
+  await dbConnect();
+  const name = text(input?.name, 120);
+  if (!name) throw new BranchError("Enter the family's name.");
+  const countryCode = text(input?.countryCode, 8) || "+91";
+  const india = countryCode === "+91";
+  const rawPhone = text(input?.phone, 40);
+  const phone = india ? tenDigitPhone(rawPhone) : rawPhone.replace(/[^\d]/g, "");
+  if (!phone || (!india && phone.length < 6)) throw new BranchError(india ? "Enter a valid 10-digit mobile number." : "Enter a valid phone number.");
+  const rawEmail = text(input?.email, 200);
+  const email = realEmail(rawEmail);
+  if (rawEmail && !email) throw new BranchError("That email doesn't look right.");
+  const status = input?.status === "contacted" ? "contacted" : "new";
+  const duplicate: any = await BranchLead.findOne({ branch, phone }).sort({ createdAt: -1 }).lean();
+  const lead: any = await BranchLead.create({
+    branch,
+    name,
+    email,
+    countryCode,
+    phone,
+    address: text(input?.address, 300),
+    message: text(input?.message, 2000),
+    note: text(input?.note, 1000),
+    status,
+    source: "manual",
+    createdByName: actor.name || "",
+    updatedByName: actor.name || "",
+  });
+  let whatsappLink = "";
+  let message = "";
+  if (input?.sendDetails) {
+    const sent = await sendSlotsAndFees(branch, lead.toObject());
+    whatsappLink = sent.whatsappLink;
+    message = sent.message;
+  }
+  const fresh: any = await BranchLead.findById(lead._id).lean();
+  return {
+    lead: serializeLead(fresh),
+    whatsappLink,
+    message,
+    duplicate: duplicate ? { id: id(duplicate), name: duplicate.name as string, status: duplicate.status as string } : null,
+  };
+}
 
 /** `{ status?, note? }` or `{ action: "resend" }` (sends the slots and fees again). */
 export async function updateLead(branch: BranchKey, leadId: string, input: any, actor: { id: string; name?: string }) {

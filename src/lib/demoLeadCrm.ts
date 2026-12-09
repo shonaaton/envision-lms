@@ -916,6 +916,9 @@ export async function addManualDemoLead(viewer: DemoLeadViewer, input: ManualLea
   if (owner && owner.userId !== viewer.id) log.push({ kind: "owner", text: `Assigned to ${owner.name}`, by: viewer.id, byName: viewer.name, at: now });
   const note = input.note.trim().slice(0, 1000);
   if (note) log.push({ kind: "note", text: note, by: viewer.id, byName: viewer.name, at: now });
+  const interest = CONTACT_INTEREST_VALUES.includes(input.interest) ? input.interest : ONLINE_INTEREST;
+  const centre = interest === ONLINE_INTEREST ? "" : interest;
+  if (centre) log.push({ kind: "stage", text: `Started as Offline lead: ${contactInterestLabel(centre)}`, by: viewer.id, byName: viewer.name, at: now });
 
   const fields: Record<string, unknown> = {
     kind: DEMO_REQUEST_KIND,
@@ -928,7 +931,7 @@ export async function addManualDemoLead(viewer: DemoLeadViewer, input: ManualLea
     phone,
     ageGroup: (DEMO_AGE_GROUP_VALUES as readonly string[]).includes(input.ageGroup) ? input.ageGroup : "",
     childLevel: (DEMO_CHILD_LEVEL_VALUES as readonly string[]).includes(input.childLevel) ? input.childLevel : "",
-    interest: CONTACT_INTEREST_VALUES.includes(input.interest) ? input.interest : ONLINE_INTEREST,
+    interest,
     preferredTime: input.preferredTime.trim().slice(0, 120),
     leadChannel: "manual",
     leadEntry: "manual",
@@ -937,6 +940,8 @@ export async function addManualDemoLead(viewer: DemoLeadViewer, input: ManualLea
     addedByName: viewer.name,
     leadStage: "new",
     leadStageAt: now,
+    // A family for a Kolkata centre starts as an Offline lead for that centre, as a contact-form enquiry does (2026-12-09).
+    ...(centre ? { leadStage: "offline", offlineBranch: centre } : {}),
     ...(owner ? { salesOwner: owner.userId, salesOwnerName: owner.name, salesAssignedAt: now } : { salesOwner: null }),
   };
 
@@ -953,7 +958,19 @@ export async function addManualDemoLead(viewer: DemoLeadViewer, input: ManualLea
   const assigned: any = owner ? lead : await assignDemoLeadOwner(id);
   if (assigned?.salesOwner && String(assigned.salesOwner) !== viewer.id) await raiseDemoRequestTask(assigned);
   // A lead added by hand has no thank-you page to wait for: the welcome goes now.
-  await queueDemoLeadWelcome(id, { immediate: true });
+  // Online families only: the welcome and its fee PDFs are the online course and
+  // online fees, wrong for a family who asked for a Kolkata centre (2026-12-09).
+  if (!centre) await queueDemoLeadWelcome(id, { immediate: true });
+  // Instead, a centre family gets that centre's details: Bowbazar's Lead Center sends
+  // its live slots and fees; another centre's head is sent the lead on WhatsApp.
+  else if (centre === "bowbazar") {
+    try {
+      const { leadFromContactForm } = await import("@/lib/branch/leads");
+      await leadFromContactForm("bowbazar", { ...lead, ...fields, message: note, _id: lead._id }, { via: `Added by hand in Demo Leads by ${viewer.name}` });
+    } catch (error) {
+      console.error("[demo leads] Bowbazar hand-off failed", id, error);
+    }
+  } else await sendToCentreHead(id, centre, { id: viewer.id, name: viewer.name });
   return { ok: true, id };
 }
 

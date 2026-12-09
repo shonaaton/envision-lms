@@ -414,6 +414,9 @@ const BranchLeadSchema = new Schema(
     contactMessage: { type: Schema.Types.ObjectId, ref: "ContactMessage" },
     /** The main portal's Offline Lead that was routed into this branch CRM. */
     offlineLead: { type: Schema.Types.ObjectId, ref: "OfflineLead" },
+    /** "manual" = added by branch staff (walk-in, phone call); absent = website or CRM. */
+    source: String,
+    createdByName: String,
     status: { type: String, enum: ["new", "contacted", "converted", "closed"], default: "new", index: true },
     note: String,
     autoReply: { email: String, whatsapp: String, sentAt: Date },

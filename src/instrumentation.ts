@@ -47,6 +47,7 @@ export async function register() {
   const { processDueTournamentSeries } = await import("@/lib/tournament/series");
   const { processScheduleEndingSweep } = await import("@/lib/classroomScheduleEndingService");
   const { processDueTournamentMessagePings } = await import("@/lib/tasks/taskTriggers");
+  const { processGoogleReviewSync } = await import("@/lib/googleReviews");
 
   installRuntimeProcessLogging();
   installRuntimeStderrCapture();
@@ -54,6 +55,17 @@ export async function register() {
   startScheduler([
     { name: "whatsapp_broadcasts", intervalMs: 30_000, run: () => processWhatsAppCampaigns((actor) => canAccessFeature("whatsapp", actor, "manage")) },
     { name: "whatsapp_follow_ups", intervalMs: 60_000, run: processWhatsAppFollowUps },
+    {
+      /**
+       * Copies the academy's Google reviews into GoogleReview for the homepage
+       * and /book-free-demo-class (Business Profile when connected, else the
+       * 5-review Places listing). Does nothing until one of them is set up.
+       */
+      name: "google_reviews_sync",
+      intervalMs: 12 * 60 * 60_000,
+      run: processGoogleReviewSync,
+      silentFailure: true,
+    },
     {
       /**
        * A student joined, the coach never did, and the student left before the

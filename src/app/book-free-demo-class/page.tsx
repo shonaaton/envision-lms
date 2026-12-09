@@ -2,7 +2,8 @@ import Image from "next/image";
 import Link from "next/link";
 import { Fragment, type CSSProperties, type ReactNode } from "react";
 import CoachesSection from "@/components/marketing/CoachesSection";
-import GoogleReviewsWidget from "@/components/marketing/GoogleReviewsWidget";
+import GoogleReviews from "@/components/marketing/GoogleReviews";
+import { getPublicGoogleReviews } from "@/lib/googleReviews";
 import { StudentRatingsStrip } from "@/components/marketing/StudentRatingsMarquee";
 import { academyLogoUrl } from "@/lib/branding";
 import { coursePages, courseSessionTotal } from "@/lib/coursePages";
@@ -523,7 +524,11 @@ function IncludedCell({ value }: { value: string | boolean }) {
   );
 }
 
-export default function BookFreeDemoClassPage() {
+/** Regenerated every 30 minutes so newly synced Google reviews appear. */
+export const revalidate = 1800;
+
+export default async function BookFreeDemoClassPage() {
+  const googleReviews = await getPublicGoogleReviews();
   return (
     <>
     <div className="bfd" id="top">
@@ -895,7 +900,7 @@ export default function BookFreeDemoClassPage() {
         <section className="section reviews-section" id="reviews" aria-label="Google reviews">
           <div className="wrap">
             <div className="reviews-widget">
-              <GoogleReviewsWidget hideTitle />
+              <GoogleReviews data={googleReviews} />
             </div>
             <SectionCta />
           </div>

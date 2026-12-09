@@ -8,6 +8,11 @@ import { recordActivity } from "@/lib/activity";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { Image as ImageIcon, Save, Settings } from "lucide-react";
+import { GoogleReviewsPanel } from "@/components/admin/GoogleReviewsPanel";
+import { PUBLIC_MIN_RATING } from "@/lib/googleReviews";
+import { GoogleBusinessIntegration } from "@/models/GoogleBusinessIntegration";
+import { GoogleReview } from "@/models/GoogleReview";
+import { GoogleReviewSummary } from "@/models/GoogleReviewSummary";
 
 export const dynamic = "force-dynamic";
 
@@ -59,11 +64,19 @@ async function saveAcademySetup(formData: FormData) {
   redirect("/admin/settings?saved=1");
 }
 
-export default async function AcademySettingsPage({ searchParams }: { searchParams?: { saved?: string; error?: string } }) {
+export default async function AcademySettingsPage({ searchParams }: { searchParams?: { saved?: string; error?: string; googleBusiness?: string; sync?: string } }) {
   const session = await auth();
   if (!session?.user || !(await canAccessFeature("academySettings", session.user as any, "view"))) return <div className="p-6">Forbidden</div>;
   await dbConnect();
   const settings: any = await getAcademySettings();
+  const [canManageReviews, canEditReviews, integration, reviewSummary, storedReviews, hasBusinessReviews]: any[] = await Promise.all([
+    canAccessFeature("academySettings", session.user as any, "manage"),
+    canAccessFeature("academySettings", session.user as any, "edit"),
+    GoogleBusinessIntegration.findOne({ singletonKey: "google-business" }).lean(),
+    GoogleReviewSummary.findOne({ singletonKey: "google-reviews" }).lean(),
+    GoogleReview.find({}).sort({ publishTime: -1 }).limit(300).lean(),
+    GoogleReview.exists({ source: "business_profile" }),
+  ]);
 
   return (
     <div className="min-h-screen bg-slate-50 px-4 py-5 text-slate-950 sm:px-6 lg:px-8">
@@ -83,6 +96,14 @@ export default async function AcademySettingsPage({ searchParams }: { searchPara
       {searchParams?.error && (
         <div className="mb-4 rounded-md border border-rose-200 bg-rose-50 px-4 py-3 text-sm font-medium text-rose-700">
           {searchParams.error}
+        </div>
+      )}
+
+      {searchParams?.googleBusiness === "connected" && (
+        <div className={`mb-4 rounded-md border px-4 py-3 text-sm font-medium ${searchParams.sync === "failed" ? "border-amber-200 bg-amber-50 text-amber-800" : "border-emerald-200 bg-emerald-50 text-emerald-700"}`}>
+          {searchParams.sync === "failed"
+            ? "Google Business connected, but the first review sync failed. See the warning in Google reviews below."
+            : "Google Business connected and reviews synced."}
         </div>
       )}
 
@@ -132,6 +153,29 @@ export default async function AcademySettingsPage({ searchParams }: { searchPara
           <Save size={16} /> Save Academy Setup
         </button>
       </form>
+
+      <GoogleReviewsPanel
+        connected={Boolean(integration?.refreshToken)}
+        connectedAt={integration?.connectedAt ? new Date(integration.connectedAt).toISOString() : undefined}
+        locations={(integration?.locations || []).map((location: any) => location.title || location.locationName)}
+        lastSyncedAt={integration?.lastSyncedAt ? new Date(integration.lastSyncedAt).toISOString() : reviewSummary?.syncedAt ? new Date(reviewSummary.syncedAt).toISOString() : undefined}
+        lastSyncError={integration?.lastSyncError || ""}
+        averageRating={reviewSummary?.averageRating || undefined}
+        totalReviewCount={reviewSummary?.totalReviewCount || undefined}
+        activeSource={hasBusinessReviews ? "business_profile" : storedReviews.length ? "places" : null}
+        minPublicRating={PUBLIC_MIN_RATING}
+        canManage={Boolean(canManageReviews)}
+        canEdit={Boolean(canEditReviews)}
+        reviews={storedReviews.map((review: any) => ({
+          id: String(review._id),
+          name: review.reviewerName,
+          rating: review.rating,
+          text: review.text || "",
+          publishedAt: review.publishTime ? new Date(review.publishTime).toISOString() : undefined,
+          isPublished: review.isPublished !== false,
+          source: review.source,
+        }))}
+      />
     </div>
   );
 }

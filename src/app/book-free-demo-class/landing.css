@@ -693,7 +693,7 @@
   height: 100%;
 }
 
-/* Google reviews: the Elfsight widget, which brings its own layout. */
+/* Google reviews: <GoogleReviews>, styled with Tailwind; this only sets the band. */
 .bfd .reviews-section {
   background: linear-gradient(180deg, var(--cream), #f6f0fc);
 }

@@ -25,7 +25,8 @@ import DynamicLandingShowcase from "@/components/marketing/DynamicLandingShowcas
 import HeroStudentCluster from "@/components/marketing/HeroStudentCluster";
 import RelatedLinks from "@/components/marketing/RelatedLinks";
 import CoachesSection from "@/components/marketing/CoachesSection";
-import GoogleReviewsWidget from "@/components/marketing/GoogleReviewsWidget";
+import GoogleReviews from "@/components/marketing/GoogleReviews";
+import { getPublicGoogleReviews } from "@/lib/googleReviews";
 import CentreLocationPreview from "@/components/marketing/CentreLocationPreview";
 import StudentRatingsMarquee from "@/components/marketing/StudentRatingsMarquee";
 import WhyEnvision from "@/components/marketing/WhyEnvision";
@@ -271,7 +272,10 @@ function rotateForWindow<T>(items: T[]) {
 }
 
 export default async function Home() {
-  const achievements = publicAchievementList(await getLandingAchievements());
+  const [achievements, googleReviews] = await Promise.all([
+    getLandingAchievements().then(publicAchievementList),
+    getPublicGoogleReviews(),
+  ]);
   const featuredAchievements = rotateForWindow(achievements);
 
   const schema = [
@@ -621,15 +625,13 @@ export default async function Home() {
             <div>
               <p className="inline-flex rounded-full bg-brand px-3.5 py-1.5 text-xs font-black uppercase tracking-[0.16em] text-white shadow-sm shadow-brand-900/20">Google Reviews</p>
               <h2 className="mt-4 text-2xl font-black text-brand-900 sm:text-3xl">Parent and student reviews of our chess coaching.</h2>
-              <p className="mt-3 max-w-2xl text-sm leading-7 text-brand-900/70">Unedited Google reviews from families at the Kolkata centres and from students taking online chess classes with us.</p>
+              <p className="mt-3 max-w-2xl text-sm leading-7 text-brand-900/70">Google reviews from families at the Kolkata centres and from students taking online chess classes with us.</p>
             </div>
             <Link href={offlineSourceUrl} target="_blank" rel="noreferrer" className="btn border border-brand/25 bg-white text-brand shadow-sm shadow-brand-900/5 hover:border-brand/50 hover:bg-brand-50">
               Review Source <ArrowRight size={16} />
             </Link>
           </div>
-          <div className="overflow-hidden rounded-2xl border border-brand/10 bg-white p-3 shadow-lg shadow-brand-900/5">
-            <GoogleReviewsWidget />
-          </div>
+          <GoogleReviews data={googleReviews} />
         </div>
       </section>
 

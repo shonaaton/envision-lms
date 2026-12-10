@@ -374,6 +374,7 @@ function branchSections(role: Role, branchCan: string[]): NavSection[] {
         { href: "/bowbazar", label: "Overview", icon: LayoutDashboard, need: "view" },
         { href: "/bowbazar/attendance", label: "Attendance", icon: ClipboardCheck, need: "attendance" },
         { href: "/bowbazar/online", label: "Online Classes", icon: Video, need: "attendance" },
+        { href: "/bowbazar/one-to-one", label: "1-to-1 Classes", icon: UserRound, need: "attendance" },
         { href: "/bowbazar/slots", label: "Slots", icon: CalendarDays, need: "view" },
         { href: "/bowbazar/changes", label: "Time Changes", icon: Repeat, need: "students" },
       ],

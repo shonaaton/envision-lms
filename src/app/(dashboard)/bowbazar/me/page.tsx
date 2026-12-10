@@ -1,7 +1,7 @@
 import { redirectToLogin } from "@/lib/redirectToLogin";
 import Link from "next/link";
 import { redirect } from "next/navigation";
-import { BookOpenCheck, CalendarDays, NotebookPen, Repeat, Trophy, Video } from "lucide-react";
+import { BookOpenCheck, CalendarDays, NotebookPen, Repeat, Trophy, UserRound, Video } from "lucide-react";
 import { ClassLogList, HomeworkLogList } from "@/components/bowbazar/ClassLog";
 import { CourseProgress } from "@/components/bowbazar/CourseProgress";
 import { UpiPayBox, branchUpiNote } from "@/components/bowbazar/UpiPayBox";
@@ -14,6 +14,9 @@ import { myAchievements } from "@/lib/branch/records";
 import { todayKey } from "@/lib/branch/rules";
 import { BranchSlot, BranchSlotChange, BranchStudent } from "@/models/Branch";
 import { myBranchView } from "@/lib/branch/service";
+import { myPrivateClasses } from "@/lib/branch/privateClasses";
+import { creditsLabel } from "@/lib/branch/privateClassRules";
+import { timeLabel } from "@/lib/branch/rules";
 import { studentClassesOn, studentScheduleNotices } from "@/lib/branch/classSessions";
 import { monthLabel } from "@/lib/branch/rules";
 import { formatINR } from "@/lib/utils";
@@ -38,7 +41,8 @@ export default async function BowbazarMyClassPage() {
   const [view, log] = await Promise.all([myBranchView(String(user.id)), myClassLog(String(user.id))]);
   const homeworkToDo = (log?.homework || []).filter((item) => !item.submitted).length;
   // One-week moves still to come, and anything waiting for the centre.
-  const record: any = view ? await BranchStudent.findOne({ user: user.id }).select("_id").lean() : null;
+  const record: any = view ? await BranchStudent.findOne({ user: user.id }).select("_id classCredits").lean() : null;
+  const oneToOne = record ? await myPrivateClasses(record) : null;
   const changes: any[] = record
     ? await BranchSlotChange.find({
         student: record._id,
@@ -110,6 +114,77 @@ export default async function BowbazarMyClassPage() {
               <p className="mt-1 whitespace-pre-wrap text-sm text-slate-700">{item.message}</p>
             </div>
           ))}
+        </section>
+      )}
+
+      {oneToOne?.shown && (
+        <section className="rounded-lg border border-brand/10 bg-white p-5 shadow-sm">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h2 className="flex items-center gap-2 text-base font-black text-slate-950">
+              <UserRound size={18} className="text-brand" /> My one-to-one classes
+            </h2>
+            <span
+              className={cn(
+                "rounded-full px-3 py-1 text-sm font-black",
+                oneToOne.credits < 0 ? "bg-red-100 text-red-800" : oneToOne.credits <= 2 ? "bg-amber-100 text-amber-900" : "bg-emerald-100 text-emerald-800"
+              )}
+            >
+              {oneToOne.credits < 0 ? creditsLabel(oneToOne.credits) : `${creditsLabel(oneToOne.credits)} left`}
+            </span>
+          </div>
+          <p className="mt-1 text-xs text-slate-500">
+            Each class you attend uses one credit. A class you miss with notice, or one the centre cancels, does not.
+            {oneToOne.credits <= 0 && " Please ask the centre for a new pack of classes."}
+          </p>
+          <div className="mt-3 grid gap-4 md:grid-cols-2">
+            <div>
+              <div className="text-xs font-black uppercase tracking-wide text-slate-500">Coming up</div>
+              <ul className="mt-2 space-y-1.5">
+                {!oneToOne.upcoming.length && <li className="text-sm text-slate-500">No class booked yet.</li>}
+                {oneToOne.upcoming.map((item) => (
+                  <li key={item.id} className="flex items-center justify-between gap-2 rounded-lg bg-slate-50 px-3 py-2 text-sm">
+                    <span>
+                      <span className="font-bold text-slate-900">
+                        {new Date(`${item.date}T00:00:00Z`).toLocaleDateString("en-IN", { weekday: "short", day: "numeric", month: "short", timeZone: "UTC" })} · {timeLabel(item.startTime)}
+                      </span>
+                      {item.coachName && <span className="text-slate-500"> with {item.coachName}</span>}
+                    </span>
+                    {item.mode === "online" && item.meetingUrl ? (
+                      <a href={item.meetingUrl} target="_blank" rel="noreferrer" className="btn-primary h-8 px-3 text-xs">
+                        <Video size={14} /> Join
+                      </a>
+                    ) : (
+                      <span className={cn("rounded-full px-2 py-0.5 text-xs font-bold", item.mode === "online" ? "bg-sky-100 text-sky-800" : "bg-amber-100 text-amber-900")}>
+                        {item.mode === "online" ? "Online" : "At the centre"}
+                      </span>
+                    )}
+                  </li>
+                ))}
+              </ul>
+            </div>
+            <div>
+              <div className="text-xs font-black uppercase tracking-wide text-slate-500">Recent</div>
+              <ul className="mt-2 space-y-1.5">
+                {!oneToOne.recent.length && <li className="text-sm text-slate-500">Nothing yet.</li>}
+                {oneToOne.recent.map((item) => (
+                  <li key={item.id} className="rounded-lg bg-slate-50 px-3 py-2 text-sm">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="font-bold text-slate-900">
+                        {new Date(`${item.date}T00:00:00Z`).toLocaleDateString("en-IN", { day: "numeric", month: "short", timeZone: "UTC" })} · {timeLabel(item.startTime)}
+                      </span>
+                      <span className="text-xs font-bold capitalize text-slate-600">
+                        {item.status === "cancelled" ? "Cancelled" : item.attendance}
+                        {item.creditUsed ? " · 1 credit" : ""}
+                      </span>
+                    </div>
+                    {item.topic && <div className="text-slate-700">{item.topic}</div>}
+                    {item.note && <div className="text-xs text-slate-500">{item.note}</div>}
+                    {item.homeworkNote && <div className="text-xs text-slate-500">Homework: {item.homeworkNote}</div>}
+                  </li>
+                ))}
+              </ul>
+            </div>
+          </div>
         </section>
       )}
 

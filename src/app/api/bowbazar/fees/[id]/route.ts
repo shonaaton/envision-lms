@@ -18,7 +18,7 @@ export async function PATCH(req: Request, { params }: { params: { id: string } }
       return NextResponse.json({ ...bill, receipt: { ...bill.receipt, ...delivery } });
     }
     if (body?.action === "removePayment") return NextResponse.json(await removePayment(access.branch, params.id, String(body.paymentId || "")));
-    if (body?.action === "removeCharge") return NextResponse.json(await removeCharge(access.branch, params.id, String(body.chargeId || "")));
+    if (body?.action === "removeCharge") return NextResponse.json(await removeCharge(access.branch, params.id, String(body.chargeId || ""), { id: access.actorId, name: String(access.user.name || "") }));
     return NextResponse.json(await adjustBill(access.branch, params.id, body));
   } catch (error) {
     return branchErrorResponse(error);

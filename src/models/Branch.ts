@@ -127,6 +127,10 @@ const BranchStudentSchema = new Schema(
     admission: { type: Schema.Types.ObjectId, ref: "BranchAdmission" },
     // When the family was last sent the welcome message with a set-password link.
     welcomeSentAt: Date,
+    // One-to-one class credits left: bought in packs, one used per class taken.
+    // Below zero means classes were taken before a pack was bought. The history
+    // is BranchCreditEntry; this is only kept in step with it ($inc).
+    classCredits: { type: Number, default: 0 },
     createdBy: { type: Schema.Types.ObjectId, ref: "User" },
   },
   { timestamps: true }
@@ -170,8 +174,11 @@ const BranchFeeBillSchema = new Schema(
     charges: [
       {
         label: { type: String, required: true },
-        kind: { type: String, enum: ["tournament", "material", "exam", "event", "other"], default: "other" },
+        // "classes" = a pack of one-to-one class credits (lib/branch/credits.ts).
+        kind: { type: String, enum: ["tournament", "material", "exam", "event", "classes", "other"], default: "other" },
         amount: { type: Number, required: true, min: 1 },
+        credits: Number, // "classes" only: how many classes the pack gave
+        creditEntry: { type: Schema.Types.ObjectId, ref: "BranchCreditEntry" },
         note: String,
         addedBy: { type: Schema.Types.ObjectId, ref: "User" },
         addedByName: String,
@@ -363,6 +370,11 @@ const BranchSettingsSchema = new Schema(
     absenceAlertAfter: { type: Number, default: 3, min: 2, max: 10 },
     // Homework templates shared automatically from each saved register (on unless switched off).
     autoHomework: { type: Boolean, default: true },
+    // One-to-one class packs offered for sale: "8 classes for ₹4,000".
+    creditPacks: {
+      type: [new Schema({ classes: { type: Number, required: true, min: 1 }, price: { type: Number, required: true, min: 0 }, label: String }, { _id: true })],
+      default: undefined,
+    },
     // Feature access: what managers and coaches may do. Unset means the defaults in lib/branch/rules.ts.
     roleAccess: { type: Schema.Types.Mixed, default: undefined },
     updatedBy: { type: Schema.Types.ObjectId, ref: "User" },
@@ -658,6 +670,70 @@ const BranchHomeworkLogSchema = new Schema(
 BranchHomeworkLogSchema.index({ register: 1, student: 1 }, { unique: true });
 BranchHomeworkLogSchema.index({ branch: 1, date: -1 });
 
+/**
+ * A one-to-one class: one student, one coach, at a time agreed for that class
+ * (not a weekly slot). A class marked present or late uses one of the
+ * student's credits; any other outcome gives it back. Rules: privateClassRules.ts.
+ */
+const BranchPrivateClassSchema = new Schema(
+  {
+    branch: { type: String, enum: [...BRANCHES], required: true, index: true },
+    student: { type: Schema.Types.ObjectId, ref: "BranchStudent", required: true, index: true },
+    studentName: String,
+    coach: { type: Schema.Types.ObjectId, ref: "User" },
+    coachName: String,
+    date: { type: String, required: true }, // "YYYY-MM-DD", academy calendar
+    startTime: { type: String, required: true }, // "17:00", IST
+    endTime: { type: String, required: true },
+    mode: { type: String, enum: ["online", "offline"], default: "offline" },
+    meetingUrl: String,
+    // Classes booked together with "repeat weekly" share a series id.
+    series: Schema.Types.ObjectId,
+    status: { type: String, enum: ["scheduled", "done", "cancelled"], default: "scheduled", index: true },
+    attendance: { type: String, enum: ["present", "late", "absent", "excused"] },
+    topic: String,
+    note: String, // shown to the family
+    homeworkNote: String,
+    cancelReason: String,
+    // Whether this class is holding one credit right now.
+    creditUsed: { type: Boolean, default: false },
+    markedBy: { type: Schema.Types.ObjectId, ref: "User" },
+    markedByName: String,
+    markedAt: Date,
+    createdBy: { type: Schema.Types.ObjectId, ref: "User" },
+    createdByName: String,
+  },
+  { timestamps: true }
+);
+BranchPrivateClassSchema.index({ branch: 1, date: 1, startTime: 1 });
+BranchPrivateClassSchema.index({ student: 1, date: -1 });
+BranchPrivateClassSchema.index({ coach: 1, date: 1 });
+
+/**
+ * One change to a student's one-to-one credits. `change` is + for a pack or a
+ * class given back, - for a class taken; `balanceAfter` is the balance it left.
+ */
+const BranchCreditEntrySchema = new Schema(
+  {
+    branch: { type: String, enum: [...BRANCHES], required: true, index: true },
+    student: { type: Schema.Types.ObjectId, ref: "BranchStudent", required: true },
+    change: { type: Number, required: true },
+    balanceAfter: { type: Number, required: true },
+    // purchase: a pack sold; class: a class taken; class_returned: that class
+    // re-marked absent/excused, cancelled or deleted; pack_removed: the pack's
+    // charge taken off the bill; adjust: by hand.
+    kind: { type: String, enum: ["purchase", "class", "class_returned", "pack_removed", "adjust"], required: true },
+    note: String,
+    privateClass: { type: Schema.Types.ObjectId, ref: "BranchPrivateClass" },
+    bill: { type: Schema.Types.ObjectId, ref: "BranchFeeBill" },
+    amount: Number, // purchase: the pack price, paise
+    by: { type: Schema.Types.ObjectId, ref: "User" },
+    byName: String,
+  },
+  { timestamps: true }
+);
+BranchCreditEntrySchema.index({ student: 1, createdAt: -1 });
+
 export type BranchSlotDoc = InferSchemaType<typeof BranchSlotSchema> & { _id: any };
 export type BranchStudentDoc = InferSchemaType<typeof BranchStudentSchema> & { _id: any };
 export type BranchFeeBillDoc = InferSchemaType<typeof BranchFeeBillSchema> & { _id: any };
@@ -684,3 +760,5 @@ export const BranchCashEntry = models.BranchCashEntry || model("BranchCashEntry"
 export const BranchAchievement = models.BranchAchievement || model("BranchAchievement", BranchAchievementSchema);
 export const BranchHomeworkLog = models.BranchHomeworkLog || model("BranchHomeworkLog", BranchHomeworkLogSchema);
 export const BranchClassSession = models.BranchClassSession || model("BranchClassSession", BranchClassSessionSchema);
+export const BranchPrivateClass = models.BranchPrivateClass || model("BranchPrivateClass", BranchPrivateClassSchema);
+export const BranchCreditEntry = models.BranchCreditEntry || model("BranchCreditEntry", BranchCreditEntrySchema);

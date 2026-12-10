@@ -32,6 +32,7 @@ import { BILLING_FIELDS, ensureBranchBills, feeMonthFor, projectBill, regularFee
 import { branchPayPageUrl } from "./payLink";
 import { checkCourseInput, courseProgressFor, setStudentsCourse } from "./courses";
 import { ensureBranchSlotIndexes } from "./onlineClasses";
+import { applyCredit } from "./credits";
 
 export { ensureBranchBills };
 
@@ -740,6 +741,8 @@ export async function addCharges(branch: BranchKey, input: any, actor: { id: str
   const students: any[] = await BranchStudent.find({ _id: { $in: studentIds }, branch }).select("_id").lean();
   if (students.length !== new Set(studentIds).size) throw new BranchError("One of those students was not found.", 404);
   const charge = { label, kind, amount, note: text(input?.note, 300), addedBy: actor.id, addedByName: actor.name || "", addedAt: new Date() };
+  // The month's regular bills first, so a charge never creates a bill that stands in for the monthly fee.
+  await ensureBranchBills(branch);
   for (const student of students) {
     // A student with no fee that month (left, or a fee of 0) gets a bill holding just the charge.
     await BranchFeeBill.updateOne(
@@ -757,15 +760,21 @@ export async function addCharges(branch: BranchKey, input: any, actor: { id: str
 }
 
 /** Takes a charge off a bill; refused when what's left would be less than what's paid. */
-export async function removeCharge(branch: BranchKey, billId: string, chargeId: string) {
+export async function removeCharge(branch: BranchKey, billId: string, chargeId: string, actor?: { id: string; name?: string }) {
   await dbConnect();
   const bill = await findBill(branch, billId);
   const charge = bill.charges.id(chargeId);
   if (!charge) throw new BranchError("Charge not found.", 404);
+  const packCredits = charge.kind === "classes" ? Number(charge.credits) || 0 : 0;
+  const packLabel = String(charge.label || "");
   charge.deleteOne();
   if (billDue(bill) < (bill.paidAmount || 0)) throw new BranchError("More has been paid than this bill would be without the charge. Remove the payment first.");
   settle(bill);
   await bill.save();
+  // A one-to-one pack taken off the bill takes its credits back with it.
+  if (packCredits) {
+    await applyCredit(branch, bill.student, -packCredits, "pack_removed", { note: `${packLabel} taken off the ${bill.month} bill`, bill: bill._id, by: actor?.id, byName: actor?.name });
+  }
   return serializeBill(bill.toObject());
 }
 

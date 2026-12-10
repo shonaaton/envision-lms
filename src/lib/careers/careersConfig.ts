@@ -338,6 +338,82 @@ const CHESS_COACH_QUESTIONS: Omit<JobQuestion, "id">[] = [
   },
 ];
 
+/**
+ * The business development executive (user, 2026-12-10): sales plus post-sales
+ * care, the work admins and sub-admins do day to day - demo leads and
+ * enrolment, then scheduling, fees, coach issues, pauses and renewals.
+ * Scenario questions test both halves, then juggling, tools and pay.
+ */
+const BUSINESS_DEVELOPMENT_QUESTIONS: Omit<JobQuestion, "id">[] = [
+  {
+    text: "Which daily working slot can you commit to?",
+    help: "Most parents answer calls in the evening, and classes run late into the evening for families abroad.",
+    type: "choice", options: ["10 AM - 7 PM", "12 PM - 9 PM", "2 PM - 10 PM", "Other (mention in the last answer)"], required: true, active: true,
+  },
+  {
+    text: "What have you done before? Tick everything you have real work experience in.",
+    help: "",
+    type: "multichoice",
+    options: ["Sales / tele-calling", "Inside sales / CRM follow-ups", "Customer support / service", "Operations / admin / scheduling", "Fee collection / billing", "EdTech or education", "None yet"],
+    required: true, active: true,
+  },
+  {
+    text: "Look at our website. In your own words, what does Envision Chess Academy offer, and why would a parent choose us over free YouTube videos or a cheaper local coach?",
+    help: "We want to see that you did your homework - not a copied paragraph.",
+    type: "longtext", options: [], required: true, active: true,
+  },
+  {
+    text: "Sales: after a free demo class a parent says “My child enjoyed it, we will think about it and get back to you.” Write exactly what you would say on that call, and when and how you would follow up after it.",
+    help: "", type: "longtext", options: [], required: true, active: true,
+  },
+  {
+    text: "Post-sales: a parent messages angrily that the coach joined 10 minutes late - the second time this month - and they are thinking of stopping. What do you do in the next hour, and what do you write back?",
+    help: "Think about the parent, the coach and the class that was missed.",
+    type: "longtext", options: [], required: true, active: true,
+  },
+  {
+    text: "A family's monthly fee is 10 days overdue but the child is still attending classes happily. How do you get it paid without upsetting the parent?",
+    help: "", type: "longtext", options: [], required: true, active: true,
+  },
+  {
+    text: "A parent wants to pause classes for two months because of school exams. How do you handle it so the child comes back afterwards?",
+    help: "", type: "longtext", options: [], required: true, active: true,
+  },
+  {
+    text: "It is 6 PM and five things land at once: a new demo lead calls back, a coach is sick with a class in 30 minutes, a parent wants tomorrow's class moved, a parent asks why their invoice is higher than last month, and a hot lead is ready to pay. In what order do you handle them, and why?",
+    help: "", type: "longtext", options: [], required: true, active: true,
+  },
+  {
+    text: "Which of these tools have you used at work?",
+    help: "Tick all that apply.",
+    type: "multichoice",
+    options: ["Excel / Google Sheets", "A CRM (e.g. Zoho, HubSpot, LeadSquared)", "WhatsApp Business", "Zoom / Google Meet", "ChatGPT / Gemini or other AI tools", "Canva", "Payment links (Razorpay, UPI)"],
+    required: true, active: true,
+  },
+  {
+    text: "Are you comfortable with monthly enrolment and renewal targets?",
+    help: "", type: "yesno", options: [], required: true, active: true,
+  },
+  {
+    text: "Expected fixed monthly pay (₹)",
+    help: "The fixed part only.", type: "number", options: [], required: true, active: true,
+  },
+  {
+    text: "Expected incentive: how much, and how would you like it worked out?",
+    help: "For example ₹X per new enrolment and per renewal, or a % of fees collected above a target.",
+    type: "text", options: [], required: true, active: true,
+  },
+  {
+    text: "How soon can you join?",
+    help: "", type: "choice", options: ["Immediately", "Within 15 days", "Within 30 days", "More than 30 days"], required: true, active: true,
+  },
+  {
+    text: "Anything else you want us to know?",
+    help: "Optional - a working slot that isn't listed, notice period, anything.",
+    type: "longtext", options: [], required: false, active: true,
+  },
+];
+
 /** A starting question set the editor can load in one click. */
 export const QUESTION_TEMPLATES: Record<string, { label: string; questions: Omit<JobQuestion, "id">[] }> = {
   coaching: {
@@ -370,6 +446,10 @@ export const QUESTION_TEMPLATES: Record<string, { label: string; questions: Omit
   sales_consultant: {
     label: "Sales consultant (full)",
     questions: SALES_CONSULTANT_QUESTIONS,
+  },
+  business_development: {
+    label: "Business development (sales + post-sales)",
+    questions: BUSINESS_DEVELOPMENT_QUESTIONS,
   },
   general: {
     label: "General",
@@ -489,6 +569,68 @@ export const OPENING_PRESETS: Record<string, { label: string; posting: Omit<JobP
       },
       resume: "optional",
       questions: SALES_CONSULTANT_QUESTIONS,
+      hireRole: "sub-admin",
+      hireAccessRole: null,
+    },
+  },
+  business_development: {
+    label: "Business Development Executive (sales + post-sales)",
+    posting: {
+      title: "Business Development Executive",
+      slug: "business-development-executive",
+      department: "sales",
+      employmentType: "full_time",
+      workMode: "remote",
+      location: "",
+      summary: "Bring families into Envision Chess Academy and look after them once they join: demo leads and enrolments, then classes, fees, coaches and renewals. Fixed monthly pay plus incentives.",
+      description: [
+        "About the role:",
+        "You own a family's whole journey with Envision Chess Academy. You turn demo enquiries into enrolled students, and then you make sure they have a great experience so they stay, renew and tell their friends. It is the same work our admin team does every day.",
+        "",
+        "Sales - what you will do:",
+        "- Call and WhatsApp parents from our demo leads, and book their free demo classes",
+        "- Follow up after each demo and help the family pick the right course and package",
+        "- Share fees and payment links, and close enrolments",
+        "- Keep every call, remark and follow-up updated in our CRM",
+        "",
+        "Post-sales - what you will do:",
+        "- Set up new students: classroom, coach and class timings",
+        "- Be the parents' first point of contact on WhatsApp and calls",
+        "- Handle reschedules, pauses, coach changes and class issues quickly and politely",
+        "- Send fee reminders and invoices, and follow up on payments",
+        "- Make regular check-in calls to families, spot students at risk of leaving, and win renewals",
+        "- Share tournament, exam and parent-teacher meeting updates with families",
+        "",
+        "What we are looking for:",
+        "- Clear, warm spoken English plus Hindi or Bengali",
+        "- Experience in sales, customer support or operations; EdTech is a plus",
+        "- Organised enough to juggle many families at once without dropping anything",
+        "- Someone who listens first and never pressures a parent",
+        "- Comfort with enrolment and renewal targets and evening calls",
+        "- A laptop, a steady internet connection and a quiet place to work",
+        "",
+        "Terms:",
+        "- Fixed monthly pay + incentives on enrolments and renewals",
+        "- Dedicated daily working time slots",
+        "- Work from home",
+      ].join("\n"),
+      payNote: "Fixed monthly + incentives",
+      status: "draft",
+      closesAt: null,
+      order: 100,
+      basicFields: {
+        email: "required",
+        city: "required",
+        age: "optional",
+        currentRole: "required",
+        experienceYears: "required",
+        languages: "required",
+        profileLink: "optional",
+        fideId: "off",
+        chessRating: "off",
+      },
+      resume: "optional",
+      questions: BUSINESS_DEVELOPMENT_QUESTIONS,
       hireRole: "sub-admin",
       hireAccessRole: null,
     },

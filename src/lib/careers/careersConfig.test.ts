@@ -99,6 +99,16 @@ describe("consent questions and presets", () => {
     expect(parsed.questions[0].text).toMatch(/PF/);
     expect(parsed.questions.some((question) => /1,000/.test(question.text))).toBe(true);
   });
+
+  it("the business development preset is a valid staff opening covering sales and post-sales", () => {
+    const preset = OPENING_PRESETS.business_development.posting;
+    const parsed = jobPostingSchema.parse({ ...preset, questions: preset.questions.map((question, index) => ({ ...question, id: `q${index}` })) });
+    expect(parsed.department).toBe("sales");
+    expect(parsed.hireRole).toBe("sub-admin");
+    expect(parsed.description).toMatch(/Post-sales/);
+    expect(parsed.questions.some((question) => /^Sales:/.test(question.text))).toBe(true);
+    expect(parsed.questions.some((question) => /^Post-sales:/.test(question.text))).toBe(true);
+  });
 });
 
 describe("weekly time slots and the chess coach preset", () => {

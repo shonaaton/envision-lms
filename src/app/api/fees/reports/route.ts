@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { dbConnect } from "@/lib/db";
 import { CreditLedger, Invoice } from "@/models/Fee";
 import { Payment } from "@/models/Payment";
+import { paymentGstLabels } from "@/lib/paymentGstLabel";
 import { requireFeesAccess } from "@/lib/feesAccess";
 import { buildSpreadsheet, resolveFormat, spreadsheetHeaders, type SheetColumn } from "@/lib/spreadsheet";
 import { resolveReportRange, withinReportRange } from "@/lib/reportRange";
@@ -86,9 +87,11 @@ export async function GET(req: Request) {
       { label: "Status" },
       { label: "Paid At", type: "datetime" },
       { label: "Invoice" },
+      { label: "GST / Non-GST" },
     ];
-    rows = payments
-      .filter((p: any) => withinReportRange(paymentReportDate(p), range))
+    const inRange = payments.filter((p: any) => withinReportRange(paymentReportDate(p), range));
+    const gstLabels = await paymentGstLabels(inRange);
+    rows = inRange
       .map((p: any) => [
         p._id?.toString?.() || String(p._id),
         p.user?.name,
@@ -98,6 +101,7 @@ export async function GET(req: Request) {
         p.status,
         p.paidAt,
         p.invoiceNumber,
+        gstLabels.get(String(p._id)) || "-",
       ]);
   } else if (type === "gst") {
     title = "GST Report";

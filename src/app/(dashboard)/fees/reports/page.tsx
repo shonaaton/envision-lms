@@ -5,6 +5,7 @@ import { Payment } from "@/models/Payment";
 import { User } from "@/models/User";
 import { BarChart3, CalendarDays, Download, Eye, FileSpreadsheet, Filter, ReceiptText, UsersRound } from "lucide-react";
 import { requireFeesAccess } from "@/lib/feesAccess";
+import { paymentGstLabels } from "@/lib/paymentGstLabel";
 import { paramValue, reportRangeLabel, resolveReportRange, withinReportRange, type ReportRange } from "@/lib/reportRange";
 
 export const dynamic = "force-dynamic";
@@ -92,8 +93,10 @@ async function getPreview(params: Record<string, string | string[] | undefined>,
   ]);
 
   if (type === "transaction" || type === "payment") {
-    headers = ["Payment ID", "User", "User ID", "Purpose", "Amount", "Status", "Paid At", "Invoice"];
-    rows = payments.filter((payment: any) => withinReportRange(paymentReportDate(payment), range)).map((payment: any) => [
+    headers = ["Payment ID", "User", "User ID", "Purpose", "Amount", "Status", "Paid At", "Invoice", "GST / Non-GST"];
+    const inRange = payments.filter((payment: any) => withinReportRange(paymentReportDate(payment), range));
+    const gstLabels = await paymentGstLabels(inRange);
+    rows = inRange.map((payment: any) => [
       payment._id?.toString(),
       payment.user?.name,
       payment.user?.username || payment.user?._id?.toString?.() || "-",
@@ -102,6 +105,7 @@ async function getPreview(params: Record<string, string | string[] | undefined>,
       payment.status,
       payment.paidAt ? new Date(payment.paidAt).toLocaleString("en-IN") : "",
       payment.invoiceNumber,
+      gstLabels.get(String(payment._id)) || "-",
     ]);
   } else if (type === "gst") {
     headers = ["Invoice", "Student", "Student ID", "Taxable", "GST %", "CGST", "SGST", "GST Total", "Total Amount", "Invoice Date", "Status"];

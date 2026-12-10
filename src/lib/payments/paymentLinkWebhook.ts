@@ -1,7 +1,7 @@
 import { Types } from "mongoose";
 import { recordActivity } from "@/lib/activity";
 import { invoiceStaffRecipients } from "@/lib/demoNotificationRecipients";
-import { markInvoicePaid } from "@/lib/fees";
+import { afterOnlineInvoicePayment, markInvoicePaid } from "@/lib/fees";
 import { paymentMethodFromRazorpay, razorpayChargeFields } from "@/lib/payments/razorpay";
 import { recordPaidLinkOnAccount } from "@/lib/payments/salesPaymentLinks";
 import { Invoice, Notification } from "@/models/Fee";
@@ -76,6 +76,7 @@ export async function handlePaymentLinkPaid(link: LinkEntity, payment: PaymentEn
       return { handled: true, alreadyPaid: true };
     }
     await markInvoicePaid(invoiceId, String(record._id), { source: "razorpay_payment_link", label: `Paid invoice ${invoice.invoiceNumber} through the Razorpay payment link` });
+    await afterOnlineInvoicePayment(invoiceId);
     return { handled: true };
   }
 

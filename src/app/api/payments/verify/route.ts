@@ -5,7 +5,7 @@ import { Payment } from "@/models/Payment";
 import { Classroom } from "@/models/Classroom";
 import { Booking } from "@/models/Booking";
 import { verifyCheckoutSignature } from "@/lib/payments/razorpay";
-import { markInvoicePaid } from "@/lib/fees";
+import { afterOnlineInvoicePayment, markInvoicePaid } from "@/lib/fees";
 import { recordActivity } from "@/lib/activity";
 
 export const dynamic = "force-dynamic";
@@ -37,6 +37,7 @@ export async function POST(req: Request) {
     await Booking.findByIdAndUpdate(pay.refId, { status: "confirmed", payment: pay._id });
   } else if (pay?.purpose === "invoice" && pay.refId) {
     await markInvoicePaid(pay.refId.toString(), pay._id.toString(), { actor: (session.user as any).id, source: "razorpay_checkout" });
+    await afterOnlineInvoicePayment(pay.refId.toString());
   }
   if (pay) {
     await recordActivity({

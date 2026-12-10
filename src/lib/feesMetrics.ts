@@ -106,6 +106,56 @@ export function nextMonthlyDueDate(dueDate: Date) {
   return monthlyDueDate(dueDate, 1);
 }
 
+export type BilledInvoice = {
+  type?: string;
+  status?: string;
+  dueDate?: unknown;
+  issueDate?: unknown;
+  coverageMonths?: number;
+};
+
+const IST_OFFSET_MS = 330 * 60 * 1000;
+function istMonthIndex(date: Date) {
+  const shifted = new Date(date.getTime() + IST_OFFSET_MS);
+  return shifted.getUTCFullYear() * 12 + shifted.getUTCMonth();
+}
+
+/**
+ * Whether a monthly plan's billing cycle due on `dueDate` already has an
+ * invoice, so the system must not raise another. `previousDueDate` is the
+ * cycle before it. `invoices` are the student's invoices for this plan.
+ *
+ * Covered when:
+ * - a monthly invoice (any status) is due on exactly that date;
+ * - a live monthly invoice is due after the previous cycle: same month on a
+ *   different day, or a later month the family has already been billed up to
+ *   (paid 3-4 months ahead, next invoice raised for month 4);
+ * - a live custom invoice paying for 2+ months covers that month.
+ */
+export function monthlyCycleIsBilled(dueDate: Date, previousDueDate: Date | null, invoices: BilledInvoice[]) {
+  const dueTime = dueDate.getTime();
+  const dueMonth = istMonthIndex(dueDate);
+  return invoices.some((invoice) => {
+    const invoiceDue = toDate(invoice.dueDate);
+    const live = invoice.status !== "cancelled";
+    if (invoice.type === "monthly") {
+      if (!invoiceDue) return false;
+      if (invoiceDue.getTime() === dueTime) return true;
+      if (!live) return false;
+      return previousDueDate ? invoiceDue.getTime() > previousDueDate.getTime() : istMonthIndex(invoiceDue) >= dueMonth;
+    }
+    if (invoice.type === "manual" && live) {
+      const months = Math.min(36, Math.floor(Number(invoice.coverageMonths) || 1));
+      if (months < 2) return false;
+      const anchor = toDate(invoice.issueDate) || invoiceDue;
+      if (!anchor) return false;
+      const start = istMonthIndex(anchor);
+      return dueMonth >= start && dueMonth <= start + months - 1;
+    }
+    return false;
+  });
+}
+
 /** Every billing date for a monthly plan that falls inside [from, to]. */
 export function monthlyCyclesInRange(anchor: Date, from: Date, to: Date): Date[] {
   const months = (to.getFullYear() - anchor.getFullYear()) * 12 + (to.getMonth() - anchor.getMonth());

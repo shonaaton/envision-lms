@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { dbConnect } from "@/lib/db";
 import { Payment } from "@/models/Payment";
 import { razorpayChargeFields, verifyWebhookSignature } from "@/lib/payments/razorpay";
-import { markInvoicePaid } from "@/lib/fees";
+import { afterOnlineInvoicePayment, markInvoicePaid } from "@/lib/fees";
 import { recordActivity } from "@/lib/activity";
 import { handlePaymentLinkClosed, handlePaymentLinkPaid } from "@/lib/payments/paymentLinkWebhook";
 import { SalesPaymentLink } from "@/models/SalesPaymentLink";
@@ -34,7 +34,10 @@ export async function POST(req: Request) {
         SalesPaymentLink.updateMany({ razorpayPaymentId: payment.id, razorpayFee: { $exists: false } }, { $set: charges }),
       ]);
     }
-    if (pay?.purpose === "invoice" && pay.refId) await markInvoicePaid(pay.refId.toString(), pay._id.toString(), { source: "razorpay_webhook" });
+    if (pay?.purpose === "invoice" && pay.refId) {
+      await markInvoicePaid(pay.refId.toString(), pay._id.toString(), { source: "razorpay_webhook" });
+      await afterOnlineInvoicePayment(pay.refId.toString());
+    }
     if (pay) {
       await recordActivity({
         targetUser: pay.user?.toString?.() || String(pay.user || ""),

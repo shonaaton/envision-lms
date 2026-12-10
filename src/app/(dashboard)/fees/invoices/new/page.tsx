@@ -67,6 +67,10 @@ async function createManualInvoice(formData: FormData): Promise<CreateInvoiceRes
   const plan: any = planId ? await FeePlan.findById(planId).lean().catch(() => null) : null;
   if (planId && !plan) return { status: "error", error: "That fee plan no longer exists. Pick another or create a custom invoice." };
   const invoiceType: "monthly" | "credits" | "manual" = plan ? plan.type : "manual";
+  // Tied to the student's plan so the monthly system counts this month as billed.
+  const planAssignment: any = plan && invoiceType === "monthly"
+    ? await FeeAssignment.findOne({ student: student._id, plan: plan._id, type: "monthly" }).select("_id").lean()
+    : null;
 
   const rawMode = String(formData.get("invoiceMode") || "non_gst");
   // Export under LUT: the amount arrives in the foreign currency and is saved
@@ -148,6 +152,7 @@ async function createManualInvoice(formData: FormData): Promise<CreateInvoiceRes
     const invoice: any = await createInvoice({
       student: student._id.toString(),
       plan: plan?._id?.toString(),
+      ...(planAssignment ? { assignment: String(planAssignment._id) } : {}),
       type: invoiceType,
       title,
       amount,

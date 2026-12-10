@@ -9,6 +9,7 @@ const mocks = vi.hoisted(() => ({
   salesUpdateOne: vi.fn(),
   notificationInsertMany: vi.fn(),
   markInvoicePaid: vi.fn(),
+  afterOnlineInvoicePayment: vi.fn(),
   recordActivity: vi.fn(),
   invoiceStaff: vi.fn(),
   recordOnAccount: vi.fn(),
@@ -20,7 +21,7 @@ vi.mock("@/models/Fee", () => ({
   Notification: { insertMany: mocks.notificationInsertMany },
 }));
 vi.mock("@/models/SalesPaymentLink", () => ({ SalesPaymentLink: { findOneAndUpdate: mocks.salesFindOneAndUpdate, updateOne: mocks.salesUpdateOne } }));
-vi.mock("@/lib/fees", () => ({ markInvoicePaid: mocks.markInvoicePaid }));
+vi.mock("@/lib/fees", () => ({ markInvoicePaid: mocks.markInvoicePaid, afterOnlineInvoicePayment: mocks.afterOnlineInvoicePayment }));
 vi.mock("@/lib/activity", () => ({ recordActivity: mocks.recordActivity }));
 vi.mock("@/lib/demoNotificationRecipients", () => ({ invoiceStaffRecipients: mocks.invoiceStaff }));
 vi.mock("@/lib/payments/salesPaymentLinks", () => ({ recordPaidLinkOnAccount: mocks.recordOnAccount }));
@@ -52,6 +53,7 @@ describe("payment_link.paid for an invoice", () => {
     expect(mocks.paymentCreate).toHaveBeenCalledWith(expect.objectContaining({ purpose: "invoice", amount: 250000, razorpayPaymentId: "pay_1", method: "upi", status: "paid" }));
     expect(mocks.markInvoicePaid).toHaveBeenCalledTimes(1);
     expect(mocks.markInvoicePaid).toHaveBeenCalledWith(INVOICE, "payment1", expect.objectContaining({ source: "razorpay_payment_link" }));
+    expect(mocks.afterOnlineInvoicePayment).toHaveBeenCalledWith(INVOICE);
   });
 
   it("records a USD payment as the rupees Razorpay converted it into", async () => {

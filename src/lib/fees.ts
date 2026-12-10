@@ -12,7 +12,7 @@ import { ACADEMY_DEFAULTS, ACADEMY_FAVICON_URL, ACADEMY_LOGO_URL, ACADEMY_SIGNAT
 import { recordActivity } from "@/lib/activity";
 import { formatINR } from "@/lib/utils";
 import { invoiceAmountLabel } from "@/lib/exportInvoice";
-import { monthlyDueDate, nextMonthlyDueDate } from "@/lib/feesMetrics";
+import { monthlyCycleIsBilled, monthlyDueDate, nextMonthlyDueDate, type BilledInvoice } from "@/lib/feesMetrics";
 import { createHash, randomBytes } from "crypto";
 import { invoiceStaffRecipients } from "@/lib/demoNotificationRecipients";
 import { sendWhatsAppAutomationTemplate, sendWhatsAppAutomationTemplates, whatsappRecipientName } from "@/lib/whatsappAutomationEvents";
@@ -330,13 +330,9 @@ export async function ensureMonthlyInvoices(now = new Date()) {
     .populate("student", "isActive isPaused role")
     .lean();
   const horizon = new Date(now.getTime() + 3 * DAY);
-  // Every monthly invoice these assignments already have, in one query. This
-  // runs on every fees page view; it used to ask once per student per month.
-  const existingKeys = new Set(
-    (await Invoice.find({ assignment: { $in: (monthlyAssignments as any[]).map((assignment) => assignment._id) }, type: "monthly" })
-      .select("assignment dueDate")
-      .lean() as any[]).map((invoice) => `${String(invoice.assignment)}:${new Date(invoice.dueDate).getTime()}`)
-  );
+  // Every invoice these students could already be billed by, in one query.
+  // This runs on every fees page view; it used to ask once per student per month.
+  const billedByAssignment = await billedInvoicesForAssignments(monthlyAssignments as any[]);
   for (const assignment of monthlyAssignments as any[]) {
     const student = assignment.student;
     const studentId = student?._id?.toString?.() || student?.toString?.() || "";
@@ -346,19 +342,30 @@ export async function ensureMonthlyInvoices(now = new Date()) {
     const start = new Date(assignment.firstDueDate || assignment.billingStartDate);
     if (start > horizon || !assignment.plan || assignment.plan.isActive === false) continue;
     const deletedDueDateKeys = new Set((assignment.deletedMonthlyDueDates || []).map((date: any) => new Date(date).getTime()));
+    const billed = billedByAssignment.get(String(assignment._id)) || [];
+    // Bill on from the latest invoice: when the fees team moves a due date
+    // (the 15th to the 5th, or three months ahead), later months follow it.
+    // A start date after every invoice (restart after a pause) wins.
+    const latestDue = billed
+      .filter((invoice: any) => invoice.type === "monthly" && invoice.status !== "cancelled" && invoice.dueDate)
+      .reduce<Date | null>((latest, invoice: any) => {
+        const due = new Date(invoice.dueDate);
+        return !latest || due > latest ? due : latest;
+      }, null);
+    const anchor = latestDue && latestDue >= start ? latestDue : start;
+    const firstOffset = anchor === start ? 0 : 1;
 
     const months =
-      (horizon.getFullYear() - start.getFullYear()) * 12 +
-      (horizon.getMonth() - start.getMonth());
+      (horizon.getFullYear() - anchor.getFullYear()) * 12 +
+      (horizon.getMonth() - anchor.getMonth());
 
-    for (let offset = 0; offset <= months; offset += 1) {
-      const dueDate = monthlyDueDate(start, offset);
+    for (let offset = firstOffset; offset <= months; offset += 1) {
+      const dueDate = monthlyDueDate(anchor, offset);
       if (dueDate > horizon) continue;
       if (deletedDueDateKeys.has(dueDate.getTime())) continue;
-      const key = `${String(assignment._id)}:${dueDate.getTime()}`;
-      if (!existingKeys.has(key)) {
-        existingKeys.add(key);
-        await createInvoice({
+      if (monthlyCycleIsBilled(dueDate, offset > 0 ? monthlyDueDate(anchor, offset - 1) : null, billed)) continue;
+      try {
+        const created: any = await createInvoice({
           student: studentId,
           plan: assignment.plan._id.toString(),
           assignment: assignment._id.toString(),
@@ -369,8 +376,14 @@ export async function ensureMonthlyInvoices(now = new Date()) {
           dueDate,
           invoiceMode: assignment.plan.gstMode || "non_gst",
           gstPercentage: assignment.plan.gstPercentage || 0,
+          creationKey: monthlyCreationKey(assignment._id, dueDate),
           activity: { source: "monthly_system", label: `System generated monthly invoice for ${assignment.plan.name}` },
         });
+        billed.push({ type: "monthly", status: created.status, dueDate: created.dueDate });
+      } catch (error: any) {
+        // Raised a moment ago by the after-payment follow-up.
+        if (error?.code !== 11000 || !error?.keyPattern?.creationKey) throw error;
+        billed.push({ type: "monthly", status: "unpaid", dueDate });
       }
     }
   }
@@ -607,27 +620,91 @@ export async function markInvoicePaid(
   return invoice;
 }
 
+/** One key per plan cycle, so two paths raising the same month cannot both succeed. */
+function monthlyCreationKey(assignmentId: any, dueDate: Date) {
+  return `monthly:${String(assignmentId)}:${dueDate.getTime()}`;
+}
+
+/**
+ * The invoices that can already bill each monthly assignment's cycles: its own
+ * monthly invoices, monthly invoices for the same student and plan made by hand
+ * on the create page (those carry no assignment), and the student's custom
+ * invoices paying for several months at once.
+ */
+async function billedInvoicesForAssignments(assignments: any[]) {
+  const result = new Map<string, BilledInvoice[]>();
+  if (!assignments.length) return result;
+  const studentIds = assignments.map((assignment) => objectId(assignment.student)).filter((id) => Types.ObjectId.isValid(id));
+  const invoices: any[] = await Invoice.find({
+    $or: [
+      { assignment: { $in: assignments.map((assignment) => assignment._id) }, type: "monthly" },
+      { student: { $in: studentIds }, type: "monthly", assignment: null },
+      { student: { $in: studentIds }, type: "manual", coverageMonths: { $gte: 2 }, status: { $ne: "cancelled" } },
+    ],
+  }).select("student plan assignment type status dueDate issueDate coverageMonths").lean();
+  for (const assignment of assignments) {
+    const assignmentId = String(assignment._id);
+    const studentId = objectId(assignment.student);
+    const planId = objectId(assignment.plan);
+    result.set(assignmentId, invoices.filter((invoice) => {
+      if (invoice.assignment) return String(invoice.assignment) === assignmentId;
+      if (String(invoice.student) !== studentId) return false;
+      return invoice.type === "manual" || String(invoice.plan || "") === planId;
+    }));
+  }
+  return result;
+}
+
+/**
+ * After a monthly invoice is paid (by hand, website checkout, webhook or
+ * payment link), raises the next month's invoice unless that month is
+ * already billed.
+ */
 export async function createNextMonthlyInvoiceAfterPayment(invoiceId: string) {
   const invoice: any = await Invoice.findById(invoiceId).populate("assignment plan").lean();
-  if (!invoice || invoice.type !== "monthly" || !invoice.assignment || !invoice.plan) return null;
+  if (!invoice || invoice.type !== "monthly" || !invoice.plan) return null;
+  if (invoice.plan.isActive === false) return null;
   const student: any = await User.findById(invoice.student).select("role isActive isPaused").lean();
   if (!student || student.role !== "student" || student.isActive === false || student.isPaused === true) return null;
-  const dueDate = nextMonthlyDueDate(new Date(invoice.dueDate));
-  const exists = await Invoice.exists({ assignment: invoice.assignment._id, type: "monthly", dueDate });
-  if (exists) return null;
-  return createInvoice({
-    student: invoice.student.toString(),
-    plan: invoice.plan._id.toString(),
-    assignment: invoice.assignment._id.toString(),
-    type: "monthly",
-    title: `${invoice.plan.name} - ${dueDate.toLocaleString("en-IN", { month: "long", year: "numeric" })}`,
-    ...planPriceForAssignment(invoice.plan, invoice.assignment),
-    issueDate: dueDate,
-    dueDate,
-    invoiceMode: invoice.plan.gstMode || "non_gst",
-    gstPercentage: invoice.plan.gstPercentage || 0,
-    activity: { source: "monthly_system", label: `Generated next monthly invoice after ${invoice.invoiceNumber} was paid` },
-  });
+  // A monthly invoice made on the create page has no assignment: use the student's.
+  const assignment: any = invoice.assignment
+    || await FeeAssignment.findOne({ student: invoice.student, plan: invoice.plan._id, type: "monthly" }).lean();
+  if (!assignment) return null;
+  const paidDueDate = new Date(invoice.dueDate);
+  const dueDate = nextMonthlyDueDate(paidDueDate);
+  if ((assignment.deletedMonthlyDueDates || []).some((date: any) => new Date(date).getTime() === dueDate.getTime())) return null;
+  const billed = (await billedInvoicesForAssignments([{ ...assignment, student: invoice.student, plan: invoice.plan._id }]))
+    .get(String(assignment._id)) || [];
+  if (monthlyCycleIsBilled(dueDate, paidDueDate, billed)) return null;
+  try {
+    return await createInvoice({
+      student: invoice.student.toString(),
+      plan: invoice.plan._id.toString(),
+      assignment: assignment._id.toString(),
+      type: "monthly",
+      title: `${invoice.plan.name} - ${dueDate.toLocaleString("en-IN", { month: "long", year: "numeric" })}`,
+      ...planPriceForAssignment(invoice.plan, assignment),
+      issueDate: dueDate,
+      dueDate,
+      invoiceMode: invoice.plan.gstMode || "non_gst",
+      gstPercentage: invoice.plan.gstPercentage || 0,
+      creationKey: monthlyCreationKey(assignment._id, dueDate),
+      activity: { source: "monthly_system", label: `Generated next monthly invoice after ${invoice.invoiceNumber} was paid` },
+    });
+  } catch (error: any) {
+    // Website checkout and the webhook report the same payment, often together.
+    if (error?.code === 11000 && error?.keyPattern?.creationKey) return null;
+    throw error;
+  }
+}
+
+/** The online-payment follow-up: never lets a failure undo the recorded payment. */
+export async function afterOnlineInvoicePayment(invoiceId: string) {
+  try {
+    await createNextMonthlyInvoiceAfterPayment(invoiceId);
+  } catch (error) {
+    console.error("Could not generate next monthly invoice after online payment", error);
+  }
 }
 
 function objectId(value: any) {

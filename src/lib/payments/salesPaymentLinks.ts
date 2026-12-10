@@ -4,7 +4,7 @@ import { Types } from "mongoose";
 import { z } from "zod";
 import { dbConnect } from "@/lib/db";
 import { recordActivity } from "@/lib/activity";
-import { createInvoice, getAcademySettings, invoiceBreakup, markInvoicePaid } from "@/lib/fees";
+import { afterOnlineInvoicePayment, createInvoice, getAcademySettings, invoiceBreakup, markInvoicePaid } from "@/lib/fees";
 import { cancelPaymentLink, createPaymentLink, noteValue, paymentMethodFromRazorpay, razorpayConfigured } from "@/lib/payments/razorpay";
 import { canonicalPhoneNumber } from "@/lib/phoneCountryCodes";
 import { collectsThroughRazorpay } from "@/lib/payments/gstAccount";
@@ -407,6 +407,7 @@ async function raiseLinkInvoice(link: any, studentId: string, student: any, opti
     ...(link.razorpayFee !== undefined && link.razorpayFee !== null ? { razorpayFee: link.razorpayFee, razorpayTax: link.razorpayTax || 0 } : {}),
   });
   await markInvoicePaid(String(invoice._id), String(payment._id), { actor: actorId, source: "razorpay_payment_link", label: `Recorded sales link payment from ${link.customerName}` }, [], {}, { notifyStudent: options.notifyStudent });
+  await afterOnlineInvoicePayment(String(invoice._id));
   await SalesPaymentLink.updateOne(
     { _id: link._id },
     { $set: { attachedStudent: studentId, attachedInvoice: invoice._id, attachedAt: new Date(), ...(actorId ? { attachedBy: actorId } : {}) } }
@@ -475,6 +476,7 @@ async function raiseForeignLinkInvoice(link: any, studentId: string, student: an
     ...(link.razorpayFee !== undefined && link.razorpayFee !== null ? { razorpayFee: link.razorpayFee, razorpayTax: link.razorpayTax || 0 } : {}),
   });
   await markInvoicePaid(String(invoice._id), String(payment._id), { actor: actorId, source: "razorpay_payment_link", label: `Recorded ${currency} sales link payment from ${link.customerName}` }, [], {}, { notifyStudent: options.notifyStudent });
+  await afterOnlineInvoicePayment(String(invoice._id));
   await SalesPaymentLink.updateOne(
     { _id: link._id },
     { $set: { attachedStudent: studentId, attachedInvoice: invoice._id, attachedAt: new Date(), ...(actorId ? { attachedBy: actorId } : {}) } }

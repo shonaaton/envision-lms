@@ -234,6 +234,30 @@ export const WHATSAPP_TEMPLATE_DEFINITIONS = [
     ]
   },
   {
+    // Coaches and staff: who wrote and what they said. Replaces ask_coach_action_required once switched on.
+    "name": "ask_coach_message_coach",
+    "language": "en",
+    "sourceAutomation": "Ask Coach Message - Coach",
+    "body": "Hello {{1}},\n\nYou have a new Ask Coach message from *{{2}}*:\n\nMessage: {{3}}\n\nPlease reply from the academy portal: https://envisionchessacademy.com/ask-coach\n\nTeam Envision Chess Academy",
+    "variables": [
+      { "position": 1, "key": "recipient_name", "sample": "Coach Sanjib" },
+      { "position": 2, "key": "sender_name", "sample": "Aarav Sharma" },
+      { "position": 3, "key": "message", "sample": "Sir, I could not solve puzzle 4 in the homework. Can you help me?" }
+    ]
+  },
+  {
+    // Students: which coach wrote and what they said. Replaces ask_coach_unread once switched on.
+    "name": "ask_coach_message_student",
+    "language": "en",
+    "sourceAutomation": "Ask Coach Message - Student",
+    "body": "Hello {{1}},\n\nYou have a new message from *{{2}}* on Ask Coach:\n\nMessage: {{3}}\n\nOpen the academy portal to reply: https://envisionchessacademy.com/ask-coach\n\nTeam Envision Chess Academy",
+    "variables": [
+      { "position": 1, "key": "student_name", "sample": "Aarav" },
+      { "position": 2, "key": "sender_name", "sample": "Coach Sanjib" },
+      { "position": 3, "key": "message", "sample": "Please complete the fork puzzles before our class on Saturday." }
+    ]
+  },
+  {
     "name": "demo_class_approved_student",
     "language": "en",
     "sourceAutomation": "Demo Class Approved - Student",

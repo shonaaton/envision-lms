@@ -6,6 +6,8 @@ import { ChessAccount, ChessGame, ChessProfile, ChessRatingSnapshot, ChessSyncJo
 import type { ChessPlatform, NormalizedGame } from "./types";
 import { getChessProvider } from "./providers";
 
+const SYNC_OVERLAP_MS = 2 * 24 * 60 * 60 * 1000;
+
 const SYNC_COOLDOWN_MS = 5 * 60 * 1000;
 const BACKGROUND_SYNC_AFTER_MS = 6 * 60 * 60 * 1000;
 const STALE_SYNC_AFTER_MS = 15 * 60 * 1000;
@@ -133,7 +135,12 @@ export async function runChessSyncJob(jobId: string, options?: { full?: boolean 
 
     const existingGameCount = await ChessGame.countDocuments({ chessAccount: account._id });
     const shouldFetchHistory = options?.full || existingGameCount === 0;
-    const games = await provider.getGames(account.username, { since: shouldFetchHistory ? undefined : account.lastSyncedAt || undefined });
+    // Look back two days before the last sync: a game is dated by when it
+    // started, so one still in progress at the last sync (or published late
+    // by the platform) would otherwise fall before `since` and never import.
+    // Re-fetched games are skipped as duplicates.
+    const since = !shouldFetchHistory && account.lastSyncedAt ? new Date(new Date(account.lastSyncedAt).getTime() - SYNC_OVERLAP_MS) : undefined;
+    const games = await provider.getGames(account.username, { since });
     let imported = 0;
     let duplicates = 0;
     for (const game of games) {

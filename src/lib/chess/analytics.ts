@@ -4,6 +4,7 @@ import { Types } from "mongoose";
 import { dbConnect } from "@/lib/db";
 import { ChessAccount, ChessGame, ChessRatingSnapshot, ChessSyncJob } from "@/models/Chess";
 import { User } from "@/models/User";
+import { reviewAccuracyByGame } from "./reviewStore";
 import type { ChessColor, ChessPlatform, ChessRatingType, TimeControlCategory } from "./types";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -65,6 +66,7 @@ export async function getChessDashboard(studentId: string, filters: ChessAnalyti
     ChessSyncJob.find({ account: { $in: accountIds } }).sort({ createdAt: -1 }).limit(8).lean(),
     ChessGame.countDocuments(baseGameFilter),
   ]);
+  const reviewAccuracy = await reviewAccuracyByGame(recentGames.map((game: any) => String(game._id)));
 
   return {
     connected: true,
@@ -74,7 +76,7 @@ export async function getChessDashboard(studentId: string, filters: ChessAnalyti
     ratingSeries,
     heatmap: heatmap.days,
     heatmapSummary: heatmap.summary,
-    recentGames: recentGames.map(serializeGame),
+    recentGames: recentGames.map((game: any) => ({ ...serializeGame(game), reviewAccuracy: reviewAccuracy.get(String(game._id)) ?? null })),
     openings,
     opponentAnalytics,
     form,

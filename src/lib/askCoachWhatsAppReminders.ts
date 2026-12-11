@@ -1,8 +1,8 @@
 import { dbConnect } from "@/lib/db";
 import { notifyFailure } from "@/lib/failureNotifications";
-import { sendWhatsAppAutomationTemplate } from "@/lib/whatsappAutomationEvents";
+import { latestUnreadAskCoachMessage, sendAskCoachWhatsApp } from "@/lib/askCoachWhatsApp";
 import { ACADEMY_TIME_ZONE, academyDateKey, academyDateTime } from "@/lib/academyTime";
-import { AskCoachEmailReminder, AskCoachMessage, AskCoachWhatsAppDigest } from "@/models/AskCoach";
+import { AskCoachEmailReminder, AskCoachWhatsAppDigest } from "@/models/AskCoach";
 
 /**
  * WhatsApp side of the Ask Coach unread flow. Two tiers, both driven by the
@@ -17,7 +17,6 @@ import { AskCoachEmailReminder, AskCoachMessage, AskCoachWhatsAppDigest } from "
  * conversation in the LMS is always enough to stop the notification.
  */
 
-const ROLES_NEEDING_COACH_ACTION = ["instructor", "admin", "sub-admin"];
 const DIGEST_LOOKBACK_DAYS = 7;
 const STALE_PROCESSING_MS = 2 * 60 * 1000;
 
@@ -31,20 +30,6 @@ function digestHour() {
   const configured = Number(process.env.ASK_COACH_DIGEST_HOUR || 21);
   if (!Number.isFinite(configured)) return 21;
   return Math.min(Math.max(Math.trunc(configured), 0), 23);
-}
-
-function templateForRole(role: unknown) {
-  return ROLES_NEEDING_COACH_ACTION.includes(String(role || "").toLowerCase())
-    ? "ask_coach_action_required"
-    : "ask_coach_unread";
-}
-
-async function messageIsUnread(messageId: unknown, recipientId: unknown) {
-  return Boolean(await AskCoachMessage.exists({
-    _id: messageId,
-    status: "sent",
-    readBy: { $not: { $elemMatch: { user: recipientId } } },
-  }));
 }
 
 /**
@@ -63,7 +48,7 @@ export async function processDueAskCoachWhatsAppReminders(limit = 50) {
       { whatsappStatus: "processing", updatedAt: { $lte: staleProcessingBefore } },
     ],
   })
-    .select("_id recipient recipientName recipientPhone recipientCountryCode recipientRole senderName message conversation href")
+    .select("_id recipient recipientName recipientPhone recipientCountryCode recipientRole message conversation href")
     .sort({ whatsappDueAt: 1 })
     .limit(Math.min(Math.max(limit, 1), 100))
     .lean();
@@ -81,7 +66,8 @@ export async function processDueAskCoachWhatsAppReminders(limit = 50) {
     ).lean();
     if (!claimed) continue;
 
-    if (!(await messageIsUnread(reminder.message, reminder.recipient))) {
+    const unread = await latestUnreadAskCoachMessage([reminder.message], reminder.recipient);
+    if (!unread) {
       await AskCoachEmailReminder.updateOne(
         { _id: reminder._id },
         { $set: { whatsappStatus: "cancelled", whatsappError: "Message was read before the WhatsApp nudge." } }
@@ -91,7 +77,7 @@ export async function processDueAskCoachWhatsAppReminders(limit = 50) {
     }
 
     try {
-      const result = await sendWhatsAppAutomationTemplate({
+      const result = await sendAskCoachWhatsApp({
         user: {
           _id: reminder.recipient,
           name: reminder.recipientName || "",
@@ -99,8 +85,9 @@ export async function processDueAskCoachWhatsAppReminders(limit = 50) {
           countryCode: reminder.recipientCountryCode || "",
           role: reminder.recipientRole || "",
         },
-        templateName: templateForRole(reminder.recipientRole),
-        bodyParameters: [reminder.recipientName || "there", reminder.senderName || "the academy"],
+        recipientRole: reminder.recipientRole,
+        senderName: unread.senderName,
+        messageText: unread.messageText,
         metadata: {
           kind: "ask_coach_unread_whatsapp",
           messageId: String(reminder.message || ""),
@@ -143,7 +130,6 @@ type DigestGroup = {
   recipientPhone: string;
   recipientCountryCode: string;
   recipientRole: string;
-  senderName: string;
   messageIds: unknown[];
   lastWhatsAppAt: Date | null;
 };
@@ -167,7 +153,7 @@ export async function processAskCoachNightlyDigest() {
     createdAt: { $gte: since },
     recipientPhone: { $nin: ["", null] },
   })
-    .select("recipient recipientName recipientPhone recipientCountryCode recipientRole senderName message whatsappSentAt")
+    .select("recipient recipientName recipientPhone recipientCountryCode recipientRole message whatsappSentAt")
     .lean();
 
   const groups = new Map<string, DigestGroup>();
@@ -180,7 +166,6 @@ export async function processAskCoachNightlyDigest() {
       recipientPhone: row.recipientPhone || "",
       recipientCountryCode: row.recipientCountryCode || "",
       recipientRole: row.recipientRole || "",
-      senderName: row.senderName || "",
       messageIds: [],
       lastWhatsAppAt: null,
     };
@@ -201,15 +186,12 @@ export async function processAskCoachNightlyDigest() {
       continue;
     }
 
-    const unread = await AskCoachMessage.countDocuments({
-      _id: { $in: group.messageIds },
-      status: "sent",
-      readBy: { $not: { $elemMatch: { user: group.recipient } } },
-    });
-    if (!unread) {
+    const latest = await latestUnreadAskCoachMessage(group.messageIds, group.recipient);
+    if (!latest) {
       skipped += 1;
       continue;
     }
+    const unread = latest.unread;
 
     // Win the day's slot before sending; a loser here already sent it.
     const claim = await AskCoachWhatsAppDigest.updateOne(
@@ -223,7 +205,7 @@ export async function processAskCoachNightlyDigest() {
     }
 
     try {
-      const result = await sendWhatsAppAutomationTemplate({
+      const result = await sendAskCoachWhatsApp({
         user: {
           _id: group.recipient,
           name: group.recipientName,
@@ -231,8 +213,9 @@ export async function processAskCoachNightlyDigest() {
           countryCode: group.recipientCountryCode,
           role: group.recipientRole,
         },
-        templateName: templateForRole(group.recipientRole),
-        bodyParameters: [group.recipientName || "there", group.senderName || "the academy"],
+        recipientRole: group.recipientRole,
+        senderName: latest.senderName,
+        messageText: latest.messageText,
         metadata: {
           kind: "ask_coach_unread_digest",
           dateKey,

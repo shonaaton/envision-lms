@@ -133,6 +133,14 @@ const ChessGameAnalysisSchema = new Schema(
     endgameAccuracy: Number,
     analysisVersion: String,
     engineDepth: Number,
+    // Game Review: raw Stockfish evals per position (start + after each move).
+    // Labels, accuracy and commentary are derived from these by
+    // lib/chess/gameReview.ts, so they can improve without re-analysing.
+    rawEvals: { type: Schema.Types.Mixed },
+    whiteAccuracy: Number,
+    blackAccuracy: Number,
+    classCounts: { type: Schema.Types.Mixed },
+    analysedBy: { type: Schema.Types.ObjectId, ref: "User" },
   },
   { timestamps: true }
 );

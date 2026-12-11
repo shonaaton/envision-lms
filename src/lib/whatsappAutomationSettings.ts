@@ -29,6 +29,9 @@ export const OFF_UNTIL_ENABLED_TEMPLATES: ReadonlySet<string> = new Set<string>(
   "career_invite",
   // Bowbazar fee receipt (2026-12-05): staff send it by hand from the receipt drawer until Meta approves it.
   "bowbazar_fee_receipt",
+  // Ask Coach with the sender's name and message (2026-12-12): the shorter templates go out meanwhile (lib/askCoachWhatsApp.ts).
+  "ask_coach_message_coach",
+  "ask_coach_message_student",
 ]);
 
 export function defaultTemplateEnabled(templateName: string) {

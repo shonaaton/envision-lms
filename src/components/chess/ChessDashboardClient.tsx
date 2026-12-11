@@ -1,8 +1,9 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { BarChart3, CalendarDays, ExternalLink, Link2, RefreshCw, Search, ShieldCheck, TrendingUp, Unlink } from "lucide-react";
 import { DataPanel, EmptyState, PageHeader, StatCard } from "@/components/common/PageHeader";
+import { GAME_DATE_RANGES } from "@/lib/chess/gameListFilter";
 
 type Dashboard = any;
 type StudentRow = {
@@ -191,7 +192,7 @@ export function ChessDashboardClient({ initialDashboard, selectedStudentId, view
       </div>
 
       <OpeningPanel openings={dashboard.openings} />
-      <RecentGames games={dashboard.recentGames || []} />
+      <AllGames studentId={selectedStudentId} refreshKey={(dashboard.accounts || []).map((account: any) => `${account.id}:${account.lastSyncedAt || ""}`).join("|")} />
     </div>
   );
 }
@@ -349,28 +350,146 @@ function OpeningPanel({ openings }: { openings: any }) {
   );
 }
 
-function RecentGames({ games }: { games: any[] }) {
+const GAME_PAGE_SIZE = 25;
+
+/**
+ * Every game from the linked accounts, newest first, with its own day-wise
+ * filters (Today, Yesterday, Last 7 days, ... or picked dates) and paging.
+ */
+function AllGames({ studentId, refreshKey }: { studentId?: string; refreshKey: string }) {
+  const [filters, setFilters] = useState({ range: "all", from: "", to: "", platform: "ALL", timeControl: "all", result: "all", color: "all", opponent: "" });
+  const [page, setPage] = useState(1);
+  const [data, setData] = useState<{ games: any[]; total: number; pages: number; tally: { win: number; draw: number; loss: number } } | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [failed, setFailed] = useState(false);
+
+  useEffect(() => {
+    if (filters.range === "custom" && !filters.from && !filters.to) return; // wait for a date
+    const controller = new AbortController();
+    const timer = setTimeout(async () => {
+      setLoading(true);
+      setFailed(false);
+      const params = new URLSearchParams({ page: String(page), limit: String(GAME_PAGE_SIZE), range: filters.range });
+      if (filters.range === "custom") {
+        if (filters.from) params.set("from", filters.from);
+        if (filters.to) params.set("to", filters.to);
+      }
+      if (filters.platform !== "ALL") params.set("platform", filters.platform);
+      if (filters.timeControl !== "all") params.set("timeControl", filters.timeControl);
+      if (filters.result !== "all") params.set("result", filters.result);
+      if (filters.color !== "all") params.set("color", filters.color);
+      if (filters.opponent.trim()) params.set("opponent", filters.opponent.trim());
+      if (studentId) params.set("studentId", studentId);
+      try {
+        const response = await fetch(`/api/chess/games?${params.toString()}`, { cache: "no-store", signal: controller.signal });
+        if (!response.ok) throw new Error("load failed");
+        setData(await response.json());
+      } catch (error) {
+        if ((error as Error).name !== "AbortError") setFailed(true);
+      }
+      if (!controller.signal.aborted) setLoading(false);
+    }, filters.opponent ? 300 : 0);
+    return () => { controller.abort(); clearTimeout(timer); };
+  }, [filters, page, studentId, refreshKey]);
+
+  function update(patch: Partial<typeof filters>) {
+    setFilters((current) => ({ ...current, ...patch }));
+    setPage(1);
+  }
+
+  const games = data?.games || [];
+  const total = data?.total || 0;
+  const first = total ? (page - 1) * GAME_PAGE_SIZE + 1 : 0;
+  const last = Math.min(total, page * GAME_PAGE_SIZE);
+
   return (
-    <DataPanel title="Recent Games" icon={CalendarDays}>
-      <div className="overflow-x-auto">
+    <DataPanel title="All Games" subtitle="Every game from the linked accounts. Open Review to go through any game move by move." icon={CalendarDays}>
+      <div className="flex flex-wrap gap-1.5">
+        {GAME_DATE_RANGES.map(([value, label]) => (
+          <button
+            key={value}
+            onClick={() => update({ range: value })}
+            className={`rounded-full px-3 py-1.5 text-xs font-semibold transition ${filters.range === value ? "bg-brand text-white" : "bg-brand-50 text-brand hover:bg-brand-100"}`}
+          >
+            {label}
+          </button>
+        ))}
+      </div>
+      {filters.range === "custom" && (
+        <div className="mt-2 flex flex-wrap items-center gap-2 text-sm">
+          <label className="flex items-center gap-2">From <input type="date" className="input h-9" value={filters.from} max={filters.to || undefined} onChange={(event) => update({ from: event.target.value })} /></label>
+          <label className="flex items-center gap-2">To <input type="date" className="input h-9" value={filters.to} min={filters.from || undefined} onChange={(event) => update({ to: event.target.value })} /></label>
+        </div>
+      )}
+      <div className="mt-3 grid gap-2 sm:grid-cols-2 lg:grid-cols-5">
+        <select className="input h-9" value={filters.platform} onChange={(event) => update({ platform: event.target.value })}>
+          <option value="ALL">All accounts</option>
+          <option value="CHESS_COM">Chess.com</option>
+          <option value="LICHESS">Lichess</option>
+        </select>
+        <select className="input h-9" value={filters.timeControl} onChange={(event) => update({ timeControl: event.target.value })}>
+          {timeControls.map((value) => <option key={value} value={value}>{value === "all" ? "All time controls" : labelFor(value)}</option>)}
+        </select>
+        <select className="input h-9" value={filters.result} onChange={(event) => update({ result: event.target.value })}>
+          <option value="all">All results</option>
+          <option value="win">Wins</option>
+          <option value="draw">Draws</option>
+          <option value="loss">Losses</option>
+        </select>
+        <select className="input h-9" value={filters.color} onChange={(event) => update({ color: event.target.value })}>
+          <option value="all">Both colours</option>
+          <option value="white">As White</option>
+          <option value="black">As Black</option>
+        </select>
+        <input className="input h-9" placeholder="Opponent..." value={filters.opponent} onChange={(event) => update({ opponent: event.target.value })} />
+      </div>
+
+      <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-1 text-sm text-slate-600">
+        <span className="font-semibold text-slate-950">{total} game{total === 1 ? "" : "s"}</span>
+        {data && total > 0 && <span>{data.tally.win}W / {data.tally.draw}D / {data.tally.loss}L</span>}
+        {loading && <span className="inline-flex items-center gap-1 text-xs text-slate-500"><RefreshCw size={12} className="animate-spin" /> Loading</span>}
+      </div>
+
+      <div className={`mt-2 overflow-x-auto transition-opacity ${loading ? "opacity-60" : ""}`}>
         <table className="min-w-full text-left text-sm">
-          <thead className="text-xs uppercase text-slate-500"><tr><th className="px-3 py-2">Result</th><th>Opponent</th><th>Rating</th><th>Opening</th><th>Platform</th><th>Date</th><th></th></tr></thead>
+          <thead className="text-xs uppercase text-slate-500"><tr><th className="px-3 py-2">Result</th><th>Opponent</th><th>Rating</th><th>Opening</th><th>Platform</th><th>Date</th><th>Review</th><th></th></tr></thead>
           <tbody>
             {games.map((game) => (
               <tr key={game.id} className="border-t border-slate-100">
-                <td className="px-3 py-2 font-black">{resultText(game.result)}</td>
+                <td className="px-3 py-2"><span className={`inline-flex h-7 w-7 items-center justify-center rounded-md text-xs font-black ${game.result === "win" ? "bg-brand text-white" : game.result === "draw" ? "bg-slate-200 text-slate-700" : "bg-rose-100 text-rose-700"}`}>{resultText(game.result)}</span></td>
                 <td>{game.opponentUsername}<div className="text-xs text-slate-500">As {game.studentColor}</div></td>
-                <td>{game.studentRating || "-"} <span className={Number(game.ratingChange) >= 0 ? "text-emerald-600" : "text-rose-600"}>{game.ratingChange ? signed(game.ratingChange) : ""}</span><div className="text-xs text-slate-500">Opp {game.opponentRating || "-"}</div></td>
-                <td>{game.opening}<div className="text-xs text-slate-500">{game.eco} · {labelFor(game.timeControlCategory)}</div></td>
+                <td>{game.studentRating || "-"} <span className={Number(game.ratingChange) >= 0 ? "text-brand" : "text-rose-600"}>{game.ratingChange ? signed(game.ratingChange) : ""}</span><div className="text-xs text-slate-500">Opp {game.opponentRating || "-"}</div></td>
+                <td>{game.opening}<div className="text-xs text-slate-500">{game.eco}{game.eco ? " · " : ""}{labelFor(game.timeControlCategory || "")}</div></td>
                 <td>{platformLabel(game.platform)}</td>
-                <td>{formatDate(game.playedAt)}</td>
-                <td>{game.gameUrl && <a className="text-brand" href={game.gameUrl} target="_blank" rel="noreferrer"><ExternalLink size={15} /></a>}</td>
+                <td className="whitespace-nowrap">{formatDate(game.playedAt)}<div className="text-xs text-slate-500">{formatTime(game.playedAt)}</div></td>
+                <td>
+                  <a className="inline-flex items-center gap-1 whitespace-nowrap rounded-md bg-brand px-2.5 py-1 text-xs font-bold text-white hover:bg-brand-600" href={`/chess-profile/games/${game.id}${studentId ? `?studentId=${studentId}` : ""}`}>
+                    {game.reviewAccuracy !== null && game.reviewAccuracy !== undefined ? `${Number(game.reviewAccuracy).toFixed(1)}% · Review` : "Review"}
+                  </a>
+                </td>
+                <td>{game.gameUrl && <a className="text-brand" href={game.gameUrl} target="_blank" rel="noreferrer" aria-label="Open on the platform"><ExternalLink size={15} /></a>}</td>
               </tr>
             ))}
           </tbody>
         </table>
-        {!games.length && <EmptyState title="No games imported yet" description="Use Sync Now after connecting a chess account." />}
+        {!loading && failed && <EmptyState title="Could not load games" description="Check your connection and try again." />}
+        {!loading && !failed && !games.length && (
+          filters.range === "all" && filters.platform === "ALL" && filters.timeControl === "all" && filters.result === "all" && filters.color === "all" && !filters.opponent
+            ? <EmptyState title="No games imported yet" description="Use Sync after connecting a chess account." />
+            : <EmptyState title="No games match these filters" description="Try a longer date range or clear a filter." />
+        )}
       </div>
+
+      {total > GAME_PAGE_SIZE && (
+        <div className="mt-3 flex flex-wrap items-center justify-between gap-2 text-sm">
+          <span className="text-slate-500">Showing {first}-{last} of {total}</span>
+          <div className="flex items-center gap-2">
+            <button className="btn-outline h-9" disabled={page <= 1 || loading} onClick={() => setPage((value) => value - 1)}>Newer</button>
+            <span className="text-slate-600">Page {page} of {data?.pages || 1}</span>
+            <button className="btn-outline h-9" disabled={page >= (data?.pages || 1) || loading} onClick={() => setPage((value) => value + 1)}>Older</button>
+          </div>
+        </div>
+      )}
     </DataPanel>
   );
 }
@@ -439,6 +558,10 @@ function resultText(result: string) {
 
 function formatDate(value: string) {
   return new Intl.DateTimeFormat("en-IN", { day: "2-digit", month: "short", year: "numeric" }).format(new Date(value));
+}
+
+function formatTime(value: string) {
+  return new Intl.DateTimeFormat("en-IN", { hour: "numeric", minute: "2-digit", hour12: true }).format(new Date(value));
 }
 
 function formatRelative(value: string) {

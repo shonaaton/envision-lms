@@ -175,16 +175,23 @@ export function GameReviewClient({ game, backHref, studentId }: { game: ReviewGa
   const blackPlayer = { name: game.blackUsername, rating: game.blackRating, accuracy: review?.black.accuracy };
 
   return (
-    <div className="space-y-3">
+    <div className="space-y-3 pb-24 lg:pb-0">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <Link href={backHref} className="inline-flex items-center gap-2 text-sm font-semibold text-brand hover:underline"><ArrowLeft size={15} /> Back to chess profile</Link>
         <div className="flex flex-wrap items-center gap-2 text-xs text-slate-500">
-          <span>{platformLabel(game.platform)} · {labelFor(game.timeControlCategory || "game")} · {formatDate(game.playedAt)}</span>
-          {game.gameUrl && <a href={game.gameUrl} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 font-semibold text-brand">Open original <ExternalLink size={12} /></a>}
+          <span>{game.tournamentName ? `Envision Tournament · ${game.tournamentName}` : platformLabel(game.platform)} · {labelFor(game.timeControlCategory || "game")} · {formatDate(game.playedAt)}</span>
+          {game.gameUrl && <a href={game.gameUrl} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 font-semibold text-brand">{game.tournamentName ? "Open in tournament" : "Open original"} <ExternalLink size={12} /></a>}
         </div>
       </div>
 
-      <div className="grid gap-4 xl:grid-cols-[minmax(0,1fr)_400px]">
+      <div className="grid gap-3 lg:grid-cols-[minmax(0,1fr)_360px] lg:items-start xl:grid-cols-[minmax(0,1fr)_400px]">
+        {/* Phones/tablets: the move's commentary sits above the board, so the
+            board, the comment and the controls fit on one screen together. */}
+        {review && ply > 0 && (
+          <div className="lg:hidden">
+            <Coach current={current} ply={ply} studentSide={studentSide} review={review} onStart={() => goTo(1)} compact />
+          </div>
+        )}
         <BoardColumn
           fen={fen}
           flipped={flipped}
@@ -197,14 +204,21 @@ export function GameReviewClient({ game, backHref, studentId }: { game: ReviewGa
           topColor={topIsWhite ? "w" : "b"}
         />
 
-        <div className="flex min-h-[540px] flex-col overflow-hidden rounded-xl bg-brand-800 text-white shadow-lg">
+        <div className="flex flex-col overflow-hidden rounded-xl bg-brand-800 text-white shadow-lg lg:max-h-[calc(100dvh-110px)] lg:min-h-[540px]">
           <div className="flex items-center gap-2 border-b border-white/10 px-4 py-3">
             <Star size={18} className="text-accent" />
             <div className="font-bold">Game Review</div>
-            <div className="ml-auto text-xs text-brand-200">{game.opening || game.eco}</div>
+            <div className="ml-auto truncate text-xs text-brand-200">{game.opening || game.eco || game.tournamentName}</div>
+            <button
+              className={`shrink-0 rounded-md px-2 py-1 text-[11px] font-semibold lg:hidden ${showBest ? "bg-white/20 text-white" : "bg-white/5 text-brand-200"}`}
+              onClick={() => setShowBest((value) => !value)}
+              aria-pressed={showBest}
+            >
+              Arrows {showBest ? "on" : "off"}
+            </button>
           </div>
 
-          <div className="space-y-3 overflow-y-auto p-3">
+          <div className="min-h-0 flex-1 space-y-3 overflow-y-auto p-3">
             {engine.status === "running" && <Progress engine={engine} />}
             {engine.status === "error" && (
               <div className="rounded-lg bg-rose-500/15 p-3 text-sm text-rose-200">
@@ -220,7 +234,9 @@ export function GameReviewClient({ game, backHref, studentId }: { game: ReviewGa
 
             {review && (
               <>
-                <Coach current={current} ply={ply} studentSide={studentSide} review={review} onStart={() => goTo(1)} />
+                <div className={ply > 0 ? "hidden lg:block" : ""}>
+                  <Coach current={current} ply={ply} studentSide={studentSide} review={review} onStart={() => goTo(1)} />
+                </div>
                 {ply === 0 && <Summary review={review} white={game.whiteUsername} black={game.blackUsername} />}
                 <EvalGraph review={review} ply={ply} onPick={goTo} />
               </>
@@ -229,22 +245,26 @@ export function GameReviewClient({ game, backHref, studentId }: { game: ReviewGa
             <MoveList moves={parsed.moves} review={review} ply={ply} onPick={goTo} startFen={parsed.startFen} />
           </div>
 
-          <div className="mt-auto space-y-2 border-t border-white/10 bg-brand-900 p-3">
+          {/* Phones and tablets: pinned to the bottom of the screen, under the
+              thumb, so stepping through moves never needs a scroll. */}
+          <div className="fixed inset-x-0 bottom-0 z-30 space-y-2 border-t border-white/10 bg-brand-900/95 p-2 pb-[max(0.5rem,env(safe-area-inset-bottom))] text-white shadow-[0_-8px_24px_rgba(26,6,34,0.35)] backdrop-blur md:inset-x-auto md:bottom-4 md:right-5 md:w-[440px] md:rounded-2xl md:border md:pb-2 lg:static lg:z-auto lg:mt-auto lg:w-auto lg:rounded-none lg:border-x-0 lg:border-b-0 lg:bg-brand-900 lg:p-3 lg:shadow-none">
             {review && nextBadIndex >= 0 && (
-              <button className="flex w-full items-center justify-center gap-2 rounded-lg bg-white/10 py-2 text-sm font-semibold hover:bg-white/15" onClick={() => goTo(nextBadIndex + 1)}>
+              <button className="hidden w-full items-center justify-center gap-2 rounded-lg bg-white/10 py-2 text-sm font-semibold hover:bg-white/15 lg:flex" onClick={() => goTo(nextBadIndex + 1)}>
                 <SkipForward size={15} /> Next mistake ({review.moves[nextBadIndex].moveNumber}{review.moves[nextBadIndex].color === "w" ? "." : "..."} {review.moves[nextBadIndex].san})
               </button>
             )}
             <div className="grid grid-cols-6 gap-1">
-              <NavButton label="First move" onClick={() => goTo(0)}><ChevronFirst size={18} /></NavButton>
-              <NavButton label="Previous move" onClick={() => goTo(ply - 1)}><ChevronLeft size={18} /></NavButton>
-              <NavButton label="Next move" onClick={() => goTo(ply + 1)} primary><ChevronRight size={18} /></NavButton>
-              <NavButton label="Last move" onClick={() => goTo(totalPlies)}><ChevronLast size={18} /></NavButton>
+              <NavButton label="First move" onClick={() => goTo(0)} disabled={ply === 0}><ChevronFirst size={18} /></NavButton>
+              <NavButton label="Previous move" onClick={() => goTo(ply - 1)} disabled={ply === 0}><ChevronLeft size={20} /></NavButton>
+              <NavButton label="Next move" onClick={() => goTo(ply + 1)} primary disabled={ply >= totalPlies}><ChevronRight size={20} /></NavButton>
+              <NavButton label="Last move" onClick={() => goTo(totalPlies)} disabled={ply >= totalPlies}><ChevronLast size={18} /></NavButton>
+              {/* Phones: "next mistake" takes the arrows slot; the toggle lives in the panel. */}
+              <NavButton label="Next mistake" onClick={() => goTo(nextBadIndex + 1)} disabled={!review || nextBadIndex < 0} className="lg:hidden"><SkipForward size={18} className="text-[#f97316]" /></NavButton>
               <NavButton label="Flip board" onClick={() => setFlipped((value) => !value)}><FlipVertical2 size={16} /></NavButton>
-              <NavButton label={showBest ? "Hide arrows" : "Show arrows"} onClick={() => setShowBest((value) => !value)} active={showBest}><ArrowRight size={16} /></NavButton>
+              <NavButton label={showBest ? "Hide arrows" : "Show arrows"} onClick={() => setShowBest((value) => !value)} active={showBest} className="hidden lg:flex"><ArrowRight size={16} /></NavButton>
             </div>
             {review && engine.status === "done" && (
-              <button className="flex w-full items-center justify-center gap-1 text-[11px] text-brand-300 hover:text-brand-100" onClick={() => void runEngine()}>
+              <button className="hidden w-full items-center justify-center gap-1 py-0.5 text-[11px] text-brand-300 hover:text-brand-100 lg:flex" onClick={() => void runEngine()}>
                 <RotateCcw size={11} /> Re-run analysis
               </button>
             )}
@@ -343,9 +363,13 @@ function BoardColumn({
     const node = holderRef.current;
     if (!node) return;
     const measure = () => {
-      const width = node.clientWidth - 36; // eval bar + gap
-      const height = window.innerHeight - 230;
-      setSize(Math.max(260, Math.min(720, width, Math.max(320, height))));
+      const style = getComputedStyle(node);
+      const inner = node.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight);
+      const width = Math.floor(inner - 30); // eval bar + gap
+      // Laptops: keep the whole board and both name strips on screen.
+      // Phones/tablets: the width decides; the page scrolls under the board.
+      const height = window.innerWidth >= 1024 ? window.innerHeight - 200 : Infinity;
+      setSize(Math.max(240, Math.min(760, width, Math.max(360, height))));
     };
     measure();
     const observer = new ResizeObserver(measure);
@@ -356,10 +380,10 @@ function BoardColumn({
 
   const orientation = flipped ? "black" : "white";
   return (
-    <div ref={holderRef} className="flex flex-col items-center rounded-xl bg-brand-900 p-3 shadow-lg">
-      <div style={{ width: size + 36 }}>
+    <div ref={holderRef} className="flex flex-col items-center rounded-xl bg-brand-900 p-2 shadow-lg sm:p-3">
+      <div style={{ width: size + 30 }}>
         <PlayerStrip player={top} color={topColor} />
-        <div className="my-2 flex gap-3">
+        <div className="my-2 flex gap-2">
           <EvalBar evalNow={evalNow} flipped={flipped} height={size} />
           <div className="relative" style={{ width: size, height: size }}>
             <Chessboard
@@ -457,7 +481,7 @@ function Progress({ engine }: { engine: EngineState }) {
   );
 }
 
-function Coach({ current, ply, studentSide, review, onStart }: { current: ReviewedMove | null; ply: number; studentSide: "w" | "b"; review: GameReview; onStart: () => void }) {
+function Coach({ current, ply, studentSide, review, onStart, compact }: { current: ReviewedMove | null; ply: number; studentSide: "w" | "b"; review: GameReview; onStart: () => void; compact?: boolean }) {
   if (!current || ply === 0) {
     const mine = studentSide === "w" ? review.white : review.black;
     const bad = mine.counts.blunder + mine.counts.mistake + mine.counts.miss;
@@ -477,7 +501,7 @@ function Coach({ current, ply, studentSide, review, onStart }: { current: Review
   const meta = MOVE_CLASS_META[current.classification];
   const isMine = current.color === studentSide;
   return (
-    <div className="rounded-lg bg-white p-3 text-slate-900">
+    <div className={`rounded-lg bg-white text-slate-900 ${compact ? "border border-brand/10 p-2.5 shadow-sm" : "p-3"}`}>
       <div className="flex items-center gap-2">
         <ClassIcon cls={current.classification} size={24} />
         <div className="font-bold" style={{ color: meta.color }}>
@@ -485,13 +509,13 @@ function Coach({ current, ply, studentSide, review, onStart }: { current: Review
         </div>
         <span className="ml-auto text-xs font-semibold text-brand-400">{isMine ? "Your move" : "Opponent"}</span>
       </div>
-      <p className="mt-2 text-sm leading-relaxed text-slate-700">{current.comment}</p>
+      <p className={`text-sm leading-relaxed text-slate-700 ${compact ? "mt-1" : "mt-2"}`}>{current.comment}</p>
       {current.bestLine.length > 0 && current.bestUci !== current.uci && !["book", "forced"].includes(current.classification) && (
         <div className="mt-2 rounded-md bg-brand-50 px-2 py-1.5 text-xs text-brand-700">
           <span className="font-bold">Best line: </span>{formatLine(current.bestLine, current.moveNumber, current.color)}
         </div>
       )}
-      {BAD.includes(current.classification) && current.replyLine.length > 0 && (
+      {!compact && BAD.includes(current.classification) && current.replyLine.length > 0 && (
         <div className="mt-1.5 rounded-md bg-rose-50 px-2 py-1.5 text-xs text-rose-900">
           <span className="font-bold">Threat after your move: </span>{formatLine(current.replyLine, current.color === "w" ? current.moveNumber : current.moveNumber + 1, current.color === "w" ? "b" : "w")}
         </div>
@@ -557,8 +581,16 @@ function EvalGraph({ review, ply, onPick }: { review: GameReview; ply: number; o
 
 function MoveList({ moves, review, ply, onPick, startFen }: { moves: Array<{ san: string }>; review: GameReview | null; ply: number; onPick: (ply: number) => void; startFen: string }) {
   const activeRef = useRef<HTMLButtonElement | null>(null);
+  const listRef = useRef<HTMLDivElement | null>(null);
+  // Keep the current move visible by scrolling the list itself only.
+  // scrollIntoView would also scroll the page, dragging the board off a phone screen.
   useEffect(() => {
-    activeRef.current?.scrollIntoView({ block: "nearest" });
+    const list = listRef.current;
+    const active = activeRef.current;
+    if (!list || !active) return;
+    const top = active.offsetTop; // the list is position:relative, so this is list-relative
+    if (top < list.scrollTop) list.scrollTop = top - 4;
+    else if (top + active.offsetHeight > list.scrollTop + list.clientHeight) list.scrollTop = top + active.offsetHeight - list.clientHeight + 4;
   }, [ply]);
   const blackFirst = startFen.split(" ")[1] === "b";
   const startNumber = Number(startFen.split(" ")[5] || 1);
@@ -588,7 +620,7 @@ function MoveList({ moves, review, ply, onPick, startFen }: { moves: Array<{ san
     );
   };
   return (
-    <div className="max-h-[260px] overflow-y-auto rounded-lg bg-black/20 p-1">
+    <div ref={listRef} className="relative max-h-[260px] overflow-y-auto rounded-lg bg-black/20 p-1">
       {rows.map((row) => (
         <div key={row.number} className="grid grid-cols-[34px_1fr_1fr] items-center odd:bg-white/[0.03]">
           <span className="pl-2 text-xs text-brand-300">{row.number}.</span>
@@ -600,13 +632,14 @@ function MoveList({ moves, review, ply, onPick, startFen }: { moves: Array<{ san
   );
 }
 
-function NavButton({ children, label, onClick, primary, active }: { children: ReactNode; label: string; onClick: () => void; primary?: boolean; active?: boolean }) {
+function NavButton({ children, label, onClick, primary, active, disabled, className = "" }: { children: ReactNode; label: string; onClick: () => void; primary?: boolean; active?: boolean; disabled?: boolean; className?: string }) {
   return (
     <button
       aria-label={label}
       title={label}
       onClick={onClick}
-      className={`flex h-10 items-center justify-center rounded-md ${primary ? "bg-accent text-brand hover:brightness-95" : active ? "bg-white/20 text-white" : "bg-white/10 text-brand-50 hover:bg-white/15"}`}
+      disabled={disabled}
+      className={`flex h-12 items-center justify-center rounded-lg transition active:scale-95 disabled:opacity-35 lg:h-10 ${className} ${primary ? "bg-accent text-brand hover:brightness-95" : active ? "bg-white/20 text-white" : "bg-white/10 text-brand-50 hover:bg-white/15"}`}
     >
       {children}
     </button>

@@ -120,6 +120,7 @@ const ChessAnalyticsSnapshotSchema = new Schema(
 
 const ChessGameAnalysisSchema = new Schema(
   {
+    // A ChessGame, or a TournamentGame for reviews of our own tournament games.
     game: { type: Schema.Types.ObjectId, ref: "ChessGame", required: true, unique: true, index: true },
     student: { type: Schema.Types.ObjectId, ref: "User", required: true, index: true },
     accuracy: Number,

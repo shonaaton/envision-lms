@@ -3,6 +3,10 @@ import "server-only";
 import { Types } from "mongoose";
 import { dbConnect } from "@/lib/db";
 import { ChessGame, ChessGameAnalysis } from "@/models/Chess";
+import { Tournament } from "@/models/Tournament";
+import { TournamentGame } from "@/models/TournamentGame";
+import { tournamentGamePgn } from "@/lib/tournament/gamePgn";
+import { tournamentTimeCategory } from "./gameListFilter";
 import { buildGameReview, positionsToAnalyse, REVIEW_ANALYSIS_VERSION, sanitizeRawEvals } from "./gameReview";
 
 export type ReviewGamePayload = {
@@ -23,6 +27,8 @@ export type ReviewGamePayload = {
   timeControl: string;
   timeControlCategory: string;
   gameUrl: string;
+  /** Set for a game from Envision's own tournaments. */
+  tournamentName?: string;
   rawEvals: unknown[] | null;
   analysedAt: string | null;
 };
@@ -32,7 +38,7 @@ export async function loadReviewGame(studentId: string, gameId: string): Promise
   if (!Types.ObjectId.isValid(gameId)) return null;
   await dbConnect();
   const game: any = await ChessGame.findOne({ _id: gameId, student: studentId }).lean();
-  if (!game) return null;
+  if (!game) return loadTournamentReviewGame(studentId, gameId);
   const analysis: any = await ChessGameAnalysis.findOne({ game: game._id }, { rawEvals: 1, analysisVersion: 1, updatedAt: 1 }).lean();
   const usable = analysis?.rawEvals && Array.isArray(analysis.rawEvals) ? analysis.rawEvals : null;
   return {
@@ -58,11 +64,58 @@ export async function loadReviewGame(studentId: string, gameId: string): Promise
   };
 }
 
+/** A student's finished game from one of our own tournaments, if it is theirs. */
+async function findTournamentGame(studentId: string, gameId: string) {
+  const game: any = await TournamentGame.findOne({
+    _id: gameId,
+    status: "completed",
+    $or: [{ whiteUser: studentId }, { blackUser: studentId }],
+  }).lean();
+  if (!game || !(game.moveHistorySAN?.length > 0)) return null;
+  const tournament: any = await Tournament.findById(game.tournament).lean();
+  return { game, tournament: tournament || {}, pgn: tournamentGamePgn(game, tournament || {}), white: String(game.whiteUser || "") === studentId };
+}
+
+async function loadTournamentReviewGame(studentId: string, gameId: string): Promise<ReviewGamePayload | null> {
+  const found = await findTournamentGame(studentId, gameId);
+  if (!found) return null;
+  const { game, tournament, pgn, white } = found;
+  const analysis: any = await ChessGameAnalysis.findOne({ game: game._id }, { rawEvals: 1, updatedAt: 1 }).lean();
+  const usable = analysis?.rawEvals && Array.isArray(analysis.rawEvals) ? analysis.rawEvals : null;
+  const outcome = game.result === "1/2-1/2" ? "draw" : (game.result === "1-0") === white ? "win" : "loss";
+  return {
+    id: String(game._id),
+    studentId,
+    pgn,
+    platform: "TOURNAMENT",
+    playedAt: new Date(game.startedAt || game.createdAt).toISOString(),
+    whiteUsername: game.whiteName || "?",
+    blackUsername: game.blackName || "?",
+    whiteRating: game.whiteRating || null,
+    blackRating: game.blackRating || null,
+    studentColor: white ? "white" : "black",
+    result: outcome,
+    termination: game.termination || "",
+    opening: "",
+    eco: "",
+    timeControl: `${Math.round(Number(game.initialClockMs || 0) / 60000)}+${Math.round(Number(game.incrementMs || 0) / 1000)}`,
+    timeControlCategory: tournamentTimeCategory(Number(game.initialClockMs || 0)),
+    gameUrl: `/tournaments/${game.tournament}/games/${game._id}`,
+    tournamentName: tournament.name || "Tournament",
+    rawEvals: usable,
+    analysedAt: usable && analysis?.updatedAt ? new Date(analysis.updatedAt).toISOString() : null,
+  };
+}
+
 /** Stores the browser's engine run and the summary numbers derived from it. */
 export async function saveReviewEvals(input: { studentId: string; gameId: string; evals: unknown; depth?: number; userId?: string }) {
   if (!Types.ObjectId.isValid(input.gameId)) return { error: "Game not found", status: 404 } as const;
   await dbConnect();
-  const game: any = await ChessGame.findOne({ _id: input.gameId, student: input.studentId }, { pgn: 1, studentColor: 1, student: 1 }).lean();
+  let game: any = await ChessGame.findOne({ _id: input.gameId, student: input.studentId }, { pgn: 1, studentColor: 1, student: 1 }).lean();
+  if (!game) {
+    const found = await findTournamentGame(input.studentId, input.gameId);
+    if (found) game = { _id: found.game._id, pgn: found.pgn, studentColor: found.white ? "white" : "black", student: new Types.ObjectId(input.studentId) };
+  }
   if (!game?.pgn) return { error: "Game not found", status: 404 } as const;
 
   let positions: string[];

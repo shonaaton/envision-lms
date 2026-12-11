@@ -245,9 +245,9 @@ export const FEATURE_DEFINITIONS: FeatureDefinition[] = [
     defaultStatus: "enabled",
     defaultRolePermissions: {
       student: ["view", "manage_accounts", "sync", "games"],
-      instructor: ["view", "view_assigned", "games"],
+      instructor: ["view", "view_assigned", "sync", "games"],
       admin: ["view", "view_all", "manage_accounts", "sync", "games"],
-      "sub-admin": ["view", "view_all", "games"],
+      "sub-admin": ["view", "view_all", "sync", "games"],
     },
   },
   {

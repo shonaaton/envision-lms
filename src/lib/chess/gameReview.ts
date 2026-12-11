@@ -82,9 +82,9 @@ export const MOVE_CLASS_ORDER: MoveClass[] = ["brilliant", "great", "best", "exc
 export const MOVE_CLASS_META: Record<MoveClass, { label: string; symbol: string; color: string; text?: string }> = {
   brilliant: { label: "Brilliant", symbol: "!!", color: "#fde75a", text: "#5a1372" },
   great: { label: "Great", symbol: "!", color: "#4f6fd1" },
-  best: { label: "Best", symbol: "★", color: "#5a1372" },
-  excellent: { label: "Excellent", symbol: "✦", color: "#8a3fae" },
-  good: { label: "Good", symbol: "✓", color: "#b27cd2" },
+  best: { label: "Best", symbol: "★", color: "#9d4edd" },
+  excellent: { label: "Excellent", symbol: "✦", color: "#b27cd2" },
+  good: { label: "Good", symbol: "✓", color: "#d0a8e1", text: "#5a1372" },
   book: { label: "Book", symbol: "≡", color: "#a88865" },
   forced: { label: "Forced", symbol: "→", color: "#8b8299" },
   inaccuracy: { label: "Inaccuracy", symbol: "?!", color: "#f5a524" },
@@ -95,6 +95,8 @@ export const MOVE_CLASS_META: Record<MoveClass, { label: string; symbol: string;
 
 const PIECE_VALUE: Record<string, number> = { p: 1, n: 3, b: 3, r: 5, q: 9, k: 0 };
 const PIECE_NAME: Record<string, string> = { p: "pawn", n: "knight", b: "bishop", r: "rook", q: "queen", k: "king" };
+/** Win-chance drop (points) an opening move may show and still count as book. */
+const OPENING_TOLERANCE = 12;
 const START_FEN = "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1";
 
 /** Lichess's win-chance curve: centipawns (side to move POV) → 0..100. */
@@ -378,9 +380,13 @@ export function buildGameReview(pgn: string, evals: RawEval[]): GameReview {
     else if (drop < 20) cls = "mistake";
     else cls = "blunder";
 
-    // Opening moves that stay sound read as "book" (we have no opening tree,
-    // so the first few moves of each side stand in for it).
-    if (ply <= 10 && (cls === "best" || cls === "excellent" || cls === "good") && Math.abs(whiteAfter - 50) < 15) cls = "book";
+    // Opening moves that stay sound read as "book". There is no opening tree,
+    // and the browser engine's shallow search swings by half a pawn in the
+    // opening (it scores the start position +0.6), so a normal first move like
+    // 1.c4 would otherwise come out as an inaccuracy or mistake. In the first
+    // six moves each, anything short of a real slip that keeps the game level
+    // counts as book.
+    if (ply <= 12 && drop < OPENING_TOLERANCE && Math.abs(whiteAfter - 50) < 15) cls = "book";
 
     if (cls === "best" && ply > 6) {
       // Only move: the second-best line was far worse for the mover.

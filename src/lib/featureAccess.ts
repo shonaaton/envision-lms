@@ -238,6 +238,7 @@ const COACH_SELF_VIEW_MIGRATION = "coach-self-view-2026-09";
 const MARKETING_DEMO_EXPORT_MIGRATION = "marketing-demo-export-2026-10";
 const SALES_DEMO_CRM_MIGRATION = "sales-demo-crm-2026-11";
 const CERTIFICATES_CENTER_MIGRATION = "certificates-center-2026-12";
+const CHESS_STAFF_SYNC_MIGRATION = "chess-staff-sync-2026-12";
 
 /**
  * Every coach sees their own pay: each class and substitution they took and
@@ -326,6 +327,19 @@ async function loadFeatureAccessStates(): Promise<Record<string, FeatureAccessSt
       { $set: { status: feature.defaultStatus || "enabled", rolePermissions: rolePermissionsFor(feature) }, $addToSet: { appliedMigrations: CERTIFICATES_CENTER_MIGRATION } }
     );
     console.info("[featureAccess] certificates: Certificates Center switched on with default role grants");
+    docs = await FeatureAccess.find({ key: { $in: featureKeys } }).lean();
+  }
+  // Once per database: coaches (their assigned students) and sub-admins can
+  // press Sync / Full sync on a chess profile. Stored grants win over the
+  // registry defaults, so the default alone would never reach production; the
+  // marker leaves a later deliberate change in Feature Access alone.
+  const playerAnalytics: any = docs.find((doc: any) => doc.key === "playerAnalytics");
+  if (playerAnalytics && !(playerAnalytics.appliedMigrations || []).includes(CHESS_STAFF_SYNC_MIGRATION)) {
+    await FeatureAccess.updateOne(
+      { _id: playerAnalytics._id },
+      { $addToSet: { "rolePermissions.instructor": "sync", "rolePermissions.sub-admin": "sync", appliedMigrations: CHESS_STAFF_SYNC_MIGRATION } }
+    );
+    console.info("[featureAccess] playerAnalytics: coaches and sub-admins can sync chess accounts");
     docs = await FeatureAccess.find({ key: { $in: featureKeys } }).lean();
   }
   const byKey = new Map(docs.map((doc: any) => [doc.key, doc]));

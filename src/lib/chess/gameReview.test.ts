@@ -75,4 +75,15 @@ describe("game review", () => {
     expect(clean[0]).toEqual({ cp: 13, best: "e2e4", pv: ["e2e4", "e7e5"] });
     expect(clean[1]).toEqual({ mate: -3 });
   });
+
+  it("does not flag a normal opening move from engine noise", () => {
+    const pgn = "1. c4 e5 2. Nc3 Nf6 *";
+    // The shallow engine scores the start +0.60 and 1.c4 about -0.05.
+    const evals: RawEval[] = [{ cp: 60, best: "e2e4", pv: ["e2e4"] }, { cp: -5, best: "e7e5" }, { cp: 30 }, { cp: 20 }, { cp: 25 }];
+    const review = buildGameReview(pgn, evals);
+    expect(review.moves[0].classification).toBe("book");
+    // A real early blunder is still called out.
+    const blunder = buildGameReview("1. e4 e5 2. Qh5 Ke7 *", [{ cp: 30 }, { cp: 30 }, { cp: 30 }, { cp: 10, best: "b8c6" }, { cp: 900 }]);
+    expect(blunder.moves[3].classification).toBe("blunder");
+  });
 });

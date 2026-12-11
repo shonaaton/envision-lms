@@ -17,7 +17,7 @@ function jpegSize(file: string) {
   throw new Error(`${file}: no size marker`);
 }
 
-const isMatchPost = (slug: string) => slug === "fide-world-chess-championship-2026" || /^world-chess-championship-2026-game-\d+$/.test(slug);
+const isMatchPost = (slug: string) => slug === "fide-world-chess-championship-2026" || slug === "new-world-chess-champion-javokhir-sindarov" || /^world-chess-championship-2026-game-\d+$/.test(slug);
 
 describe("featured images", () => {
   it("every World Championship game review and the match guide has a photo of the players", () => {

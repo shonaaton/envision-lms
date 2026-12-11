@@ -42,9 +42,10 @@ const post: BlogPost = {
   excerpt:
     "The bookmakers make Javokhir Sindarov a 3-to-1 favourite to take the title from D. Gukesh. We look at the ratings, the form, the head-to-head and what the experts say - then let you run the numbers yourself.",
   publishedAt: "2026-11-23",
-  updatedAt: "2026-11-23",
+  updatedAt: "2026-12-11",
   relatedCourses: ["intermediate-chess-course", "semi-pro-chess-course", "beginner-chess-course"],
   relatedPosts: [
+    "new-world-chess-champion-javokhir-sindarov",
     "world-chess-championship-2026-game-1",
     "fide-world-chess-championship-2026",
     "why-chennai-is-the-chess-capital-of-india",
@@ -53,6 +54,10 @@ const post: BlogPost = {
   ],
   priority: 94,
   body: [
+    {
+      type: "p",
+      text: "**The result: Sindarov won 7½–5½.** The match is over, and **Javokhir Sindarov** is the [new World Chess Champion](/blog/new-world-chess-champion-javokhir-sindarov). The bookmakers were right to make him favourite, and our 50-50 call gave him too little credit. We have left the predictions below exactly as we published them on 23 November, as a record of how it looked the day before Game 1.",
+    },
     {
       type: "p",
       text: "Our **World Chess Championship 2026 prediction** in one line: **it is anybody's game - we call it 50-50.** Javokhir Sindarov has the form, D. Gukesh has the experience, and in a one-on-one title match the mindset on the day can matter more than either. The bookmakers disagree with us: they give the Uzbek challenger about a **75% chance** of winning the match that starts in Geneva on **24 November**, and most top players rate him the stronger player right now. But World Championship matches are not decided by ratings alone, and Gukesh showed in 2024 that he can come back from a bad start in a title match.",
@@ -278,12 +283,12 @@ const post: BlogPost = {
   ],
   faqs: [
     {
-      q: "Who will win the World Chess Championship 2026?",
-      a: "Nobody knows, but Javokhir Sindarov is the favourite. Bookmakers give him about a 75% chance, and most top players, including Magnus Carlsen, Hikaru Nakamura and Garry Kasparov, favour him. Our own prediction is that it is anybody's game, 50-50: Sindarov has the form, Gukesh has the experience, and in a title match the mindset on the day can decide it.",
+      q: "Who won the World Chess Championship 2026?",
+      a: "Javokhir Sindarov, 7½-5½. Before the match bookmakers gave him about a 75% chance, and most top players, including Magnus Carlsen, Hikaru Nakamura and Garry Kasparov, favoured him. Our own prediction was 50-50.",
     },
     {
-      q: "What are the odds for Gukesh vs Sindarov?",
-      a: "On 17 November 2026 bet365 priced Sindarov at 1/3 and Gukesh at 9/4, which is roughly a 75% chance for Sindarov and 25% for Gukesh once the bookmaker's margin is removed. Odds change during the match, so check a live source for current prices.",
+      q: "What were the odds for Gukesh vs Sindarov?",
+      a: "On 17 November 2026 bet365 priced Sindarov at 1/3 and Gukesh at 9/4, which is roughly a 75% chance for Sindarov and 25% for Gukesh once the bookmaker's margin is removed.",
     },
     {
       q: "Who is higher rated, Gukesh or Sindarov?",
@@ -291,11 +296,11 @@ const post: BlogPost = {
     },
     {
       q: "Has Gukesh ever beaten Sindarov?",
-      a: "Not in classical chess. Sindarov has won two classical games against Gukesh and drawn one. Gukesh did beat Sindarov in a rapid game in Poland in May 2026.",
+      a: "Yes. Gukesh won Game 11 of the title match with Black on 7 December 2026, his first classical win against Sindarov. He had also beaten him in a rapid game in Poland in May 2026.",
     },
     {
-      q: "When does the World Chess Championship 2026 start?",
-      a: "Game 1 is on Tuesday, 24 November 2026, at 7:30 pm IST. The 14 classical games run until 11 December, with tiebreaks on 12 December if the score is 7-7.",
+      q: "When was the World Chess Championship 2026 played?",
+      a: "From 24 November to 10 December 2026. The match was decided in Game 13, so Game 14 and the tiebreaks were not needed.",
     },
   ],
 };

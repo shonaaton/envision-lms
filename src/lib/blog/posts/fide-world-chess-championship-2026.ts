@@ -31,11 +31,12 @@ const post: BlogPost = {
   ],
   category: "tournaments-and-ratings",
   excerpt:
-    "India's D. Gukesh defends his title against Uzbekistan's Javokhir Sindarov in Geneva from 24 November. Here is who they are, how the match works, when to watch in India and what to look for.",
+    "Uzbekistan's Javokhir Sindarov beat India's D. Gukesh 7½–5½ in Geneva to become World Champion. Here is who they are, how the match worked, every game reviewed and what students can learn.",
   publishedAt: "2026-11-23",
-  updatedAt: "2026-12-09",
+  updatedAt: "2026-12-11",
   relatedCourses: ["beginner-chess-course", "intermediate-chess-course", "semi-pro-chess-course"],
   relatedPosts: [
+    "new-world-chess-champion-javokhir-sindarov",
     "world-chess-championship-2026-game-12",
     "world-chess-championship-2026-game-11",
     "world-chess-championship-2026-game-10",
@@ -66,20 +67,20 @@ const post: BlogPost = {
   body: [
     {
       type: "p",
-      text: "The **FIDE World Chess Championship 2026** is the biggest event in chess this year, and it starts on **Tuesday, 24 November**. India's **D. Gukesh**, the reigning World Champion, defends his title against **Javokhir Sindarov** of Uzbekistan in Geneva, Switzerland. They will play up to **14 classical games**, and the first player to reach **7½ points** is World Champion. Every game starts at **7:30 pm Indian time**, which makes this a match Indian students can watch live after school.",
+      text: "The **FIDE World Chess Championship 2026** is over, and **Javokhir Sindarov** of Uzbekistan is the [new World Chess Champion](/blog/new-world-chess-champion-javokhir-sindarov). He beat India's **D. Gukesh**, the defending champion, **7½–5½** in Geneva, Switzerland, reaching the winning score in Game 13 on **10 December**. The match was the biggest event in chess this year: up to **14 classical games**, with the title going to the first player to reach **7½ points**.",
     },
     {
       type: "p",
-      text: "This guide explains what the World Championship is, introduces both players, walks through the rules and the full schedule, and ends with simple ways to watch the games like a chess player rather than a spectator. You do not need to be a strong player to enjoy it. If you know [how the chess pieces move](/blog/how-chess-pieces-move), you can follow the match.",
+      text: "We wrote this guide before the match began, so the sections below describe it as it was about to start. It explains what the World Championship is, introduces both players, walks through the rules and the full schedule, and ends with simple ways to watch top games like a chess player rather than a spectator. You do not need to be a strong player to enjoy it. If you know [how the chess pieces move](/blog/how-chess-pieces-move), you can follow the match.",
     },
     {
       type: "p",
-      text: "**Update, 9 December:** Sindarov leads **7–5** with two games left and needs just one draw to become World Champion. Games 1 to 4 were drawn, Sindarov won Games 5 and 6, Games 7 to 10 were drawn, Gukesh won Game 11 and Sindarov won Game 12 on his 21st birthday. Read our [Game 12 review](/blog/world-chess-championship-2026-game-12), [Game 11 review](/blog/world-chess-championship-2026-game-11), [Game 10 review](/blog/world-chess-championship-2026-game-10), [Game 9 review](/blog/world-chess-championship-2026-game-9), [Game 8 review](/blog/world-chess-championship-2026-game-8), [Game 7 review](/blog/world-chess-championship-2026-game-7), [Game 6 review](/blog/world-chess-championship-2026-game-6) and [Game 5 review](/blog/world-chess-championship-2026-game-5) for how it happened, and our [Game 1](/blog/world-chess-championship-2026-game-1), [Game 2](/blog/world-chess-championship-2026-game-2), [Game 3](/blog/world-chess-championship-2026-game-3) and [Game 4](/blog/world-chess-championship-2026-game-4) reviews for the earlier rounds.",
+      text: "Read our review of every game: [Game 1](/blog/world-chess-championship-2026-game-1), [Game 2](/blog/world-chess-championship-2026-game-2), [Game 3](/blog/world-chess-championship-2026-game-3), [Game 4](/blog/world-chess-championship-2026-game-4), [Game 5](/blog/world-chess-championship-2026-game-5), [Game 6](/blog/world-chess-championship-2026-game-6), [Game 7](/blog/world-chess-championship-2026-game-7), [Game 8](/blog/world-chess-championship-2026-game-8), [Game 9](/blog/world-chess-championship-2026-game-9), [Game 10](/blog/world-chess-championship-2026-game-10), [Game 11](/blog/world-chess-championship-2026-game-11) and [Game 12](/blog/world-chess-championship-2026-game-12), and the full story of Game 13 in our article on the [new World Chess Champion](/blog/new-world-chess-champion-javokhir-sindarov).",
     },
     {
       type: "callout",
       title: "The match at a glance",
-      text: "**Players:** D. Gukesh (India, champion) vs Javokhir Sindarov (Uzbekistan, challenger). **Where:** Fondation Martin Bodmer, Cologny, Geneva. **When:** Game 1 on 24 November, last classical game on 11 December, tiebreaks (if needed) on 12 December. **Format:** up to 14 classical games, first to 7½ points wins. **Start time:** 7:30 pm IST every game day.",
+      text: "**Result:** Sindarov won 7½–5½ after 13 games. **Players:** D. Gukesh (India, champion) vs Javokhir Sindarov (Uzbekistan, challenger). **Where:** Fondation Martin Bodmer, Cologny, Geneva. **When:** Game 1 on 24 November, last classical game on 11 December, tiebreaks (if needed) on 12 December. **Format:** up to 14 classical games, first to 7½ points wins. **Start time:** 7:30 pm IST every game day.",
     },
     { type: "h2", id: "what-is-it", text: "What is the World Chess Championship?" },
     {
@@ -209,20 +210,24 @@ const post: BlogPost = {
   ],
   faqs: [
     {
-      q: "When does the FIDE World Chess Championship 2026 start?",
-      a: "Game 1 is on Tuesday, 24 November 2026, at 7:30 pm IST (3:00 pm in Geneva). The last classical game is on 11 December, and tiebreaks, if needed, are on 12 December.",
+      q: "Who won the FIDE World Chess Championship 2026?",
+      a: "Javokhir Sindarov of Uzbekistan. He beat D. Gukesh 7½-5½ after 13 games and became the 19th World Chess Champion on 10 December 2026.",
     },
     {
-      q: "Who is playing in the World Chess Championship 2026?",
-      a: "The reigning World Champion D. Gukesh of India plays the challenger Javokhir Sindarov of Uzbekistan, who qualified by winning the Candidates Tournament 2026 in Cyprus.",
+      q: "When was the FIDE World Chess Championship 2026 played?",
+      a: "From 24 November to 10 December 2026, with games starting at 7:30 pm IST (3:00 pm in Geneva). Game 14 and the tiebreaks were not needed, because the match was decided in Game 13.",
     },
     {
-      q: "Where is the World Chess Championship 2026 being played?",
+      q: "Who played in the World Chess Championship 2026?",
+      a: "D. Gukesh of India, the World Champion at the time, played the challenger Javokhir Sindarov of Uzbekistan, who qualified by winning the Candidates Tournament 2026 in Cyprus.",
+    },
+    {
+      q: "Where was the World Chess Championship 2026 played?",
       a: "At the Fondation Martin Bodmer in Cologny, near Geneva, Switzerland. FIDE chose a neutral venue after several countries, including India, wanted to host the match.",
     },
     {
-      q: "How many games are in the match?",
-      a: "Up to 14 classical games. The first player to score 7½ points wins. If the score is 7-7 after 14 games, the title is decided by faster tiebreak games on 12 December.",
+      q: "How many games were in the match?",
+      a: "Thirteen. Up to 14 classical games were possible, but the first player to score 7½ points wins, and Sindarov got there in Game 13. Had it been 7-7 after 14 games, faster tiebreak games would have decided the title.",
     },
     {
       q: "Is Gukesh the youngest World Chess Champion?",

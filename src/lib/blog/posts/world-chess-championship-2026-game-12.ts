@@ -46,6 +46,7 @@ const post: BlogPost = {
   updatedAt: "2026-12-09",
   relatedCourses: ["intermediate-chess-course", "semi-pro-chess-course"],
   relatedPosts: [
+    "new-world-chess-champion-javokhir-sindarov",
     "world-chess-championship-2026-game-11",
     "world-chess-championship-2026-game-10",
     "fide-world-chess-championship-2026",
@@ -206,7 +207,7 @@ const post: BlogPost = {
     { type: "h2", id: "game-13", text: "What's next: Game 13" },
     {
       type: "p",
-      text: "Wednesday, 9 December is a rest day. Game 13 is on **Thursday, 10 December**, at **7:30 pm IST** (3:00 pm in Geneva), with **Sindarov playing White**. A draw there makes him World Champion. Game 14 follows on 11 December with Gukesh playing White, and tiebreaks, if needed, are on 12 December. For the full schedule and tiebreak rules, see our [guide to the FIDE World Chess Championship 2026](/blog/fide-world-chess-championship-2026). We will review every game here on the blog.",
+      text: "Wednesday, 9 December is a rest day. Game 13 is on **Thursday, 10 December**, at **7:30 pm IST** (3:00 pm in Geneva), with **Sindarov playing White**. A draw there makes him World Champion. Game 14 follows on 11 December with Gukesh playing White, and tiebreaks, if needed, are on 12 December. For the full schedule and tiebreak rules, see our [guide to the FIDE World Chess Championship 2026](/blog/fide-world-chess-championship-2026). **Update:** Sindarov got the draw he needed. Read how he became the [new World Chess Champion](/blog/new-world-chess-champion-javokhir-sindarov).",
     },
     {
       type: "cta",

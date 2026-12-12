@@ -24,6 +24,9 @@ const quietMutationPatterns = [
   // The Bowbazar branch screens reload their own lists. A refresh would wipe the
   // login details shown once after adding a student and the import preview.
   /^\/api\/bowbazar(\/|$)/,
+  // Game Review saves its engine results when the analysis finishes; a refresh
+  // would remount the review and throw the player back to the start of the game.
+  /^\/api\/chess\/games\/[^/]+\/review$/,
   // The leave page reloads its own lists; a refresh would close its drawers.
   /^\/api\/leave(\/|$)/,
   // Class Monitor reloads its own list; a refresh would close the open form.

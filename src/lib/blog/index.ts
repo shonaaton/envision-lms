@@ -48,6 +48,7 @@ import worldChampionshipGame10 from "@/lib/blog/posts/world-chess-championship-2
 import worldChampionshipGame11 from "@/lib/blog/posts/world-chess-championship-2026-game-11";
 import worldChampionshipGame12 from "@/lib/blog/posts/world-chess-championship-2026-game-12";
 import newWorldChampion from "@/lib/blog/posts/new-world-chess-champion-javokhir-sindarov";
+import envisionInvitational7 from "@/lib/blog/posts/7th-envision-invitational-chess-championship";
 
 /**
  * Every published post. A post exists on the site, in the sitemap, on the blog
@@ -90,6 +91,8 @@ const ALL_POSTS: BlogPost[] = [
   worldChampionshipGame11,
   worldChampionshipGame12,
   newWorldChampion,
+  // Academy events.
+  envisionInvitational7,
   // City guides: each supports one city page (or, for online vs offline, all
   // of them) without targeting that page's own phrases.
   onlineVsOffline,
@@ -186,6 +189,8 @@ function blockText(block: Block): string {
       return [block.heading, ...block.presets.map((preset) => `${preset.label} ${preset.note}`)].join(" ");
     case "quiz":
       return [block.heading, ...block.questions.flatMap((question) => [question.q, ...question.options, plainText(question.explain)])].join(" ");
+    case "rounds":
+      return [block.heading, ...block.rounds.map((round) => round.note)].join(" ");
     default:
       return plainText(block.text);
   }

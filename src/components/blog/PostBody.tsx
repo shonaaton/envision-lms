@@ -4,6 +4,7 @@ import { ArrowRight, Lightbulb, Monitor, Smartphone } from "lucide-react";
 import ChessDiagram from "@/components/blog/ChessDiagram";
 import MatchPredictor from "@/components/blog/MatchPredictor";
 import Quiz from "@/components/blog/Quiz";
+import RoundSlides from "@/components/blog/RoundSlides";
 import { parseInline } from "@/lib/blog/inline";
 import type { Block, ScreenshotBlock, ScreenshotImage } from "@/lib/blog/types";
 
@@ -184,6 +185,8 @@ export default function PostBody({ blocks }: { blocks: Block[] }) {
             );
           case "matchPredictor":
             return <MatchPredictor key={index} block={block} />;
+          case "rounds":
+            return <RoundSlides key={index} block={block} />;
           case "quiz":
             return (
               <Quiz

@@ -162,7 +162,10 @@ export default function BlogPostPage({ params }: { params: { slug: string } }) {
                 sizes="(min-width: 896px) 848px, 100vw"
                 className="h-auto w-full rounded-2xl border border-brand/10 shadow-xl shadow-brand-900/10"
               />
-              <figcaption className="mt-2 text-xs leading-5 text-brand-900/60">{featured.credit}</figcaption>
+              <figcaption className="mt-2 text-xs leading-5 text-brand-900/60">
+                {featured.caption ? <span className="block text-sm font-semibold text-brand-900/80">{featured.caption}</span> : null}
+                {featured.credit}
+              </figcaption>
             </figure>
           ) : null}
         </div>

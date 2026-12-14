@@ -83,6 +83,28 @@ export type QuizBlock = {
   questions: { q: string; options: string[]; answer: number; explain: string }[];
 };
 
+/** One round of a tournament: every board, in pairing order. */
+export type RoundResults = {
+  round: number;
+  /** One line on what happened, shown above the boards. */
+  note: string;
+  /** Who sat out with a bye, if anyone. */
+  bye?: string;
+  games: {
+    board: number;
+    white: string;
+    whiteRating: string;
+    result: "1-0" | "0-1" | "½-½";
+    black: string;
+    blackRating: string;
+    /** A win over a much higher-rated player, or a big-gap draw. Highlighted. */
+    upset?: boolean;
+  }[];
+};
+
+/** A swipeable slideshow of round-by-round results, one slide per round. */
+export type RoundsBlock = { type: "rounds"; heading: string; rounds: RoundResults[] };
+
 export type Block =
   | { type: "h2"; id: string; text: string }
   | { type: "h3"; id: string; text: string }
@@ -97,7 +119,8 @@ export type Block =
   | ScreenshotBlock
   | ImageBlock
   | MatchPredictorBlock
-  | QuizBlock;
+  | QuizBlock
+  | RoundsBlock;
 
 /**
  * The post's lead photo: shown under the headline, on its blog card, as its
@@ -113,6 +136,8 @@ export type FeaturedImage = {
   alt: string;
   /** The visible credit line, e.g. "Photo: FIDE / Michal Walusza". */
   credit: string;
+  /** Optional visible caption shown above the credit, e.g. who won. */
+  caption?: string;
 };
 
 /** A real person the post is about, for schema.org `mentions`. */

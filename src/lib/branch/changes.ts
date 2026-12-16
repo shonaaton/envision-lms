@@ -11,7 +11,7 @@ import { BranchError, assertSeats } from "./service";
 import { alertFreedSeats } from "./alerts";
 import { holidayFor } from "./comms";
 import { WEEK_ORDER, isDateKey, slotLabel, todayKey } from "./rules";
-import { sameWeekDate, seatsTakenOn, slotsAfterChange, weekMoveProblem, type ChangeType } from "./changeRules";
+import { moveDates, sameWeekDate, seatsTakenOn, slotsAfterChange, weekMoveProblem, type ChangeType } from "./changeRules";
 
 const id = (value: unknown) => String((value as any)?._id ?? value ?? "");
 const text = (value: unknown, max = 300) => String(value ?? "").trim().slice(0, max);
@@ -50,7 +50,8 @@ async function activeSlots(branch: BranchKey) {
 
 /**
  * What a student can move to. For a one-week move, each other slot's date in
- * the same week and its free seats that day; for a permanent change, the
+ * the week before, the same week and the week after, with its free seats that
+ * day (`week` is -1, 0 or 1); for a permanent change, the
  * free seats left in each slot.
  */
 export async function changeOptions(branch: BranchKey, student: any, input: { type: ChangeType; fromSlot?: string; fromDate?: string }) {
@@ -60,14 +61,17 @@ export async function changeOptions(branch: BranchKey, student: any, input: { ty
   if (input.type === "week") {
     if (!input.fromDate || !isDateKey(input.fromDate)) return [];
     const fromDate = input.fromDate;
-    return Promise.all(
-      slots.map(async (slot) => {
-        const date = sameWeekDate(fromDate, slot.dayOfWeek);
+    const choices = slots.flatMap((slot) => moveDates(fromDate, slot.dayOfWeek).map((choice) => ({ slot, ...choice })));
+    const options = await Promise.all(
+      choices.map(async ({ slot, date, week }) => {
+        // Classes already over are left out rather than shown greyed.
+        if (date < today) return null;
         const [{ free }, holiday] = await Promise.all([seatsOnDate(branch, slot, date), holidayFor(branch, slot._id, date)]);
         // A class the centre has closed that day has no seat to move into.
-        return { slotId: id(slot), label: slotLabel(slot), mode: slot.mode, date, free: holiday ? 0 : free, past: date < today, holiday };
+        return { slotId: id(slot), label: slotLabel(slot), mode: slot.mode, date, week, free: holiday ? 0 : free, past: false, holiday };
       })
     );
+    return options.filter((option) => option !== null).sort((a, b) => a!.date.localeCompare(b!.date) || a!.label.localeCompare(b!.label));
   }
   return Promise.all(
     slots.map(async (slot) => {
@@ -153,19 +157,22 @@ export async function requestChange(branch: BranchKey, student: any, input: any,
     if (!fromSlot) throw new BranchError("Pick the class you'll miss.");
     fromDate = String(input?.fromDate || "");
     if (!isDateKey(fromDate)) throw new BranchError("Pick the date of the class you'll miss.");
-    toDate = sameWeekDate(fromDate, toSlot.dayOfWeek);
+    // The date picked (same week, week before or week after); older callers send none and mean the same week.
+    toDate = isDateKey(String(input?.toDate || "")) ? String(input.toDate) : sameWeekDate(fromDate, toSlot.dayOfWeek);
     const problem = weekMoveProblem({
       today,
       fromDate,
       toDate,
       fromDay: fromSlot.dayOfWeek,
+      toDay: toSlot.dayOfWeek,
+      missedMayBePast: actor.staff,
       memberOfFrom: own.includes(id(fromSlot)),
       memberOfTo: own.includes(id(toSlot)),
       sameSlot: id(fromSlot) === id(toSlot),
     });
     if (problem) throw new BranchError(problem);
     const closed = await holidayFor(branch, toSlot._id, toDate);
-    if (closed) throw new BranchError(`The centre is closed for ${slotLabel(toSlot)} that week (${closed}).`);
+    if (closed) throw new BranchError(`The centre is closed for ${slotLabel(toSlot)} on ${longDate(toDate)} (${closed}).`);
     const clash = await BranchSlotChange.exists({ student: student._id, type: "week", fromSlot: fromSlot._id, fromDate, status: { $in: ["pending", "approved"] } });
     if (clash) throw new BranchError("That class already has a change asked for or made.", 409);
   } else {

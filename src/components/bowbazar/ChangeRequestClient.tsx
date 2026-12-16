@@ -6,10 +6,11 @@ import { ArrowLeft, ArrowRight, CalendarClock, Loader2, Repeat } from "lucide-re
 import { toast } from "sonner";
 import { shiftDateKey } from "@/lib/branch/rules";
 import { cn } from "@/lib/utils";
-import { ModeBadge, api } from "./shared";
+import { api } from "./shared";
+import { MoveOptions, moveKey, type MoveOption } from "./MoveOptions";
 
 type MySlot = { id: string; label: string; dayOfWeek: number; mode: string };
-type Option = { slotId: string; label: string; mode: string; date: string; free: number; past: boolean; holiday?: string };
+type Option = MoveOption;
 export type Change = {
   id: string;
   type: "week" | "permanent";
@@ -62,6 +63,7 @@ export default function ChangeRequestClient({
   const [fromSlot, setFromSlot] = useState(mySlots[0]?.id || "");
   const [fromDate, setFromDate] = useState("");
   const [toSlot, setToSlot] = useState("");
+  const [toDate, setToDate] = useState("");
   const [reason, setReason] = useState("");
   const [options, setOptions] = useState<Option[] | null>(null);
   const [busy, setBusy] = useState(false);
@@ -91,7 +93,7 @@ export default function ChangeRequestClient({
     try {
       await api("/api/bowbazar/me/changes", {
         method: "POST",
-        json: { type, fromSlot: fromSlot || undefined, fromDate: type === "week" ? fromDate : undefined, toSlot, reason },
+        json: { type, fromSlot: fromSlot || undefined, fromDate: type === "week" ? fromDate : undefined, toDate: type === "week" ? toDate : undefined, toSlot, reason },
       });
       toast.success("Sent to the centre. You'll see their answer here.");
       setToSlot("");
@@ -146,7 +148,7 @@ export default function ChangeRequestClient({
                   )}
                 >
                   <div className="font-black text-slate-950">{value === "week" ? "Just one week" : "From now on"}</div>
-                  <div className="text-xs text-slate-500">{value === "week" ? "Miss one class, come to another that week" : "Change your regular class time"}</div>
+                  <div className="text-xs text-slate-500">{value === "week" ? "Miss one class, make it up the same week, the week before or after" : "Change your regular class time"}</div>
                 </button>
               ))}
             </div>
@@ -181,41 +183,13 @@ export default function ChangeRequestClient({
 
             {(type === "permanent" || fromDate) && (
               <div className="space-y-1">
-                <span className="text-sm font-bold text-slate-700">{type === "week" ? "Which class that week instead?" : "Which class time instead?"}</span>
+                <span className="text-sm font-bold text-slate-700">{type === "week" ? "Which class instead? Same week, the week before or the week after" : "Which class time instead?"}</span>
                 {!options ? (
                   <div className="flex items-center gap-2 text-sm text-slate-500"><Loader2 size={14} className="animate-spin" /> Checking free seats...</div>
                 ) : !options.length ? (
                   <p className="text-sm text-slate-500">There are no other class times.</p>
                 ) : (
-                  <div className="grid gap-1.5 sm:grid-cols-2">
-                    {options.map((option) => {
-                      const blocked = option.free < 1 || option.past;
-                      return (
-                        <button
-                          key={option.slotId}
-                          type="button"
-                          disabled={blocked}
-                          onClick={() => setToSlot(option.slotId)}
-                          className={cn(
-                            "flex items-center justify-between gap-2 rounded-lg border px-3 py-2 text-left text-sm",
-                            toSlot === option.slotId ? "border-brand bg-brand-50" : "border-slate-200",
-                            blocked ? "cursor-not-allowed opacity-50" : "hover:border-brand/40"
-                          )}
-                        >
-                          <span>
-                            <span className="font-bold text-slate-900">{option.label}</span>
-                            {option.date && <span className="block text-xs text-slate-500">{shortDate(option.date)}</span>}
-                          </span>
-                          <span className="flex items-center gap-1.5">
-                            {option.mode === "online" && <ModeBadge mode="online" />}
-                            <span className={cn("text-xs font-bold", option.past ? "text-slate-400" : option.free ? "text-emerald-700" : "text-red-700")}>
-                              {option.past ? "Already over" : option.holiday ? "Closed" : option.free ? `${option.free} free` : "Full"}
-                            </span>
-                          </span>
-                        </button>
-                      );
-                    })}
-                  </div>
+                  <MoveOptions options={options} selected={toSlot ? moveKey({ slotId: toSlot, date: toDate }) : ""} onPick={(option) => { setToSlot(option.slotId); setToDate(option.date); }} />
                 )}
               </div>
             )}

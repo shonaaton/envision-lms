@@ -8,7 +8,7 @@ import { BranchCreditEntry, BranchFeeBill, BranchPrivateClass, BranchSettings, B
 import { BranchError } from "./errors";
 import { applyCredit } from "./credits";
 import { ensureBranchBills } from "./bills";
-import { billStatus, isTime, monthKey, rupeesToPaise, timeLabel } from "./rules";
+import { billStatus, isMonthKey, isTime, monthKey, rupeesToPaise, timeLabel } from "./rules";
 import { creditChange, isDateKey, packLabel, PRIVATE_ATTENDANCE, weeklyDates } from "./privateClassRules";
 import type { BranchKey } from "./scope";
 import { recordPayment } from "./service";
@@ -413,6 +413,68 @@ export async function creditHistory(branch: BranchKey, studentId: string) {
       byName: String(entry.byName || ""),
     })),
     classes: classes.map(serializeClass),
+  };
+}
+
+const CREDIT_KINDS = ["purchase", "class", "class_returned", "pack_removed", "adjust"] as const;
+
+/**
+ * Every credit movement in the branch for one month (IST), newest first, with
+ * totals per kind: the page staff use to keep an eye on credits, above all the
+ * hand adjustments.
+ */
+export async function creditLog(branch: BranchKey, input: { month?: string | null; kind?: string | null; student?: string | null } = {}) {
+  await dbConnect();
+  const month = isMonthKey(input.month) ? input.month : monthKey(new Date());
+  const [year, mon] = month.split("-").map(Number);
+  // IST midnight on the 1st is 18:30 UTC the day before.
+  const IST = 330 * 60 * 1000;
+  const from = new Date(Date.UTC(year, mon - 1, 1) - IST);
+  const to = new Date(Date.UTC(year, mon, 1) - IST);
+  const filter: Record<string, unknown> = { branch, createdAt: { $gte: from, $lt: to } };
+  if (input.student && Types.ObjectId.isValid(input.student)) filter.student = new Types.ObjectId(input.student);
+  const entries: any[] = await BranchCreditEntry.find(filter).sort({ createdAt: -1 }).limit(2000).lean();
+
+  const totals: Record<string, { count: number; credits: number; amount: number }> = {};
+  for (const kind of CREDIT_KINDS) totals[kind] = { count: 0, credits: 0, amount: 0 };
+  for (const entry of entries) {
+    const total = totals[entry.kind];
+    if (!total) continue;
+    total.count += 1;
+    total.credits += Number(entry.change || 0);
+    total.amount += Number(entry.amount || 0);
+  }
+
+  const kind = CREDIT_KINDS.find((value) => value === input.kind);
+  const shown = kind ? entries.filter((entry) => entry.kind === kind) : entries;
+  const studentIds = [...new Set(shown.map((entry) => id(entry.student)))];
+  const students: any[] = studentIds.length
+    ? await BranchStudent.find({ _id: { $in: studentIds }, branch }).select("name regNo classCredits status").lean()
+    : [];
+  const byId = new Map(students.map((student) => [id(student), student]));
+
+  return {
+    month,
+    totals,
+    truncated: entries.length >= 2000,
+    entries: shown.map((entry) => {
+      const student = byId.get(id(entry.student));
+      return {
+        id: id(entry),
+        at: entry.createdAt as Date,
+        studentId: id(entry.student),
+        studentName: String(student?.name || "Removed student"),
+        regNo: String(student?.regNo || ""),
+        studentActive: student?.status === "active",
+        balanceNow: Number(student?.classCredits || 0),
+        change: Number(entry.change || 0),
+        balanceAfter: Number(entry.balanceAfter || 0),
+        kind: String(entry.kind),
+        note: String(entry.note || ""),
+        amount: Number(entry.amount || 0),
+        byName: String(entry.byName || ""),
+      };
+    }),
   };
 }
 

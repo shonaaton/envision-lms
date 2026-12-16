@@ -13,7 +13,7 @@ import { User } from "@/models/User";
 import { BranchAdmission, BranchSlot, BranchStudent } from "@/models/Branch";
 import { BRANCH_LABELS, type BranchKey } from "./scope";
 import { BranchError, createStudent } from "./service";
-import { rupeesToPaise, slotLabel } from "./rules";
+import { isMonthKey, rupeesToPaise, slotLabel } from "./rules";
 import {
   ADMISSION_LINK_DAYS,
   admissionMessage,
@@ -66,6 +66,7 @@ function serialize(admission: any, slotById: Map<string, any>) {
       slots: (prefill.slots || []).map(id),
       slotLabels: (prefill.slots || []).map((slot: any) => slotById.get(id(slot))).filter(Boolean).map(slotLabel),
       monthlyFee: prefill.monthlyFee || 0,
+      feeStartMonth: isMonthKey(prefill.feeStartMonth) ? prefill.feeStartMonth : "",
       note: prefill.note || "",
     },
     form: admission.form?.name ? { ...admission.form } : null,
@@ -153,6 +154,8 @@ export async function startAdmission(branch: BranchKey, input: any, actor: Actor
   if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) throw new BranchError("Enter a valid email address.");
   const monthlyFee = rupeesToPaise(input?.monthlyFee ?? 0);
   if (monthlyFee === null) throw new BranchError("Enter the monthly fee in rupees.");
+  const feeStartMonth = input?.feeStartMonth ? String(input.feeStartMonth) : "";
+  if (feeStartMonth && !isMonthKey(feeStartMonth)) throw new BranchError("Choose the month the fees start from.");
   const slotIds = Array.isArray(input?.slots) ? ([...new Set(input.slots.map(String))] as string[]) : [];
   if (slotIds.some((slot) => !isObjectId(slot))) throw new BranchError("Choose valid slots.");
   if (slotIds.length && (await BranchSlot.countDocuments({ _id: { $in: slotIds }, branch, isActive: true })) !== slotIds.length) {
@@ -164,7 +167,7 @@ export async function startAdmission(branch: BranchKey, input: any, actor: Actor
     branch,
     tokenHash,
     expiresAt,
-    prefill: { name, parentName: text(input?.parentName, 120), phone, email, slots: slotIds, monthlyFee, note: text(input?.note, 500) },
+    prefill: { name, parentName: text(input?.parentName, 120), phone, email, slots: slotIds, monthlyFee, feeStartMonth, note: text(input?.note, 500) },
     lastSentAt: new Date(),
     createdBy: actor.id,
     createdByName: actor.name || "",
@@ -415,6 +418,8 @@ export async function approveAdmission(branch: BranchKey, admissionId: string, i
         ...form,
         ...(input || {}),
         monthlyFee: input?.monthlyFee ?? (admission.prefill?.monthlyFee || 0) / 100,
+        // Empty = bill from the month of approval (createStudent's default).
+        feeStartMonth: input?.feeStartMonth || admission.prefill?.feeStartMonth || "",
         slots: Array.isArray(input?.slots) ? input.slots : (admission.prefill?.slots || []).map(id),
         notes: text(input?.notes ?? admission.prefill?.note, 1000),
       },

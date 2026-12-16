@@ -428,6 +428,7 @@ export async function listStudents(branch: BranchKey) {
         .map((slot: any) => ({ id: id(slot), label: slotLabel(slot), mode: slot.mode })),
       pendingAmount: due?.balance || 0,
       pendingMonths: (due?.months || []).sort(),
+      credits: Number(student.classCredits || 0),
       course: courses.get(id(student)) || null,
     };
   });

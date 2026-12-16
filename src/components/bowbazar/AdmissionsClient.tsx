@@ -6,6 +6,7 @@ import { toast } from "sonner";
 import { cn } from "@/lib/utils";
 import { BranchHeader, CredentialsNote, Drawer, Field, SlotPicker, api, rupees, slotFee } from "./shared";
 import type { Slot } from "./SlotsClient";
+import { monthKey, monthLabel, shiftMonth } from "@/lib/branch/rules";
 
 type Admission = {
   id: string;
@@ -23,6 +24,7 @@ type Admission = {
     slots: string[];
     slotLabels: string[];
     monthlyFee: number;
+    feeStartMonth: string;
     note: string;
   };
   form: null | {
@@ -189,6 +191,7 @@ export default function AdmissionsClient({ can }: { can: string[] }) {
                     {admission.rejectReason && ` · ${admission.rejectReason}`}
                     {admission.kind === "new" && admission.prefill.slotLabels.length > 0 && ` · ${admission.prefill.slotLabels.join(", ")}`}
                     {admission.kind === "new" && admission.prefill.monthlyFee > 0 && ` · ${rupees(admission.prefill.monthlyFee)}/month`}
+                    {admission.kind === "new" && admission.prefill.feeStartMonth && ` · fees from ${monthLabel(admission.prefill.feeStartMonth)}`}
                   </div>
                 </div>
                 <div className="flex shrink-0 flex-wrap gap-2">
@@ -244,6 +247,25 @@ export default function AdmissionsClient({ can }: { can: string[] }) {
 export type AdmissionStart = { name?: string; parentName?: string; phone?: string; email?: string; note?: string; slots?: string[] };
 
 /** The "New admission" form; from the Lead Center it opens filled in from the lead (`leadId` marks the lead converted). */
+/** The first month billed: last month to three months ahead. A later month means this month is not charged. */
+function FeeStartField({ value, onChange }: { value: string; onChange: (value: string) => void }) {
+  const current = monthKey();
+  const options = [-1, 0, 1, 2, 3].map((by) => shiftMonth(current, by));
+  if (value && !options.includes(value)) options.push(value);
+  return (
+    <Field label="Fees start from" hint={value > current ? `${monthLabel(current)} will not be charged` : "The admission fee goes on this month's bill"}>
+      <select className="input" value={value || current} onChange={(event) => onChange(event.target.value)}>
+        {options.map((month) => (
+          <option key={month} value={month}>
+            {monthLabel(month)}
+            {month === current ? " (this month)" : ""}
+          </option>
+        ))}
+      </select>
+    </Field>
+  );
+}
+
 export function StartDrawer({
   slots,
   onClose,
@@ -265,6 +287,7 @@ export function StartDrawer({
     note: initial?.note || "",
     slots: initial?.slots || ([] as string[]),
     monthlyFee: (initial?.slots?.length && slotFee(initial.slots).monthlyFee) || "",
+    feeStartMonth: monthKey(),
   });
   const [saving, setSaving] = useState(false);
   const set = (patch: Partial<typeof form>) => setForm((current) => ({ ...current, ...patch }));
@@ -313,6 +336,7 @@ export function StartDrawer({
         <Field label="Monthly fee (₹)" hint="Filled in from the slots (1 = ₹1,000, 2 = ₹1,500); can be changed when you approve">
           <input className="input" inputMode="decimal" value={form.monthlyFee} onChange={(event) => set({ monthlyFee: event.target.value })} />
         </Field>
+        <FeeStartField value={form.feeStartMonth} onChange={(feeStartMonth) => set({ feeStartMonth })} />
       </div>
       <SlotPicker slots={slots} value={form.slots} onChange={(value) => set({ slots: value, ...slotFee(value) })} />
       <p className="text-xs text-slate-500">The seat is only taken when you approve the form.</p>
@@ -386,6 +410,7 @@ function ReviewDrawer({ admission, slots, onClose, onDone }: { admission: Admiss
     email: source.email,
     address: source.address,
     monthlyFee: admission.prefill.monthlyFee ? String(admission.prefill.monthlyFee / 100) : "",
+    feeStartMonth: admission.prefill.feeStartMonth || monthKey(),
     notes: admission.prefill.note,
     slots: admission.prefill.slots,
     sendLogin: true,
@@ -401,7 +426,7 @@ function ReviewDrawer({ admission, slots, onClose, onDone }: { admission: Admiss
     setBusy("approve");
     try {
       if (update) {
-        const { monthlyFee: _fee, slots: _slots, sendLogin: _login, notes: _notes, ...details } = form;
+        const { monthlyFee: _fee, feeStartMonth: _start, slots: _slots, sendLogin: _login, notes: _notes, ...details } = form;
         const data = await api<{ updated: string[]; photoSet: boolean }>(`/api/bowbazar/admissions/${admission.id}`, {
           method: "PATCH",
           json: { action: "approve", ...details },
@@ -539,6 +564,7 @@ function ReviewDrawer({ admission, slots, onClose, onDone }: { admission: Admiss
                 <input className="input" inputMode="decimal" value={form.monthlyFee} onChange={(event) => set({ monthlyFee: event.target.value })} />
               </Field>
             )}
+            {!update && <FeeStartField value={form.feeStartMonth} onChange={(feeStartMonth) => set({ feeStartMonth })} />}
           </div>
           {(source.address || form.address) && (
             <Field label="Address">

@@ -1,9 +1,9 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { CalendarPlus, CheckCircle2, Coins, History, Loader2, MessageCircle, Minus, Package, Pencil, Plus, RotateCcw, Search, Trash2, Undo2, UserRound, Video, XCircle } from "lucide-react";
+import { CalendarPlus, CheckCircle2, Coins, Download, History, ListChecks, Loader2, MessageCircle, Minus, Package, Pencil, Plus, RotateCcw, Search, Trash2, Undo2, UserRound, Video, XCircle } from "lucide-react";
 import { toast } from "sonner";
-import { timeLabel } from "@/lib/branch/rules";
+import { monthKey, monthLabel, timeLabel } from "@/lib/branch/rules";
 import { creditsLabel, creditTone } from "@/lib/branch/privateClassRules";
 import { cn } from "@/lib/utils";
 import { Badge, BranchHeader, Drawer, EmptyState, Field, ModeBadge, MoreMenu, Panel, Stat, api, rupees, useConfirm } from "./shared";
@@ -92,7 +92,7 @@ function StatusBadge({ item }: { item: PrivateClass }) {
 
 export default function OneToOneClient({ can }: { can: string[] }) {
   const [data, setData] = useState<Data | null>(null);
-  const [tab, setTab] = useState<"classes" | "credits">("classes");
+  const [tab, setTab] = useState<"classes" | "credits" | "log">("classes");
   const [filter, setFilter] = useState<ClassFilter>("upcoming");
   const [creditFilter, setCreditFilter] = useState<"oneToOne" | "low" | "all">("oneToOne");
   const [search, setSearch] = useState("");
@@ -235,20 +235,20 @@ export default function OneToOneClient({ can }: { can: string[] }) {
 
           <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
             <div className="flex gap-1 rounded-xl border border-slate-200 bg-white p-1 shadow-sm">
-              {(["classes", "credits"] as const).map((value) => (
+              {(["classes", "credits", "log"] as const).map((value) => (
                 <button
                   key={value}
                   type="button"
                   onClick={() => setTab(value)}
                   className={cn("rounded-lg px-4 py-1.5 text-sm font-bold", tab === value ? "bg-brand text-white" : "text-slate-600 hover:bg-slate-50")}
                 >
-                  {value === "classes" ? "Classes" : "Credits"}
+                  {value === "classes" ? "Classes" : value === "credits" ? "Credits" : "Credit log"}
                 </button>
               ))}
             </div>
             <div className="relative sm:w-72">
               <Search size={16} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
-              <input className="input !pl-9" placeholder={tab === "classes" ? "Search student or coach" : "Search student"} value={search} onChange={(event) => setSearch(event.target.value)} />
+              <input className="input !pl-9" placeholder={tab === "classes" ? "Search student or coach" : tab === "log" ? "Search student or staff" : "Search student"} value={search} onChange={(event) => setSearch(event.target.value)} />
             </div>
           </div>
 
@@ -350,6 +350,8 @@ export default function OneToOneClient({ can }: { can: string[] }) {
                 </div>
               )}
             </Panel>
+          ) : tab === "log" ? (
+            <CreditLogPanel search={search} onOpen={(studentId) => setDialog({ kind: "history", studentId })} />
           ) : (
             <div className="grid gap-4 lg:grid-cols-[2fr_1fr]">
               <Panel
@@ -456,7 +458,7 @@ export default function OneToOneClient({ can }: { can: string[] }) {
           {dialog?.kind === "sell" && <SellDialog data={data} studentId={dialog.studentId} onClose={close} onSaved={afterSave} />}
           {dialog?.kind === "adjust" && studentById.get(dialog.studentId) && <AdjustDialog student={studentById.get(dialog.studentId)!} onClose={close} onSaved={afterSave} />}
           {dialog?.kind === "packs" && <PacksDialog packs={data.packs} onClose={close} onSaved={afterSave} />}
-          {dialog?.kind === "history" && <HistoryDrawer studentId={dialog.studentId} onClose={close} />}
+          {dialog?.kind === "history" && <CreditHistoryDrawer studentId={dialog.studentId} onClose={close} />}
         </>
       )}
       {confirmDialog}
@@ -941,7 +943,7 @@ const KIND_LABEL: Record<string, string> = {
   adjust: "Adjusted by hand",
 };
 
-function HistoryDrawer({ studentId, onClose }: { studentId: string; onClose: () => void }) {
+export function CreditHistoryDrawer({ studentId, onClose }: { studentId: string; onClose: () => void }) {
   const [history, setHistory] = useState<History | null>(null);
   useEffect(() => {
     api<History>(`/api/bowbazar/one-to-one/credits/${studentId}`)
@@ -957,6 +959,7 @@ function HistoryDrawer({ studentId, onClose }: { studentId: string; onClose: () 
         </div>
       ) : (
         <>
+          <CreditSummary entries={history.entries} balance={history.student.credits} />
           <section>
             <h3 className="mb-2 text-sm font-black text-slate-900">Credit history</h3>
             {!history.entries.length ? (
@@ -1010,5 +1013,213 @@ function HistoryDrawer({ studentId, onClose }: { studentId: string; onClose: () 
         </>
       )}
     </Drawer>
+  );
+}
+
+/** Bought, used and adjusted totals over a student's whole history. */
+function CreditSummary({ entries, balance }: { entries: History["entries"]; balance: number }) {
+  let bought = 0;
+  let used = 0;
+  let adjusted = 0;
+  for (const entry of entries) {
+    if (entry.kind === "purchase" || entry.kind === "pack_removed") bought += entry.change;
+    else if (entry.kind === "class" || entry.kind === "class_returned") used -= entry.change;
+    else adjusted += entry.change;
+  }
+  const cells: [string, string, string][] = [
+    ["Bought", String(bought), "text-emerald-700"],
+    ["Used", String(used), "text-slate-900"],
+    ["By hand", adjusted > 0 ? `+${adjusted}` : String(adjusted), adjusted ? "text-amber-700" : "text-slate-900"],
+    ["Left", String(balance), balance < 0 ? "text-red-700" : "text-brand"],
+  ];
+  return (
+    <div className="grid grid-cols-4 gap-2">
+      {cells.map(([label, value, tone]) => (
+        <div key={label} className="rounded-lg border border-slate-200 px-2 py-2 text-center">
+          <div className={cn("text-lg font-black", tone)}>{value}</div>
+          <div className="text-[11px] font-semibold text-slate-500">{label}</div>
+        </div>
+      ))}
+    </div>
+  );
+}
+
+type LogEntry = {
+  id: string;
+  at: string;
+  studentId: string;
+  studentName: string;
+  regNo: string;
+  studentActive: boolean;
+  balanceNow: number;
+  change: number;
+  balanceAfter: number;
+  kind: string;
+  note: string;
+  amount: number;
+  byName: string;
+};
+
+type CreditLogData = {
+  month: string;
+  totals: Record<string, { count: number; credits: number; amount: number }>;
+  truncated: boolean;
+  entries: LogEntry[];
+};
+
+const LOG_FILTERS: [string, string][] = [
+  ["", "Everything"],
+  ["purchase", "Packs sold"],
+  ["class", "Classes taken"],
+  ["class_returned", "Credits back"],
+  ["pack_removed", "Packs removed"],
+  ["adjust", "By hand"],
+];
+
+const atLabel = (at: string) =>
+  new Date(at).toLocaleString("en-IN", { day: "numeric", month: "short", hour: "numeric", minute: "2-digit", timeZone: "Asia/Kolkata" });
+
+function csvCell(value: unknown) {
+  const text = String(value ?? "");
+  return /[",\n]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
+}
+
+/** Every credit movement in the branch for a month: the monitor for credits. */
+function CreditLogPanel({ search, onOpen }: { search: string; onOpen: (studentId: string) => void }) {
+  const [month, setMonth] = useState(() => monthKey(new Date()));
+  const [kind, setKind] = useState("");
+  const [log, setLog] = useState<CreditLogData | null>(null);
+  const [loading, setLoading] = useState(true);
+
+  useEffect(() => {
+    let live = true;
+    setLoading(true);
+    api<CreditLogData>(`/api/bowbazar/one-to-one/credits?month=${month}${kind ? `&kind=${kind}` : ""}`)
+      .then((result) => live && setLog(result))
+      .catch((error) => toast.error(error.message))
+      .finally(() => live && setLoading(false));
+    return () => {
+      live = false;
+    };
+  }, [month, kind]);
+
+  const shown = useMemo(() => {
+    const term = search.trim().toLowerCase();
+    return (log?.entries || []).filter((entry) => !term || `${entry.studentName} ${entry.regNo} ${entry.byName}`.toLowerCase().includes(term));
+  }, [log, search]);
+
+  function download() {
+    const rows = [
+      ["When", "Student", "Reg no", "What", "Change", "Balance after", "Pack price (Rs)", "Note", "By"],
+      ...shown.map((entry) => [
+        new Date(entry.at).toLocaleString("en-IN", { timeZone: "Asia/Kolkata" }),
+        entry.studentName,
+        entry.regNo,
+        KIND_LABEL[entry.kind] || entry.kind,
+        entry.change,
+        entry.balanceAfter,
+        entry.amount ? entry.amount / 100 : "",
+        entry.note,
+        entry.byName,
+      ]),
+    ];
+    const blob = new Blob([rows.map((row) => row.map(csvCell).join(",")).join("\n")], { type: "text/csv" });
+    const link = document.createElement("a");
+    link.href = URL.createObjectURL(blob);
+    link.download = `bowbazar-credit-log-${month}${kind ? `-${kind}` : ""}.csv`;
+    link.click();
+    URL.revokeObjectURL(link.href);
+  }
+
+  const totals = log?.totals;
+  const sold = totals?.purchase;
+  const used = totals ? -(totals.class.credits + totals.class_returned.credits) : 0;
+  const byHand = totals?.adjust;
+
+  return (
+    <Panel
+      title="Credit log"
+      subtitle={`Every credit sold, used, returned or changed by hand in ${monthLabel(month)}.`}
+      actions={
+        <div className="flex flex-wrap items-center gap-2">
+          <input type="month" className="input h-8 w-40 text-xs" value={month} max={monthKey(new Date())} onChange={(event) => event.target.value && setMonth(event.target.value)} aria-label="Month" />
+          <button type="button" className="btn-outline h-8 px-3 text-xs" onClick={download} disabled={!shown.length}>
+            <Download size={13} /> Download
+          </button>
+        </div>
+      }
+    >
+      {totals && (
+        <div className="grid grid-cols-2 gap-2 border-b border-slate-100 p-4 sm:grid-cols-4">
+          <LogStat label="Credits sold" value={`+${sold?.credits || 0}`} hint={`${sold?.count || 0} pack${sold?.count === 1 ? "" : "s"}${sold?.amount ? ` · ${rupees(sold.amount)}` : ""}`} onClick={() => setKind("purchase")} />
+          <LogStat label="Credits used" value={String(used)} hint={`${totals.class.count} taken, ${totals.class_returned.count} back`} onClick={() => setKind("class")} />
+          <LogStat
+            label="Changed by hand"
+            value={byHand?.credits ? (byHand.credits > 0 ? `+${byHand.credits}` : String(byHand.credits)) : "0"}
+            hint={`${byHand?.count || 0} change${byHand?.count === 1 ? "" : "s"}`}
+            warn={Boolean(byHand?.count)}
+            onClick={() => setKind("adjust")}
+          />
+          <LogStat label="Packs removed" value={String(totals.pack_removed.credits)} hint={`${totals.pack_removed.count} from Fees`} warn={Boolean(totals.pack_removed.count)} onClick={() => setKind("pack_removed")} />
+        </div>
+      )}
+      <div className="flex flex-wrap gap-1 px-4 pt-3">
+        {LOG_FILTERS.map(([value, label]) => (
+          <button
+            key={value || "all"}
+            type="button"
+            onClick={() => setKind(value)}
+            className={cn("rounded-full px-3 py-1 text-xs font-bold ring-1", kind === value ? "bg-brand text-white ring-brand" : "bg-white text-slate-600 ring-slate-200 hover:bg-slate-50")}
+          >
+            {label}
+          </button>
+        ))}
+      </div>
+      {loading && !log ? (
+        <div className="flex items-center gap-2 p-6 text-sm text-slate-500">
+          <Loader2 size={16} className="animate-spin" /> Loading…
+        </div>
+      ) : !shown.length ? (
+        <EmptyState icon={<ListChecks size={20} />} title="Nothing here" hint={`No credit movements${kind ? " of this kind" : ""} in ${monthLabel(month)}${search ? " for that search" : ""}.`} />
+      ) : (
+        <ul className={cn("mt-3 divide-y divide-slate-100 border-t border-slate-100", loading && "opacity-60")}>
+          {shown.map((entry) => (
+            <li key={entry.id} className={cn("flex items-start justify-between gap-3 px-4 py-2.5 text-sm", (entry.kind === "adjust" || entry.kind === "pack_removed") && "bg-amber-50/60")}>
+              <div className="min-w-0">
+                <div className="flex flex-wrap items-center gap-2">
+                  <button type="button" className="font-black text-slate-950 hover:text-brand hover:underline" onClick={() => onOpen(entry.studentId)}>
+                    {entry.studentName}
+                  </button>
+                  {entry.regNo && <span className="text-xs text-slate-400">{entry.regNo}</span>}
+                  {!entry.studentActive && <Badge tone="muted">Inactive</Badge>}
+                  <span className="font-bold text-slate-700">
+                    {KIND_LABEL[entry.kind] || entry.kind}
+                    {entry.kind === "purchase" && entry.amount > 0 && <span className="font-semibold text-slate-500"> · {rupees(entry.amount)}</span>}
+                  </span>
+                </div>
+                <div className="text-xs text-slate-500">
+                  {[entry.note, entry.byName ? `by ${entry.byName}` : "", atLabel(entry.at)].filter(Boolean).join(" · ")}
+                </div>
+              </div>
+              <div className="shrink-0 text-right">
+                <div className={cn("font-black", entry.change > 0 ? "text-emerald-700" : "text-red-700")}>{entry.change > 0 ? `+${entry.change}` : entry.change}</div>
+                <div className="text-[11px] text-slate-400">left {entry.balanceAfter}</div>
+              </div>
+            </li>
+          ))}
+        </ul>
+      )}
+      {log?.truncated && <p className="px-4 py-2 text-xs text-amber-700">Showing the latest 2,000 movements of the month.</p>}
+    </Panel>
+  );
+}
+
+function LogStat({ label, value, hint, warn, onClick }: { label: string; value: string; hint: string; warn?: boolean; onClick: () => void }) {
+  return (
+    <button type="button" onClick={onClick} className={cn("rounded-lg border px-3 py-2 text-left hover:bg-slate-50", warn ? "border-amber-300 bg-amber-50" : "border-slate-200 bg-white")}>
+      <div className="text-[11px] font-bold uppercase tracking-wide text-slate-500">{label}</div>
+      <div className={cn("text-xl font-black", warn ? "text-amber-800" : "text-slate-950")}>{value}</div>
+      <div className="text-[11px] text-slate-500">{hint}</div>
+    </button>
   );
 }

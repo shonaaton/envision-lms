@@ -4,15 +4,17 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { Check, Loader2, Plus, X } from "lucide-react";
 import { toast } from "sonner";
 import { shiftDateKey } from "@/lib/branch/rules";
+import { weekStart } from "@/lib/branch/changeRules";
 import { cn } from "@/lib/utils";
 import { CHANGE_STATUS, changeLine, type Change } from "./ChangeRequestClient";
-import { BranchHeader, Drawer, Field, ModeBadge, api } from "./shared";
+import { BranchHeader, Drawer, Field, api } from "./shared";
+import { MoveOptions, moveKey, type MoveOption } from "./MoveOptions";
 import type { Slot } from "./SlotsClient";
 
 type StaffChange = Change & { studentId: string; studentName: string; requestedByName: string; decidedByName: string; decidedAt: string | null };
 type Lists = { pending: StaffChange[]; upcoming: StaffChange[]; history: StaffChange[] };
 type StudentLite = { id: string; name: string; status: string; slots: { id: string; label: string }[] };
-type Option = { slotId: string; label: string; mode: string; date: string; free: number; past: boolean; holiday?: string };
+type Option = MoveOption;
 
 const TABS = [
   { key: "pending", label: "Waiting" },
@@ -186,6 +188,16 @@ function nextDates(dayOfWeek: number, today: string, count = 4) {
   return Array.from({ length: count }, (_, index) => shiftDateKey(today, offset + index * 7));
 }
 
+/**
+ * Past dates of a slot whose class can still be made up: a class missed last
+ * week or earlier this week can move to a class up to a week after it.
+ */
+function missedDates(dayOfWeek: number, today: string) {
+  const first = nextDates(dayOfWeek, today, 1)[0];
+  const earliest = shiftDateKey(weekStart(today), -7);
+  return [shiftDateKey(first, -14), shiftDateKey(first, -7)].filter((date) => date >= earliest && date < today);
+}
+
 function MoveDrawer({ today, onClose, onDone }: { today: string; onClose: () => void; onDone: () => void }) {
   const [students, setStudents] = useState<StudentLite[]>([]);
   const [slots, setSlots] = useState<Slot[]>([]);
@@ -194,6 +206,7 @@ function MoveDrawer({ today, onClose, onDone }: { today: string; onClose: () => 
   const [fromSlot, setFromSlot] = useState("");
   const [fromDate, setFromDate] = useState("");
   const [toSlot, setToSlot] = useState("");
+  const [toDate, setToDate] = useState("");
   const [reason, setReason] = useState("");
   const [options, setOptions] = useState<Option[] | null>(null);
   const [saving, setSaving] = useState(false);
@@ -210,6 +223,7 @@ function MoveDrawer({ today, onClose, onDone }: { today: string; onClose: () => 
   const student = students.find((entry) => entry.id === studentId);
   const from = slots.find((slot) => slot.id === fromSlot);
   const dates = useMemo(() => (from ? nextDates(from.dayOfWeek, today) : []), [from, today]);
+  const missed = useMemo(() => (from ? missedDates(from.dayOfWeek, today) : []), [from, today]);
 
   useEffect(() => {
     setToSlot("");
@@ -225,9 +239,9 @@ function MoveDrawer({ today, onClose, onDone }: { today: string; onClose: () => 
     try {
       await api("/api/bowbazar/changes", {
         method: "POST",
-        json: { studentId, type, fromSlot: fromSlot || undefined, fromDate: type === "week" ? fromDate : undefined, toSlot, reason },
+        json: { studentId, type, fromSlot: fromSlot || undefined, fromDate: type === "week" ? fromDate : undefined, toDate: type === "week" ? toDate : undefined, toSlot, reason },
       });
-      toast.success(type === "week" ? "Moved for that week. The family has been told." : "Class time changed. The family has been told.");
+      toast.success(type === "week" ? "Class moved for that one time. The family has been told." : "Class time changed. The family has been told.");
       onDone();
     } catch (error: any) {
       toast.error(error.message);
@@ -295,6 +309,17 @@ function MoveDrawer({ today, onClose, onDone }: { today: string; onClose: () => 
           </Field>
           {type === "week" && from && (
             <div className="flex flex-wrap gap-2">
+              {missed.map((date) => (
+                <button
+                  key={date}
+                  type="button"
+                  title="Already missed: record the make-up class"
+                  onClick={() => setFromDate(date)}
+                  className={cn("rounded-lg border border-dashed px-3 py-1.5 text-sm font-bold", fromDate === date ? "border-brand bg-brand text-white" : "border-slate-300 text-slate-500")}
+                >
+                  {shortDate(date)} <span className="text-[11px] font-semibold opacity-80">(missed)</span>
+                </button>
+              ))}
               {dates.map((date) => (
                 <button
                   key={date}
@@ -309,39 +334,11 @@ function MoveDrawer({ today, onClose, onDone }: { today: string; onClose: () => 
           )}
           {(type === "permanent" || fromDate) && (
             <div className="space-y-1">
-              <div className="text-xs font-bold text-slate-600">{type === "week" ? "Class that week instead" : "New class time"}</div>
+              <div className="text-xs font-bold text-slate-600">{type === "week" ? "Class instead (that week, the week before or after)" : "New class time"}</div>
               {!options ? (
                 <div className="text-sm text-slate-500">Checking seats...</div>
               ) : (
-                <div className="grid gap-1.5 sm:grid-cols-2">
-                  {options.map((option) => {
-                    const blocked = option.free < 1 || option.past;
-                    return (
-                      <button
-                        key={option.slotId}
-                        type="button"
-                        disabled={blocked}
-                        onClick={() => setToSlot(option.slotId)}
-                        className={cn(
-                          "flex items-center justify-between gap-2 rounded-lg border px-3 py-2 text-left text-sm",
-                          toSlot === option.slotId ? "border-brand bg-brand-50" : "border-slate-200",
-                          blocked && "cursor-not-allowed opacity-50"
-                        )}
-                      >
-                        <span>
-                          <span className="font-semibold">{option.label}</span>
-                          {option.date && <span className="block text-xs text-slate-500">{shortDate(option.date)}</span>}
-                        </span>
-                        <span className="flex items-center gap-1.5">
-                          {option.mode === "online" && <ModeBadge mode="online" />}
-                          <span className={cn("text-xs font-bold", option.past ? "text-slate-400" : option.free ? "text-emerald-700" : "text-red-700")}>
-                            {option.past ? "Over" : option.holiday ? "Closed" : option.free ? `${option.free} free` : "Full"}
-                          </span>
-                        </span>
-                      </button>
-                    );
-                  })}
-                </div>
+                <MoveOptions options={options} selected={toSlot ? moveKey({ slotId: toSlot, date: toDate }) : ""} onPick={(option) => { setToSlot(option.slotId); setToDate(option.date); }} />
               )}
             </div>
           )}

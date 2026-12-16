@@ -281,6 +281,7 @@ const BranchAdmissionSchema = new Schema(
       dateOfBirth: String, // "YYYY-MM-DD"
       slots: [{ type: Schema.Types.ObjectId, ref: "BranchSlot" }],
       monthlyFee: { type: Number, default: 0 }, // paise
+      feeStartMonth: String, // "YYYY-MM": the first month billed; empty = the month of approval
       note: String,
     },
     // What the family sent back.
@@ -733,6 +734,8 @@ const BranchCreditEntrySchema = new Schema(
   { timestamps: true }
 );
 BranchCreditEntrySchema.index({ student: 1, createdAt: -1 });
+// The branch-wide credit log on /bowbazar/one-to-one reads a month at a time.
+BranchCreditEntrySchema.index({ branch: 1, createdAt: -1 });
 
 export type BranchSlotDoc = InferSchemaType<typeof BranchSlotSchema> & { _id: any };
 export type BranchStudentDoc = InferSchemaType<typeof BranchStudentSchema> & { _id: any };

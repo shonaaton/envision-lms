@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
-import { FileSpreadsheet, FileText, History, IndianRupee, KeyRound, Loader2, MessageCircle, Pencil, Phone, Plus, Search, Send, UserCheck, Users, UserX } from "lucide-react";
+import { Coins, FileSpreadsheet, FileText, History, IndianRupee, KeyRound, Loader2, MessageCircle, Pencil, Phone, Plus, Search, Send, UserCheck, Users, UserX } from "lucide-react";
 import { toast } from "sonner";
 import { FEE_PLANS, FEE_PLAN_LABEL, monthLabel } from "@/lib/branch/rules";
 import { cn } from "@/lib/utils";
@@ -10,6 +10,8 @@ import { Badge, BranchHeader, CredentialsNote, Drawer, EmptyState, Field, Modal,
 import type { Slot } from "./SlotsClient";
 import { ClassLogList, HomeworkLogList, type ClassLogEntry, type ClassLogHomework } from "./ClassLog";
 import { CourseProgress, type CourseProgressData } from "./CourseProgress";
+import { CreditHistoryDrawer } from "./OneToOneClient";
+import { creditsLabel, creditTone } from "@/lib/branch/privateClassRules";
 
 import { topicsUpTo, type BranchCourse } from "@/lib/branch/courseRules";
 
@@ -37,6 +39,7 @@ type Student = {
   slots: { id: string; label: string; mode: string }[];
   pendingAmount: number;
   pendingMonths: string[];
+  credits: number;
   admissionId: string;
   welcomeSentAt: string | null;
   discount: { kind: "percent" | "flat"; value: number; reason: string } | null;
@@ -63,6 +66,9 @@ export default function StudentsClient({ can, initialFilter = "", startNew = fal
   const [editing, setEditing] = useState<Partial<Student> | null>(null);
   const [leaving, setLeaving] = useState<Student | null>(null);
   const [history, setHistory] = useState<Student | null>(null);
+  const [creditsFor, setCreditsFor] = useState<Student | null>(null);
+  // The credit history API needs the register ("attendance") capability.
+  const seesCredits = can.includes("attendance");
   const [credentials, setCredentials] = useState<(Credentials & { name: string }) | null>(null);
   const [courses, setCourses] = useState<BranchCourse[]>([]);
   const [courseFilter, setCourseFilter] = useState("");
@@ -469,6 +475,7 @@ export default function StudentsClient({ can, initialFilter = "", startNew = fal
                   </div>
                   <div className="flex flex-wrap gap-1">
                     {student.status === "inactive" && <Badge tone="muted">Inactive</Badge>}
+                    {student.credits !== 0 && <Badge tone={creditTone(student.credits)}>1-to-1: {creditsLabel(student.credits)}</Badge>}
                     {seesFees &&
                       student.status === "active" &&
                       (student.pendingAmount > 0 ? (
@@ -543,6 +550,11 @@ export default function StudentsClient({ can, initialFilter = "", startNew = fal
                   <button type="button" className="btn-outline h-9 px-3 text-xs" onClick={() => setHistory(student)}>
                     <History size={14} /> Classes
                   </button>
+                  {seesCredits && (
+                    <button type="button" className="btn-outline h-9 px-3 text-xs" onClick={() => setCreditsFor(student)}>
+                      <Coins size={14} /> Credits
+                    </button>
+                  )}
                   {canEdit && (
                     <>
                       <button type="button" className="btn-outline h-9 px-3 text-xs" onClick={() => setEditing(student)}>
@@ -587,6 +599,7 @@ export default function StudentsClient({ can, initialFilter = "", startNew = fal
         />
       )}
       {leaving && <LeaveDrawer student={leaving} onClose={() => setLeaving(null)} onDone={() => { setLeaving(null); void load(); }} />}
+      {creditsFor && <CreditHistoryDrawer studentId={creditsFor.id} onClose={() => setCreditsFor(null)} />}
       {history && <HistoryDrawer student={history} canEdit={canEdit} onClose={() => setHistory(null)} onChanged={() => void load()} />}
     </div>
   );

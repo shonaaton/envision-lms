@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { sameWeekDate, seatsTakenOn, slotsAfterChange, weekMoveProblem, weekStart } from "@/lib/branch/changeRules";
+import { moveDates, sameWeekDate, seatsTakenOn, slotsAfterChange, weekMoveProblem, weeksBetween, weekStart } from "@/lib/branch/changeRules";
 
 describe("weeks", () => {
   it("starts the centre's week on Monday and ends it on Sunday", () => {
@@ -13,6 +13,25 @@ describe("weeks", () => {
     expect(sameWeekDate("2026-10-28", 0)).toBe("2026-11-01"); // Wed -> that Sunday
     expect(sameWeekDate("2026-11-01", 2)).toBe("2026-10-27"); // Sun -> the Tuesday before
     expect(sameWeekDate("2026-12-30", 4)).toBe("2026-12-31"); // across the year end
+  });
+});
+
+describe("week before and week after", () => {
+  it("offers the slot's day in the week before, the same week and the week after", () => {
+    // Missing Wed 28 Oct: Saturdays 24 Oct, 31 Oct and 7 Nov.
+    expect(moveDates("2026-10-28", 6)).toEqual([
+      { date: "2026-10-24", week: -1 },
+      { date: "2026-10-31", week: 0 },
+      { date: "2026-11-07", week: 1 },
+    ]);
+    expect(moveDates("2026-12-30", 4).map((choice) => choice.date)).toEqual(["2026-12-24", "2026-12-31", "2027-01-07"]);
+  });
+
+  it("counts whole weeks between two dates", () => {
+    expect(weeksBetween("2026-10-28", "2026-11-01")).toBe(0); // same week, Sunday
+    expect(weeksBetween("2026-10-28", "2026-11-02")).toBe(1); // next Monday
+    expect(weeksBetween("2026-10-28", "2026-10-25")).toBe(-1); // Sunday before
+    expect(weeksBetween("2026-10-28", "2026-11-09")).toBe(2);
   });
 });
 
@@ -37,6 +56,23 @@ describe("weekMoveProblem", () => {
 
   it("allows a move later in the same week", () => {
     expect(weekMoveProblem(ok)).toBe("");
+  });
+
+  it("allows the week before and the week after, but no further", () => {
+    const early = { ...ok, today: "2026-10-20", toDay: 6 };
+    expect(weekMoveProblem({ ...early, toDate: "2026-10-24" })).toBe(""); // Saturday before
+    expect(weekMoveProblem({ ...early, toDate: "2026-11-07" })).toBe(""); // Saturday after
+    expect(weekMoveProblem({ ...early, toDate: "2026-11-14" })).toMatch(/week before or the week after/);
+    expect(weekMoveProblem({ ...early, toDate: "2026-10-17" })).toMatch(/week before or the week after/);
+    expect(weekMoveProblem({ ...early, toDate: "2026-11-06" })).toMatch(/other class meets/);
+  });
+
+  it("lets staff record a make-up for a class already missed, but not into the past", () => {
+    // Missed Wed 28 Oct; today is Mon 2 Nov; make up Sat 7 Nov (the week after).
+    const missed = { ...ok, today: "2026-11-02", toDate: "2026-11-07", toDay: 6 };
+    expect(weekMoveProblem(missed)).toMatch(/already happened/);
+    expect(weekMoveProblem({ ...missed, missedMayBePast: true })).toBe("");
+    expect(weekMoveProblem({ ...missed, missedMayBePast: true, toDate: "2026-10-31" })).toMatch(/later one/);
   });
 
   it("names what is wrong", () => {

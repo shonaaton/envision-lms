@@ -1,9 +1,26 @@
 import { NextResponse } from "next/server";
 import { branchErrorResponse, forbidden, requireBranchAccess } from "@/lib/branch/http";
-import { adjustCredits, savePacks, sellPack } from "@/lib/branch/privateClasses";
+import { adjustCredits, creditLog, savePacks, sellPack } from "@/lib/branch/privateClasses";
 import { deliverReceipt } from "@/lib/branch/receipts";
 
 export const dynamic = "force-dynamic";
+
+/** The branch-wide credit log for a month: ?month=YYYY-MM&kind=&student=. Same access as one student's history. */
+export async function GET(req: Request) {
+  const access = await requireBranchAccess("attendance");
+  if (!access) return forbidden();
+  try {
+    const url = new URL(req.url);
+    const log = await creditLog(access.branch, {
+      month: url.searchParams.get("month"),
+      kind: url.searchParams.get("kind"),
+      student: url.searchParams.get("student"),
+    });
+    return NextResponse.json(log);
+  } catch (error) {
+    return branchErrorResponse(error);
+  }
+}
 
 /** Selling packs, adjusting credits by hand and setting the packs on offer: all need "fees". */
 export async function POST(req: Request) {

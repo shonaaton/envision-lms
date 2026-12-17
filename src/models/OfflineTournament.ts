@@ -99,6 +99,13 @@ const OfflineTournamentRegistrationSchema = new Schema(
     paymentCheckedByName: { type: String, default: "" },
     paymentCheckedAt: { type: Date, default: null },
     adminNote: { type: String, default: "" },
+    // Written by staff when rejecting a payment; emailed to the player and the organisers.
+    paymentRejectReason: { type: String, default: "" },
+    // A private link (sha256 of the token) for the player to fix the form after a rejection.
+    editTokenHash: { type: String, default: "", index: true },
+    editTokenExpiresAt: { type: Date, default: null },
+    resubmittedAt: { type: Date, default: null },
+    resubmitCount: { type: Number, default: 0 },
     cancelledAt: { type: Date, default: null },
     cancelledByName: { type: String, default: "" },
     messages: {

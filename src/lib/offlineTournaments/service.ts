@@ -1,5 +1,6 @@
 import "server-only";
 
+import { createHash, randomBytes } from "crypto";
 import { Types } from "mongoose";
 import { dbConnect } from "@/lib/db";
 import { resolvePublicAppUrl } from "@/lib/appUrl";
@@ -114,6 +115,9 @@ export function shapeRegistration(row: any) {
     paymentStatus: (row.paymentStatus || "pending") as "pending" | "verified" | "rejected" | "not_needed",
     paymentCheckedByName: str(row.paymentCheckedByName),
     adminNote: str(row.adminNote),
+    paymentRejectReason: str(row.paymentRejectReason),
+    resubmittedAt: row.resubmittedAt ? new Date(row.resubmittedAt).toISOString() : "",
+    resubmitCount: Number(row.resubmitCount || 0),
     cancelledByName: str(row.cancelledByName),
     messages: {
       participantEmail: Boolean(row.messages?.participantEmail),
@@ -275,12 +279,14 @@ export async function registerPlayer(input: {
   }
 }
 
-export async function setPaymentStatus(registrationId: string, status: "pending" | "verified" | "rejected", actor: Actor) {
+export async function setPaymentStatus(registrationId: string, status: "pending" | "verified" | "rejected", actor: Actor, reason = "") {
   if (!Types.ObjectId.isValid(registrationId)) throw new Error("Registration not found.");
+  const rejectReason = status === "rejected" ? reason.trim().slice(0, 1000) : "";
+  if (status === "rejected" && rejectReason.length < 3) throw new Error("Please write why the payment is rejected. The player sees it.");
   await dbConnect();
   const row = await OfflineTournamentRegistration.findByIdAndUpdate(
     registrationId,
-    { $set: { paymentStatus: status, paymentCheckedByName: status === "pending" ? "" : actor.name, paymentCheckedAt: status === "pending" ? null : new Date() } },
+    { $set: { paymentStatus: status, paymentRejectReason: rejectReason, paymentCheckedByName: status === "pending" ? "" : actor.name, paymentCheckedAt: status === "pending" ? null : new Date() } },
     { new: true }
   ).lean();
   if (!row) throw new Error("Registration not found.");
@@ -337,6 +343,90 @@ export async function deleteRegistration(registrationId: string) {
   const { removeScreenshot } = await import("@/lib/offlineTournaments/screenshotFiles");
   await removeScreenshot(row.screenshot?.storedName);
   return { id: registrationId, regNo: Number(row.regNo || 0), name: str(row.name) };
+}
+
+const hashToken = (token: string) => createHash("sha256").update(token).digest("hex");
+
+/**
+ * A fresh private link for the player to edit the form and send it again
+ * after a rejection. Each new link replaces the last; it works until the end
+ * of the event day and only while the payment stands rejected.
+ */
+export async function createEditLink(registrationId: string, eventDate: string) {
+  const token = randomBytes(24).toString("hex");
+  const expires = new Date(`${eventDate}T23:59:59+05:30`);
+  await dbConnect();
+  await OfflineTournamentRegistration.updateOne(
+    { _id: registrationId },
+    { $set: { editTokenHash: hashToken(token), editTokenExpiresAt: Number.isNaN(expires.getTime()) ? new Date(Date.now() + 14 * 86_400_000) : expires } }
+  );
+  return `${publicBaseUrl()}/offline-tournaments/fix/${token}`;
+}
+
+export class EditLinkError extends Error {}
+
+async function findByEditToken(token: string) {
+  if (!/^[a-f0-9]{48}$/.test(String(token || ""))) return null;
+  await dbConnect();
+  return (await OfflineTournamentRegistration.findOne({
+    editTokenHash: hashToken(token),
+    status: "registered",
+    paymentStatus: "rejected",
+    editTokenExpiresAt: { $gt: new Date() },
+  }).lean()) as any;
+}
+
+/** What the fix-my-form page shows: the event and the player's saved answers. */
+export async function getRegistrationForEdit(token: string) {
+  const row = await findByEditToken(token);
+  if (!row) return null;
+  const event = await getTournamentForAdmin(String(row.tournament));
+  if (!event) return null;
+  return { event, registration: shapeRegistration(row) };
+}
+
+/** The player sent the form again: their answers are replaced and the payment goes back to "to check". */
+export async function resubmitRegistration(input: { token: string; values: RegistrationValues; screenshot: StoredScreenshot | null; ip: string; userAgent: string }) {
+  const row = await findByEditToken(input.token);
+  if (!row) throw new EditLinkError("This link has expired or was already used. Please contact the organisers.");
+  const others = { tournament: row.tournament, status: "registered", _id: { $ne: row._id } };
+  const sameNameAndPhone = await OfflineTournamentRegistration.exists({
+    ...others,
+    countryCode: input.values.countryCode,
+    phone: input.values.phone,
+    name: new RegExp(`^${input.values.name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}$`, "i"),
+  });
+  if (sameNameAndPhone) throw new DuplicateRegistrationError("Another registration already has this name and WhatsApp number.");
+  if (input.values.fideId && (await OfflineTournamentRegistration.exists({ ...others, fideId: input.values.fideId }))) {
+    throw new DuplicateRegistrationError("A player with this FIDE ID is already registered. Please check the FIDE ID, or contact the organisers.");
+  }
+  const updated: any = await OfflineTournamentRegistration.findOneAndUpdate(
+    { _id: row._id, editTokenHash: row.editTokenHash },
+    {
+      $set: {
+        ...input.values,
+        ...(input.screenshot ? { screenshot: input.screenshot } : {}),
+        paymentStatus: "pending",
+        paymentCheckedByName: "",
+        paymentCheckedAt: null,
+        editTokenHash: "",
+        editTokenExpiresAt: null,
+        resubmittedAt: new Date(),
+        ip: input.ip,
+        userAgent: input.userAgent.slice(0, 300),
+      },
+      $inc: { resubmitCount: 1 },
+    },
+    { new: true }
+  ).lean();
+  if (!updated) throw new EditLinkError("This link was just used. Please contact the organisers.");
+  // The old screenshot goes once the new one is saved.
+  if (input.screenshot && row.screenshot?.storedName && row.screenshot.storedName !== input.screenshot.storedName) {
+    const { removeScreenshot } = await import("@/lib/offlineTournaments/screenshotFiles");
+    await removeScreenshot(row.screenshot.storedName).catch(() => undefined);
+  }
+  const event = await getTournamentForAdmin(String(updated.tournament));
+  return { event, registration: shapeRegistration(updated) };
 }
 
 export async function getRegistrationScreenshot(registrationId: string) {

@@ -141,7 +141,9 @@ async function sendEmailToWebhook(input: AutomationEmailInput, webhook?: string,
   // login address (lib/branch/service.ts). It can never be delivered.
   if (/\.invalid$/i.test(String(input.to).trim())) return { ok: false, delivered: false, skipped: true };
   const action = normalizeAction(input);
-  const message = stripActionUrlLines(input.message, action.actionUrl);
+  // n8n's Prepare Email refuses an empty message, so a text that was only a
+  // link line falls back to the subject.
+  const message = stripActionUrlLines(input.message, action.actionUrl) || input.subject;
   if (dedupe) {
     // Claimed on the rendered message, so only a byte-identical repeat inside
     // the window is stopped - see `claimEmailDispatch`.

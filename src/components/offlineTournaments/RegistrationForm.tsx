@@ -23,7 +23,23 @@ type Values = {
   website: string;
 };
 
-type Done = { regNo: number; name: string; email: string; whatsappGroupLink: string; whatsappSent: boolean; emailSent: boolean };
+type Done = { regNo: number; name: string; email: string; whatsappGroupLink: string; whatsappSent: boolean; emailSent: boolean; confirmed?: boolean };
+
+/** Fixing a rejected registration from the private link in the rejection email. */
+export type EditRegistration = {
+  token: string;
+  regNo: number;
+  rejectReason: string;
+  hasScreenshot: boolean;
+  values: Omit<Values, "website">;
+  answers: { id: string; type: string; answer: string }[];
+};
+
+function startingAnswers(edit?: EditRegistration) {
+  const out: Record<string, string | string[]> = {};
+  for (const item of edit?.answers || []) out[item.id] = item.type === "checkboxes" ? item.answer.split(", ").filter(Boolean) : item.answer;
+  return out;
+}
 
 const inputClass = "w-full rounded-xl border border-brand/15 bg-white px-3.5 py-2.5 text-[15px] text-brand-900 outline-none transition focus:border-brand focus:ring-2 focus:ring-brand/15";
 
@@ -106,9 +122,11 @@ function QuestionField({ question, value, onChange, error }: { question: CustomQ
   );
 }
 
-export default function RegistrationForm({ event, upiUri, qrSvg }: { event: PublicOfflineTournament; upiUri: string; qrSvg: string }) {
-  const [values, setValues] = useState<Values>({ name: "", countryCode: "+91", phone: "", email: "", dob: "", category: "", fideId: "", fideRating: "", lunch: "", branch: "", website: "" });
-  const [answers, setAnswers] = useState<Record<string, string | string[]>>({});
+export default function RegistrationForm({ event, upiUri, qrSvg, edit }: { event: PublicOfflineTournament; upiUri: string; qrSvg: string; edit?: EditRegistration }) {
+  const [values, setValues] = useState<Values>(
+    edit ? { ...edit.values, website: "" } : { name: "", countryCode: "+91", phone: "", email: "", dob: "", category: "", fideId: "", fideRating: "", lunch: "", branch: "", website: "" }
+  );
+  const [answers, setAnswers] = useState<Record<string, string | string[]>>(() => startingAnswers(edit));
   const [file, setFile] = useState<File | null>(null);
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [formError, setFormError] = useState("");
@@ -155,13 +173,15 @@ export default function RegistrationForm({ event, upiUri, qrSvg }: { event: Publ
     setErrors((current) => ({ ...current, [key]: "" }));
   };
   const fee = event.entryFee;
-  const screenshotRequired = fee > 0 && event.screenshotMode === "required";
+  // When fixing a form, the screenshot already sent counts unless a new one is chosen.
+  const screenshotRequired = fee > 0 && event.screenshotMode === "required" && !edit?.hasScreenshot;
   const setAnswer = (id: string, value: string | string[]) => {
     setAnswers((current) => ({ ...current, [id]: value }));
     setErrors((current) => ({ ...current, [`q_${id}`]: "" }));
   };
 
-  if (event.state !== "open") {
+  // A rejected player keeps their seat, so their fix link works even when the event is full.
+  if (!edit && event.state !== "open") {
     return (
       <div className="rounded-2xl border border-brand/10 bg-[#fbf8fc] p-6">
         <h2 className="text-lg font-black">{event.state === "full" ? "All seats are filled" : "Registration is closed"}</h2>
@@ -175,16 +195,37 @@ export default function RegistrationForm({ event, upiUri, qrSvg }: { event: Publ
     );
   }
 
-  if (done) {
+  if (done && edit) {
     return (
       <div className="rounded-2xl border border-emerald-200 bg-emerald-50 p-6 text-center">
         <CheckCircle2 className="mx-auto text-emerald-600" size={44} />
-        <h2 className="mt-2 text-xl font-black text-brand-900">You&apos;re registered!</h2>
+        <h2 className="mt-2 text-xl font-black text-brand-900">Thank you, your form has been sent again</h2>
+        <p className="mt-1 text-sm text-brand-900/75">Registration</p>
+        <p className="mt-1 text-4xl font-black text-brand">#{done.regNo}</p>
+        <p className="mt-3 text-sm leading-6 text-brand-900/75">
+          The organisers will check it again. You will get your confirmation email, with the tournament WhatsApp group link, once your payment is verified.
+        </p>
+      </div>
+    );
+  }
+
+  if (done) {
+    const confirmed = done.confirmed !== false;
+    return (
+      <div className="rounded-2xl border border-emerald-200 bg-emerald-50 p-6 text-center">
+        <CheckCircle2 className="mx-auto text-emerald-600" size={44} />
+        <h2 className="mt-2 text-xl font-black text-brand-900">{confirmed ? "You're registered!" : "Registration received!"}</h2>
         <p className="mt-1 text-sm text-brand-900/75">{done.name}, your registration number is</p>
         <p className="mt-1 text-4xl font-black text-brand">#{done.regNo}</p>
         <p className="mt-3 text-sm leading-6 text-brand-900/75">
-          {!done.email ? <>Your confirmation will come on WhatsApp. </> : done.emailSent ? <>A confirmation has been emailed to <b>{done.email}</b>. </> : <>A confirmation email is on its way to <b>{done.email}</b>. </>}
-          {fee > 0 ? (file ? "Our team will check your payment screenshot." : "Please pay the entry fee as the organisers have told you.") : ""}
+          {confirmed ? (
+            !done.email ? <>Your confirmation will come on WhatsApp. </> : done.emailSent ? <>A confirmation has been emailed to <b>{done.email}</b>. </> : <>A confirmation email is on its way to <b>{done.email}</b>. </>
+          ) : (
+            <>
+              {done.email ? <>We have emailed <b>{done.email}</b> that your form was received. </> : null}
+              {file ? "The organisers will check your payment" : "Please pay the entry fee as the organisers have told you"}. Once it is verified, you will get your confirmation{done.email ? " email" : ""} with the tournament WhatsApp group link.
+            </>
+          )}
         </p>
         {done.whatsappGroupLink ? (
           <a href={done.whatsappGroupLink} target="_blank" rel="noreferrer" className="mt-5 inline-flex h-12 items-center justify-center gap-2 rounded-xl bg-[#1f8f4e] px-6 font-black text-white hover:bg-[#187a42]">
@@ -224,9 +265,9 @@ export default function RegistrationForm({ event, upiUri, qrSvg }: { event: Publ
     setSending(true);
     try {
       const body = new FormData();
-      body.set("payload", JSON.stringify({ ...values, answers, slug: event.slug }));
+      body.set("payload", JSON.stringify({ ...values, answers, slug: event.slug, ...(edit ? { token: edit.token } : {}) }));
       if (file) body.set("screenshot", file);
-      const response = await fetch("/api/public/offline-tournaments/register", { method: "POST", body });
+      const response = await fetch(edit ? "/api/public/offline-tournaments/resubmit" : "/api/public/offline-tournaments/register", { method: "POST", body });
       const payload = await response.json().catch(() => ({}));
       if (!response.ok) {
         if (payload?.field) setErrors({ [payload.field]: payload.error });
@@ -244,10 +285,25 @@ export default function RegistrationForm({ event, upiUri, qrSvg }: { event: Publ
 
   return (
     <form onSubmit={submit} noValidate className="space-y-5 rounded-2xl border border-brand/10 bg-white p-5 shadow-[0_18px_50px_-30px_rgba(90,19,114,0.45)] sm:p-6">
-      <div>
-        <h2 className="text-xl font-black">Register</h2>
-        <p className={`mt-0.5 text-sm font-bold ${event.seatsLeft <= 5 ? "text-rose-700" : "text-brand"}`}>{event.seatsLeft} of {event.seats} slots left</p>
-      </div>
+      {edit ? (
+        <div className="space-y-3">
+          <div>
+            <h2 className="text-xl font-black">Fix your registration #{edit.regNo}</h2>
+            <p className="mt-0.5 text-sm text-brand-900/70">Correct anything needed, upload a new payment screenshot if you paid again, and send the form.</p>
+          </div>
+          {edit.rejectReason ? (
+            <div className="rounded-xl border border-rose-200 border-l-4 border-l-rose-600 bg-rose-50 px-4 py-3 text-sm">
+              <p className="text-xs font-black uppercase tracking-wide text-rose-700">Why the payment was not accepted</p>
+              <p className="mt-1 whitespace-pre-line text-brand-900">{edit.rejectReason}</p>
+            </div>
+          ) : null}
+        </div>
+      ) : (
+        <div>
+          <h2 className="text-xl font-black">Register</h2>
+          <p className={`mt-0.5 text-sm font-bold ${event.seatsLeft <= 5 ? "text-rose-700" : "text-brand"}`}>{event.seatsLeft} of {event.seats} slots left</p>
+        </div>
+      )}
 
       {fee > 0 ? (
         <div className="space-y-3 rounded-2xl border-2 border-brand/20 bg-[#fbf8fc] p-4">
@@ -385,7 +441,7 @@ export default function RegistrationForm({ event, upiUri, qrSvg }: { event: Publ
       ))}
       {fee > 0 ? (
         <div data-field="screenshot">
-          <Label text="Payment screenshot (up to 3 MB)" required={screenshotRequired} error={errors.screenshot}>
+          <Label text={edit?.hasScreenshot ? "New payment screenshot (up to 3 MB)" : "Payment screenshot (up to 3 MB)"} required={screenshotRequired} error={errors.screenshot}>
             <input
               ref={fileRef}
               type="file"
@@ -400,6 +456,7 @@ export default function RegistrationForm({ event, upiUri, qrSvg }: { event: Publ
             <button type="button" onClick={() => fileRef.current?.click()} className={`flex w-full items-center justify-center gap-2 rounded-xl border-2 border-dashed px-4 py-4 text-sm font-bold ${file ? "border-emerald-300 bg-emerald-50 text-emerald-800" : "border-brand/25 text-brand hover:bg-brand/5"}`}>
               <Upload size={17} /> {file ? `${file.name} (${(file.size / 1024 / 1024).toFixed(1)} MB) · change` : "Upload screenshot (JPG, PNG or PDF)"}
             </button>
+            {edit?.hasScreenshot && !file ? <p className="mt-1 text-xs text-brand-900/60">Leave this empty to keep the screenshot you sent before.</p> : null}
           </Label>
         </div>
       ) : null}
@@ -407,9 +464,11 @@ export default function RegistrationForm({ event, upiUri, qrSvg }: { event: Publ
       {formError ? <p className="rounded-xl bg-rose-50 px-3.5 py-2.5 text-sm font-bold text-rose-700">{formError}</p> : null}
 
       <button type="submit" disabled={sending} className="btn-primary flex h-12 w-full items-center justify-center text-base disabled:opacity-60">
-        {sending ? "Registering…" : "Register"}
+        {sending ? "Sending…" : edit ? "Send my form again" : "Register"}
       </button>
-      <p className="text-center text-xs text-brand-900/55">You will get a confirmation by email and WhatsApp.</p>
+      <p className="text-center text-xs text-brand-900/55">
+        {fee > 0 ? "You will get your confirmation by email and WhatsApp once the organisers verify your payment." : "You will get a confirmation by email and WhatsApp."}
+      </p>
     </form>
   );
 }

@@ -2,7 +2,7 @@
 
 import { useMemo, useState } from "react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { toast } from "sonner";
 import {
   ArrowLeft,
@@ -44,6 +44,19 @@ const PAYMENT: Record<string, { label: string; className: string }> = {
 
 type Can = Record<string, boolean>;
 
+/** What a verify / reject / resend actually sent, for the toast. */
+function sentSummary(result: any) {
+  if (!result) return "";
+  const parts = [
+    result.noEmail ? "player has no email" : result.participantEmail ? "player emailed" : "player email NOT delivered",
+    result.participantWhatsApp ? "WhatsApp sent" : "",
+    typeof result.adminEmails === "number" ? `${result.adminEmails} organiser cop${result.adminEmails === 1 ? "y" : "ies"}` : "",
+  ].filter(Boolean);
+  return parts.join(" · ");
+}
+
+type Dialog = { kind: "reject" | "resend"; row: OfflineRegistrationView } | null;
+
 export default function ParticipantsClient({
   tournament,
   initialRegistrations,
@@ -58,7 +71,10 @@ export default function ParticipantsClient({
   const router = useRouter();
   const [rows, setRows] = useState(initialRegistrations);
   const [query, setQuery] = useState("");
-  const [show, setShow] = useState<"registered" | "cancelled" | "pending" | "duplicates">("registered");
+  const searchParams = useSearchParams();
+  const [show, setShow] = useState<"registered" | "cancelled" | "pending" | "duplicates">(searchParams?.get("show") === "pending" ? "pending" : "registered");
+  const [dialog, setDialog] = useState<Dialog>(null);
+  const [dialogText, setDialogText] = useState("");
   const [busy, setBusy] = useState("");
   const [copied, setCopied] = useState(false);
 
@@ -107,16 +123,31 @@ export default function ParticipantsClient({
       const payload = await response.json().catch(() => ({}));
       if (!response.ok) throw new Error(payload?.error || "Could not do that.");
       setRows((current) => current.map((item) => (item.id === row.id ? payload.registration : item)));
-      if (body.action === "resend") {
-        const sent = [payload.result?.participantEmail ? "email" : "", payload.result?.participantWhatsApp ? "WhatsApp" : ""].filter(Boolean);
-        toast.success(sent.length ? `Sent again by ${sent.join(" + ")}.` : "Nothing was delivered (WhatsApp template may still be off).");
-      } else toast.success(success);
+      const sent = sentSummary(payload.result);
+      toast.success([success, sent].filter(Boolean).join(" "));
+      return true;
     } catch (error) {
       toast.error(error instanceof Error ? error.message : "Could not do that.");
+      return false;
     } finally {
       setBusy("");
     }
   }
+
+  async function submitDialog() {
+    if (!dialog) return;
+    const text = dialogText.trim();
+    if (dialog.kind === "reject" && text.length < 3) return toast.error("Please write the reason. The player sees it.");
+    const ok =
+      dialog.kind === "reject"
+        ? await act(dialog.row, { action: "payment", status: "rejected", reason: text }, "Payment rejected.")
+        : await act(dialog.row, { action: "resend", note: text }, "Sent again.");
+    if (ok) {
+      setDialog(null);
+      setDialogText("");
+    }
+  }
+
 
   async function copyLink() {
     try {
@@ -285,6 +316,14 @@ export default function ParticipantsClient({
                       <span className="inline-flex items-center gap-1"><MessageCircle size={12} /> {row.messages.participantWhatsApp ? "WhatsApp sent" : "WhatsApp not sent"}</span>
                       {row.paymentCheckedByName ? <span>Payment checked by {row.paymentCheckedByName}</span> : null}
                     </p>
+                    {row.paymentStatus === "rejected" && row.paymentRejectReason ? (
+                      <p className="mt-2 rounded-lg bg-rose-50 px-3 py-1.5 text-sm text-rose-900">
+                        <b>Rejected{row.paymentCheckedByName ? ` by ${row.paymentCheckedByName}` : ""}:</b> {row.paymentRejectReason} <span className="text-rose-700/70">· the player was emailed a link to fix the form</span>
+                      </p>
+                    ) : null}
+                    {row.resubmittedAt && row.paymentStatus === "pending" ? (
+                      <p className="mt-2 rounded-lg bg-sky-50 px-3 py-1.5 text-sm text-sky-900">Form sent again by the player on {new Date(row.resubmittedAt).toLocaleString("en-IN", { day: "numeric", month: "short", hour: "numeric", minute: "2-digit" })}: please check again.</p>
+                    ) : null}
                     {row.adminNote ? <p className="mt-2 rounded-lg bg-amber-50 px-3 py-1.5 text-sm text-amber-900">Note: {row.adminNote}</p> : null}
                   </div>
 
@@ -297,12 +336,17 @@ export default function ParticipantsClient({
                     {can.approve && row.status === "registered" && tournament.entryFee > 0 ? (
                       <>
                         {row.paymentStatus !== "verified" ? (
-                          <button type="button" disabled={isBusy} onClick={() => act(row, { action: "payment", status: "verified" }, "Payment marked verified.")} className="inline-flex items-center gap-1 rounded-lg bg-emerald-600 px-3 py-2 text-sm font-bold text-white hover:bg-emerald-700 disabled:opacity-50">
+                          <button type="button" disabled={isBusy} onClick={() => {
+                            if (window.confirm(`Verify #${row.regNo} ${row.name}'s payment? They get their confirmation email${row.email ? "" : " (no email on file)"} and WhatsApp now.`)) void act(row, { action: "payment", status: "verified" }, "Verified and confirmed.");
+                          }} className="inline-flex items-center gap-1 rounded-lg bg-emerald-600 px-3 py-2 text-sm font-bold text-white hover:bg-emerald-700 disabled:opacity-50">
                             <CheckCircle2 size={15} /> Verify
                           </button>
                         ) : null}
                         {row.paymentStatus !== "rejected" ? (
-                          <button type="button" disabled={isBusy} onClick={() => act(row, { action: "payment", status: "rejected" }, "Payment marked rejected.")} className="inline-flex items-center gap-1 rounded-lg border border-rose-200 px-3 py-2 text-sm font-bold text-rose-700 hover:bg-rose-50 disabled:opacity-50">
+                          <button type="button" disabled={isBusy} onClick={() => {
+                            setDialogText("");
+                            setDialog({ kind: "reject", row });
+                          }} className="inline-flex items-center gap-1 rounded-lg border border-rose-200 px-3 py-2 text-sm font-bold text-rose-700 hover:bg-rose-50 disabled:opacity-50">
                             <XCircle size={15} /> Reject
                           </button>
                         ) : null}
@@ -310,7 +354,10 @@ export default function ParticipantsClient({
                     ) : null}
                     {can.edit && row.status === "registered" ? (
                       <>
-                        <button type="button" disabled={isBusy} title="Send the confirmation email and WhatsApp again" onClick={() => act(row, { action: "resend" }, "")} className="btn-ghost inline-flex items-center gap-1 text-sm disabled:opacity-50">
+                        <button type="button" disabled={isBusy} title="Send the player's email again, with a note" onClick={() => {
+                            setDialogText("");
+                            setDialog({ kind: "resend", row });
+                          }} className="btn-ghost inline-flex items-center gap-1 text-sm disabled:opacity-50">
                           <Send size={15} /> Resend
                         </button>
                         <button
@@ -356,6 +403,44 @@ export default function ParticipantsClient({
           })}
         </div>
       )}
+      {dialog ? (
+        <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/40 p-0 sm:items-center sm:p-4" onClick={() => !busy && setDialog(null)}>
+          <div className="w-full max-w-lg rounded-t-2xl bg-white p-5 shadow-xl sm:rounded-2xl" onClick={(e) => e.stopPropagation()}>
+            <h3 className="text-lg font-black text-brand-900">
+              {dialog.kind === "reject" ? `Reject #${dialog.row.regNo} ${dialog.row.name}'s payment` : `Send #${dialog.row.regNo} ${dialog.row.name}'s email again`}
+            </h3>
+            <p className="mt-1 text-sm text-slate-600">
+              {dialog.kind === "reject"
+                ? "Write why. The player gets it by email with a private link to fix the form and send a new screenshot. The organisers get a copy."
+                : dialog.row.paymentStatus === "rejected"
+                  ? "The player gets the rejection email again with a fresh fix-my-form link. Your note goes at the top; the organisers get a copy."
+                  : dialog.row.paymentStatus === "pending"
+                    ? "The player gets the \"registration received\" email again (they are confirmed only after you verify). Your note goes at the top; the organisers get a copy."
+                    : "The player gets the confirmation email and WhatsApp again. Your note goes at the top; the organisers get a copy."}
+              {!dialog.row.email ? " This player has no email address, so only the organisers' copy will go." : ""}
+            </p>
+            <textarea
+              autoFocus
+              className="input mt-3 min-h-[110px] w-full"
+              maxLength={1000}
+              value={dialogText}
+              onChange={(e) => setDialogText(e.target.value)}
+              placeholder={dialog.kind === "reject" ? "e.g. The screenshot shows ₹500, the entry fee is ₹900. Please pay the remaining ₹400 and upload the new screenshot." : "Optional note to the player"}
+            />
+            <div className="mt-4 flex flex-wrap justify-end gap-2">
+              <button type="button" className="btn-ghost" disabled={Boolean(busy)} onClick={() => setDialog(null)}>Cancel</button>
+              <button
+                type="button"
+                disabled={Boolean(busy) || (dialog.kind === "reject" && dialogText.trim().length < 3)}
+                onClick={submitDialog}
+                className={`inline-flex items-center gap-1.5 rounded-lg px-4 py-2 text-sm font-bold text-white disabled:opacity-50 ${dialog.kind === "reject" ? "bg-rose-600 hover:bg-rose-700" : "bg-brand hover:bg-brand-700"}`}
+              >
+                {dialog.kind === "reject" ? <XCircle size={15} /> : <Send size={15} />} {busy ? "Sending…" : dialog.kind === "reject" ? "Reject and email the player" : "Send again"}
+              </button>
+            </div>
+          </div>
+        </div>
+      ) : null}
     </div>
   );
 }

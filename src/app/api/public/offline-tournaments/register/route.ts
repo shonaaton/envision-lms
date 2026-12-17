@@ -71,7 +71,9 @@ export async function POST(req: Request) {
       regNo: registration.regNo,
       name: registration.name,
       email: registration.email,
-      whatsappGroupLink: full.whatsappGroupLink,
+      // Paid entries see the group link only once the payment is verified (in the confirmation email).
+      confirmed: registration.paymentStatus === "not_needed",
+      whatsappGroupLink: registration.paymentStatus === "not_needed" ? full.whatsappGroupLink : "",
       emailSent: Boolean(messages?.participantEmail),
       whatsappSent: Boolean(messages?.participantWhatsApp),
     });

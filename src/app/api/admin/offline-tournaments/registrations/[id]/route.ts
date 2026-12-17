@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { errorMessage, forbidden, getOfflineTournamentActor } from "@/lib/offlineTournaments/access";
 import { resendParticipantMessages } from "@/lib/offlineTournaments/messages";
-import { getTournamentForAdmin, setAdminNote, setPaymentStatus, setRegistrationCancelled, shapeRegistration } from "@/lib/offlineTournaments/service";
+import { deleteRegistration, getTournamentForAdmin, setAdminNote, setPaymentStatus, setRegistrationCancelled, shapeRegistration } from "@/lib/offlineTournaments/service";
 import { dbConnect } from "@/lib/db";
 import { OfflineTournamentRegistration } from "@/models/OfflineTournament";
 
@@ -40,5 +40,15 @@ export async function PATCH(req: Request, { params }: { params: { id: string } }
     return NextResponse.json({ error: "Unknown action." }, { status: 400 });
   } catch (error) {
     return NextResponse.json({ error: errorMessage(error, "Could not update the registration.") }, { status: 400 });
+  }
+}
+
+/** Deletes a registration for good (Delete permission). */
+export async function DELETE(_req: Request, { params }: { params: { id: string } }) {
+  if (!(await getOfflineTournamentActor("delete"))) return forbidden();
+  try {
+    return NextResponse.json({ deleted: await deleteRegistration(params.id) });
+  } catch (error) {
+    return NextResponse.json({ error: errorMessage(error, "Could not delete the registration.") }, { status: 400 });
   }
 }

@@ -45,6 +45,7 @@ export function shapeTournament(row: any) {
     date: str(row.date),
     reportingTime: str(row.reportingTime),
     venue: str(row.venue),
+    venueMapUrl: str(row.venueMapUrl),
     description: str(row.description),
     posterUrl: str(row.posterUrl),
     seats,
@@ -244,6 +245,11 @@ export async function registerPlayer(input: {
     name: new RegExp(`^${input.values.name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}$`, "i"),
   });
   if (duplicate) throw new DuplicateRegistrationError("This player is already registered with this WhatsApp number. There is no need to register again.");
+  // A FIDE ID belongs to one player, so a second registration with it is refused.
+  if (input.values.fideId) {
+    const sameFide = await OfflineTournamentRegistration.exists({ tournament: input.tournamentId, status: "registered", fideId: input.values.fideId });
+    if (sameFide) throw new DuplicateRegistrationError("A player with this FIDE ID is already registered. Please check the FIDE ID, or contact the organisers.");
+  }
 
   const claimed: any = await OfflineTournament.findOneAndUpdate(
     { _id: input.tournamentId, status: "open", $expr: { $lt: ["$seatsTaken", "$seats"] } },
@@ -316,6 +322,21 @@ export async function setRegistrationCancelled(registrationId: string, cancelled
     { new: true }
   ).lean();
   return shapeRegistration(row);
+}
+
+/**
+ * Removes a registration for good, with its payment screenshot. A registered
+ * player's seat is freed; the registration number is not reused.
+ */
+export async function deleteRegistration(registrationId: string) {
+  if (!Types.ObjectId.isValid(registrationId)) throw new Error("Registration not found.");
+  await dbConnect();
+  const row: any = await OfflineTournamentRegistration.findOneAndDelete({ _id: registrationId }).lean();
+  if (!row) throw new Error("Registration not found.");
+  if (row.status === "registered") await OfflineTournament.updateOne({ _id: row.tournament, seatsTaken: { $gt: 0 } }, { $inc: { seatsTaken: -1 } });
+  const { removeScreenshot } = await import("@/lib/offlineTournaments/screenshotFiles");
+  await removeScreenshot(row.screenshot?.storedName);
+  return { id: registrationId, regNo: Number(row.regNo || 0), name: str(row.name) };
 }
 
 export async function getRegistrationScreenshot(registrationId: string) {

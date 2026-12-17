@@ -7,6 +7,7 @@ export type TournamentFormValues = {
   date: string;
   reportingTime: string;
   venue: string;
+  venueMapUrl: string;
   description: string;
   posterUrl: string;
   seats: number | string;
@@ -39,6 +40,7 @@ export function emptyTournament(payment: { upiId: string; upiName: string }): To
     date: "",
     reportingTime: "",
     venue: "",
+    venueMapUrl: "",
     description: "",
     posterUrl: "",
     seats: 28,

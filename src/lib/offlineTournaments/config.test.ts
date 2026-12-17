@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { ageOn, eventUpiUri, offlineTournamentSchema, registrationState, slugify, validateRegistration, type RegistrationRules } from "@/lib/offlineTournaments/config";
+import { ageOn, eventUpiUri, findDuplicates, nameKey, offlineTournamentSchema, registrationState, slugify, validateRegistration, type RegistrationRules } from "@/lib/offlineTournaments/config";
 
 const rules: RegistrationRules = {
   categories: ["Open", "Under 13"],
@@ -141,5 +141,37 @@ describe("Don't ask on a choice list", () => {
     expect(result).toMatchObject({ ok: true, values: { category: "", lunch: "", branch: "" } });
     const event = { title: "Test", date: "2026-12-13", seats: 10, entryFee: 0, categories: ["Open"], categoryMode: "off" };
     expect(offlineTournamentSchema.parse(event)).toMatchObject({ categories: ["Open"], categoryMode: "off" });
+  });
+});
+
+describe("findDuplicates", () => {
+  const base = { status: "registered", countryCode: "+91", email: "", fideId: "" };
+  it("flags same number, email, FIDE ID or reordered name, and skips cancelled", () => {
+    const rows = [
+      { ...base, id: "a", regNo: 1, name: "Soham Dey", phone: "9000000001", email: "x@y.com" },
+      { ...base, id: "b", regNo: 2, name: "Riya Dey", phone: "9000000001" },
+      { ...base, id: "c", regNo: 3, name: "dey  soham.", phone: "9000000003" },
+      { ...base, id: "d", regNo: 4, name: "Amit", phone: "9000000004", fideId: "123", email: "X@Y.com" },
+      { ...base, id: "e", regNo: 5, name: "Other", phone: "9000000005", fideId: "123" },
+      { ...base, id: "f", regNo: 6, name: "Amit", phone: "9000000006", status: "cancelled" },
+      { ...base, id: "g", regNo: 7, name: "Alone", phone: "9000000007" },
+    ];
+    const found = findDuplicates(rows);
+    expect(found.get("a")?.map((m) => [m.regNo, m.reasons])).toEqual([[2, ["phone"]], [3, ["name"]], [4, ["email"]]]);
+    expect(found.get("d")?.map((m) => m.regNo)).toEqual([1, 5]);
+    expect(found.get("e")?.[0].reasons).toEqual(["fideId"]);
+    expect(found.has("f")).toBe(false);
+    expect(found.has("g")).toBe(false);
+    expect(nameKey("Dey, Soham")).toBe("dey soham");
+  });
+});
+
+describe("venue map link", () => {
+  const event = { title: "Test", date: "2026-12-13", seats: 10, entryFee: 0 };
+  it("takes an https link or nothing", () => {
+    expect(offlineTournamentSchema.parse({ ...event, venueMapUrl: "https://maps.app.goo.gl/abc123" }).venueMapUrl).toBe("https://maps.app.goo.gl/abc123");
+    expect(offlineTournamentSchema.parse(event).venueMapUrl).toBe("");
+    expect(offlineTournamentSchema.safeParse({ ...event, venueMapUrl: "javascript:alert(1)" }).success).toBe(false);
+    expect(offlineTournamentSchema.safeParse({ ...event, venueMapUrl: "maps.google.com/x" }).success).toBe(false);
   });
 });

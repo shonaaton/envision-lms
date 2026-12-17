@@ -81,6 +81,13 @@ export const offlineTournamentSchema = z
     date: isoDate,
     reportingTime: z.string().trim().max(40).default(""),
     venue: z.string().trim().max(200).default(""),
+    // A Google Maps (or any map) link for the venue; https only.
+    venueMapUrl: z
+      .string()
+      .trim()
+      .max(500)
+      .regex(/^(https:\/\/\S+)?$/, "The location link must start with https:// (copy it from Google Maps → Share).")
+      .default(""),
     description: z.string().trim().max(6000).default(""),
     posterUrl: z.string().trim().max(300).regex(/^(\/uploads\/events\/[\w.-]+)?$/, "Please upload the poster again.").default(""),
     seats: z.coerce.number().int("Seats must be a whole number.").min(1, "Seats must be at least 1.").max(5000),
@@ -304,4 +311,47 @@ export function eventUpiUri(input: { upiId: string; upiName: string; amount: num
     tn: input.note.replace(/[^\w\s/-]/g, " ").replace(/\s+/g, " ").trim().slice(0, 50),
   });
   return `upi://pay?${params.toString().replace(/\+/g, "%20")}`;
+}
+
+/** A name for comparing: lower case, letters only, words sorted ("Dey Soham" = "soham  dey."). */
+export function nameKey(name: string) {
+  return String(name || "")
+    .toLowerCase()
+    .normalize("NFKD")
+    .replace(/[^a-z\s]/g, " ")
+    .split(/\s+/)
+    .filter(Boolean)
+    .sort()
+    .join(" ");
+}
+
+export type DuplicateReason = "phone" | "email" | "fideId" | "name";
+export type DuplicateMatch = { id: string; regNo: number; reasons: DuplicateReason[] };
+export const DUPLICATE_REASON_LABEL: Record<DuplicateReason, string> = {
+  phone: "same WhatsApp number",
+  email: "same email",
+  fideId: "same FIDE ID",
+  name: "same name",
+};
+
+/**
+ * Possible duplicates among a tournament's registrations, for a person to rule
+ * on: siblings share a parent's number and inbox, so a match is a flag, never
+ * a block. Cancelled registrations are left out.
+ */
+export function findDuplicates(rows: { id: string; regNo: number; status?: string; name: string; countryCode: string; phone: string; email: string; fideId: string }[]) {
+  const active = rows.filter((row) => row.status !== "cancelled");
+  const result = new Map<string, DuplicateMatch[]>();
+  for (const a of active) {
+    for (const b of active) {
+      if (a.id === b.id) continue;
+      const reasons: DuplicateReason[] = [];
+      if (a.phone && a.phone === b.phone && a.countryCode === b.countryCode) reasons.push("phone");
+      if (a.email && a.email.toLowerCase() === b.email.toLowerCase()) reasons.push("email");
+      if (a.fideId && a.fideId === b.fideId) reasons.push("fideId");
+      if (nameKey(a.name) && nameKey(a.name) === nameKey(b.name)) reasons.push("name");
+      if (reasons.length) result.set(a.id, [...(result.get(a.id) || []), { id: b.id, regNo: b.regNo, reasons }]);
+    }
+  }
+  return result;
 }

@@ -153,7 +153,7 @@ export function participantEmailHtml(event: OfflineTournamentView, reg: OfflineR
   </td></tr>
   <tr><td style="padding:18px 28px 0">
     <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border-collapse:separate;border:1px solid ${LINE};border-radius:12px;overflow:hidden">
-      ${detailRows([{ label: "When", value: whenLine(event) }, ...playerRows(event, reg)])}
+      ${detailRows([{ label: "When", value: whenLine(event) }, ...(event.venueMapUrl ? [{ label: "Location", value: "Open in Google Maps", href: event.venueMapUrl }] : []), ...playerRows(event, reg)])}
     </table>
   </td></tr>
   ${group}

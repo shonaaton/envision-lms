@@ -26,6 +26,7 @@ export default async function EditOfflineTournamentPage({ params }: { params: { 
           date: t.date,
           reportingTime: t.reportingTime,
           venue: t.venue,
+          venueMapUrl: t.venueMapUrl,
           description: t.description,
           posterUrl: t.posterUrl,
           seats: t.seats,

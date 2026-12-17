@@ -17,6 +17,7 @@ const OfflineTournamentSchema = new Schema(
     date: { type: String, required: true }, // YYYY-MM-DD, India
     reportingTime: { type: String, default: "" },
     venue: { type: String, default: "" },
+    venueMapUrl: { type: String, default: "" },
     description: { type: String, default: "" },
     posterUrl: { type: String, default: "" },
     seats: { type: Number, required: true },

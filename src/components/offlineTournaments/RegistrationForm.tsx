@@ -1,10 +1,13 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { CheckCircle2, Copy, Check, MessageCircle, Smartphone, Upload } from "lucide-react";
 import { DIAL_CODE_OPTIONS } from "@/lib/phoneCountryCodes";
 import { SCREENSHOT_ACCEPT, SCREENSHOT_MAX_BYTES, validateRegistration, type CustomQuestion } from "@/lib/offlineTournaments/config";
 import type { PublicOfflineTournament } from "@/lib/offlineTournaments/service";
+import { FIDE_ID_PATTERN, type FideProfile } from "@/lib/offlineTournaments/fideProfile";
+
+type FideLookup = { status: "idle" | "loading" | "found" | "error"; profile?: FideProfile; message?: string };
 
 type Values = {
   name: string;
@@ -108,6 +111,40 @@ export default function RegistrationForm({ event, upiUri, qrSvg }: { event: Publ
   const [done, setDone] = useState<Done | null>(null);
   const [copied, setCopied] = useState(false);
   const fileRef = useRef<HTMLInputElement>(null);
+  // Typing a FIDE ID looks the player up on FIDE and fills in their rapid rating.
+  const [fide, setFide] = useState<FideLookup>({ status: "idle" });
+  const askFide = event.fideIdMode !== "off";
+  const fideIdValue = values.fideId.trim();
+  useEffect(() => {
+    if (!askFide || !FIDE_ID_PATTERN.test(fideIdValue)) {
+      setFide({ status: "idle" });
+      return;
+    }
+    let stale = false;
+    setFide({ status: "loading" });
+    const timer = setTimeout(async () => {
+      try {
+        const response = await fetch(`/api/public/offline-tournaments/fide/${fideIdValue}`);
+        const payload = await response.json().catch(() => ({}));
+        if (stale) return;
+        if (!response.ok || !payload.profile) {
+          setFide({ status: "error", message: payload?.error || "Couldn't check this FIDE ID. Please type the rating." });
+          return;
+        }
+        const profile = payload.profile as FideProfile;
+        setFide({ status: "found", profile });
+        setValues((current) => ({ ...current, fideRating: String(profile.rapid ?? 0) }));
+      } catch {
+        if (!stale) setFide({ status: "error", message: "Couldn't reach FIDE. Please type the rating." });
+      }
+    }, 600);
+    return () => {
+      stale = true;
+      clearTimeout(timer);
+    };
+  }, [askFide, fideIdValue]);
+  const ratingFromFide = fide.status === "found";
+
   const set = (key: keyof Values, value: string) => {
     setValues((current) => ({ ...current, [key]: value }));
     setErrors((current) => ({ ...current, [key]: "" }));
@@ -291,15 +328,33 @@ export default function RegistrationForm({ event, upiUri, qrSvg }: { event: Publ
           {event.fideIdMode !== "off" ? (
             <div data-field="fideId">
               <Label text="FIDE ID" required={event.fideIdMode === "required"} error={errors.fideId}>
-                <input className={inputClass} value={values.fideId} onChange={(e) => set("fideId", e.target.value)} inputMode="numeric" maxLength={12} />
+                <input className={inputClass} value={values.fideId} onChange={(e) => set("fideId", e.target.value.replace(/\D/g, ""))} inputMode="numeric" maxLength={12} />
               </Label>
+              {fide.status === "loading" ? <p className="mt-1 text-xs text-slate-500">Checking FIDE…</p> : null}
+              {fide.status === "found" && fide.profile ? (
+                <p className="mt-1 text-xs font-semibold text-emerald-700">
+                  ✓ {fide.profile.name}
+                  {fide.profile.birthYear ? ` (born ${fide.profile.birthYear})` : ""} · Rapid {fide.profile.rapid ?? "unrated"}
+                  {fide.profile.standard ? ` · Standard ${fide.profile.standard}` : ""}
+                </p>
+              ) : null}
+              {fide.status === "error" ? <p className="mt-1 text-xs font-semibold text-amber-700">{fide.message}</p> : null}
             </div>
           ) : null}
           {event.fideRatingMode !== "off" ? (
             <div data-field="fideRating">
-              <Label text="FIDE rating" required={event.fideRatingMode === "required"} error={errors.fideRating}>
-                <input className={inputClass} value={values.fideRating} onChange={(e) => set("fideRating", e.target.value)} inputMode="numeric" maxLength={4} placeholder="0 if unrated" />
+              <Label text="FIDE rapid rating" required={event.fideRatingMode === "required"} error={errors.fideRating}>
+                <input
+                  className={`${inputClass} ${ratingFromFide ? "bg-slate-50" : ""}`}
+                  value={values.fideRating}
+                  onChange={(e) => set("fideRating", e.target.value)}
+                  readOnly={ratingFromFide}
+                  inputMode="numeric"
+                  maxLength={4}
+                  placeholder={askFide ? "Fills in from your FIDE ID" : "0 if unrated"}
+                />
               </Label>
+              {ratingFromFide ? <p className="mt-1 text-xs text-slate-500">FIDE rating list{fide.profile?.rapid ? "" : ": not rated in rapid, so 0"}.</p> : null}
             </div>
           ) : null}
         </div>

@@ -270,6 +270,9 @@ export default function TournamentForm({ id, initial, seatsTaken = 0 }: { id?: s
         <Field label="Venue">
           <input className="input" value={values.venue} onChange={(e) => set("venue", e.target.value)} placeholder="Haridevpur Branch, Near Vivekananda Sporting Club, Tollygunge, Kolkata" />
         </Field>
+        <Field label="Location link (optional)" hint="In Google Maps, find the venue → Share → Copy link, and paste it here. Players get an “Open in Maps” button.">
+          <input className="input" type="url" value={values.venueMapUrl} onChange={(e) => set("venueMapUrl", e.target.value)} placeholder="https://maps.app.goo.gl/..." />
+        </Field>
         <Block label="Event poster (optional)" hint="JPG, PNG or WEBP up to 5 MB. Shown on the public page beside the description.">
           <PosterUpload value={values.posterUrl} onChange={(v) => set("posterUrl", v)} />
         </Block>

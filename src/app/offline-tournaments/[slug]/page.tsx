@@ -42,6 +42,11 @@ export default async function OfflineTournamentRegistrationPage({ params }: { pa
             <span className="inline-flex items-center gap-1.5"><CalendarDays size={15} /> {formatEventDate(event.date)}</span>
             {event.reportingTime ? <span className="inline-flex items-center gap-1.5"><Clock3 size={15} /> Reporting {event.reportingTime}</span> : null}
             {event.venue ? <span className="inline-flex items-center gap-1.5"><MapPin size={15} /> {event.venue}</span> : null}
+            {event.venueMapUrl ? (
+              <a href={event.venueMapUrl} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1.5 rounded-full bg-white px-3 py-1 font-bold text-brand ring-1 ring-brand/20 hover:bg-brand/5">
+                <MapPin size={15} /> Open in Maps
+              </a>
+            ) : null}
           </p>
           <div className="mt-6 flex flex-wrap items-center gap-3">
             {event.state === "open" ? (

@@ -11,6 +11,7 @@ import {
   Check,
   CheckCircle2,
   Copy,
+  CopyCheck,
   Download,
   ExternalLink,
   ImageIcon,
@@ -24,7 +25,7 @@ import {
   Trash2,
   XCircle,
 } from "lucide-react";
-import { ageOn, formatDob, formatEventDate } from "@/lib/offlineTournaments/config";
+import { ageOn, DUPLICATE_REASON_LABEL, findDuplicates, formatDob, formatEventDate } from "@/lib/offlineTournaments/config";
 import type { OfflineRegistrationView, OfflineTournamentView } from "@/lib/offlineTournaments/service";
 
 const STATE_LABEL: Record<string, { label: string; className: string }> = {
@@ -57,7 +58,7 @@ export default function ParticipantsClient({
   const router = useRouter();
   const [rows, setRows] = useState(initialRegistrations);
   const [query, setQuery] = useState("");
-  const [show, setShow] = useState<"registered" | "cancelled" | "pending">("registered");
+  const [show, setShow] = useState<"registered" | "cancelled" | "pending" | "duplicates">("registered");
   const [busy, setBusy] = useState("");
   const [copied, setCopied] = useState(false);
 
@@ -67,13 +68,33 @@ export default function ParticipantsClient({
   const verified = active.filter((row) => row.paymentStatus === "verified");
   const state = STATE_LABEL[tournament.state] || STATE_LABEL.draft;
   const seatsTaken = active.length;
+  const duplicates = useMemo(() => findDuplicates(rows), [rows]);
+  const duplicateRows = active.filter((row) => duplicates.has(row.id));
 
   const visible = useMemo(() => {
-    const list = show === "cancelled" ? cancelled : show === "pending" ? toCheck : active;
+    const list = show === "cancelled" ? cancelled : show === "pending" ? toCheck : show === "duplicates" ? duplicateRows : active;
     const q = query.trim().toLowerCase();
     if (!q) return list;
     return list.filter((row) => [row.name, row.email, row.phone, row.fideId, row.category, row.branch, String(row.regNo)].some((value) => value.toLowerCase().includes(q)));
-  }, [show, cancelled, toCheck, active, query]);
+  }, [show, cancelled, toCheck, active, duplicateRows, query]);
+
+  async function deleteRow(row: OfflineRegistrationView) {
+    const seatNote = row.status === "registered" ? " Their seat becomes free." : "";
+    if (!window.confirm(`Delete #${row.regNo} ${row.name} for good?${seatNote} The registration and payment screenshot are removed and can't be brought back.`)) return;
+    setBusy(row.id);
+    try {
+      const response = await fetch(`/api/admin/offline-tournaments/registrations/${row.id}`, { method: "DELETE" });
+      const payload = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(payload?.error || "Could not delete.");
+      setRows((current) => current.filter((item) => item.id !== row.id));
+      toast.success(`#${row.regNo} ${row.name} deleted.`);
+      router.refresh();
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Could not delete.");
+    } finally {
+      setBusy("");
+    }
+  }
 
   async function act(row: OfflineRegistrationView, body: Record<string, unknown>, success: string) {
     setBusy(row.id);
@@ -135,6 +156,7 @@ export default function ParticipantsClient({
             <p className="mt-1 flex flex-wrap gap-x-4 gap-y-1 text-sm text-slate-600">
               <span className="inline-flex items-center gap-1"><CalendarDays size={14} /> {formatEventDate(tournament.date)}{tournament.reportingTime ? ` · Reporting ${tournament.reportingTime}` : ""}</span>
               {tournament.venue ? <span className="inline-flex items-center gap-1"><MapPin size={14} /> {tournament.venue}</span> : null}
+              {tournament.venueMapUrl ? <a href={tournament.venueMapUrl} target="_blank" rel="noreferrer" className="font-bold text-brand hover:underline">Map</a> : null}
             </p>
           </div>
           <div className="flex flex-wrap gap-2">
@@ -195,6 +217,7 @@ export default function ParticipantsClient({
           ["registered", `Registered (${active.length})`],
           ...(tournament.entryFee > 0 ? [["pending", `Payment to check (${toCheck.length})`]] : []),
           ["cancelled", `Cancelled (${cancelled.length})`],
+          ...(duplicateRows.length ? [["duplicates", `Possible duplicates (${duplicateRows.length})`]] : []),
         ] as [typeof show, string][]).map(([key, label]) => (
           <button key={key} type="button" onClick={() => setShow(key)} className={`rounded-full px-3 py-1.5 text-sm font-bold ${show === key ? "bg-brand text-white" : "bg-white text-slate-700 ring-1 ring-slate-200 hover:bg-slate-50"}`}>
             {label}
@@ -221,6 +244,11 @@ export default function ParticipantsClient({
                       <span className="rounded-lg bg-brand px-2 py-0.5 text-sm font-black text-white">#{row.regNo}</span>
                       <h3 className="font-black text-brand-900">{row.name}</h3>
                       {tournament.entryFee > 0 ? <span className={`rounded-full px-2 py-0.5 text-xs font-bold ${payment.className}`}>{payment.label}</span> : null}
+                      {duplicates.get(row.id)?.length && row.status === "registered" ? (
+                        <span className="inline-flex items-center gap-1 rounded-full bg-orange-100 px-2 py-0.5 text-xs font-bold text-orange-800">
+                          <CopyCheck size={12} /> Possible duplicate
+                        </span>
+                      ) : null}
                       {row.status === "cancelled" ? <span className="rounded-full bg-rose-100 px-2 py-0.5 text-xs font-bold text-rose-700">Cancelled{row.cancelledByName ? ` by ${row.cancelledByName}` : ""}</span> : null}
                     </div>
                     <div className="mt-1 flex flex-wrap gap-x-4 gap-y-1 text-sm text-slate-700">
@@ -229,6 +257,15 @@ export default function ParticipantsClient({
                       </a>
                       {row.email ? <a className="hover:underline" href={`mailto:${row.email}`}>{row.email}</a> : <span className="text-slate-400">no email</span>}
                     </div>
+                    {row.status === "registered" && duplicates.get(row.id)?.length ? (
+                      <p className="mt-2 rounded-lg bg-orange-50 px-3 py-1.5 text-sm text-orange-900">
+                        {duplicates
+                          .get(row.id)!
+                          .map((match) => `Matches #${match.regNo} (${match.reasons.map((reason) => DUPLICATE_REASON_LABEL[reason]).join(", ")})`)
+                          .join(" · ")}
+                        . Siblings can share a number: cancel or delete only if it&rsquo;s the same player.
+                      </p>
+                    ) : null}
                     <dl className="mt-2 flex flex-wrap gap-x-5 gap-y-1 text-sm">
                       {row.dob ? <Info label="DOB" value={`${formatDob(row.dob)} (age ${ageOn(row.dob, tournament.date)})`} /> : null}
                       {row.category ? <Info label="Category" value={row.category} /> : null}
@@ -306,6 +343,11 @@ export default function ParticipantsClient({
                           <RotateCcw size={15} /> Restore
                         </button>
                       )
+                    ) : null}
+                    {can.delete ? (
+                      <button type="button" disabled={isBusy} onClick={() => deleteRow(row)} className="btn-ghost inline-flex items-center gap-1 text-sm text-rose-700 disabled:opacity-50">
+                        <Trash2 size={15} /> Delete
+                      </button>
                     ) : null}
                   </div>
                 </div>

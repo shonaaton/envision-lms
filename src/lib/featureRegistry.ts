@@ -571,6 +571,20 @@ export const FEATURE_DEFINITIONS: FeatureDefinition[] = [
     defaultRolePermissions: { admin: all(view, create, edit, del, approve, exportRecords) },
   },
   {
+    key: "offlineTournaments",
+    label: "Offline Tournaments",
+    category: "Administration",
+    description: "In-venue tournaments (separate from online Tournaments): seats, entry fee with a UPI QR, the public registration link, payment screenshots, participant Excel and the confirmation email/WhatsApp.",
+    routes: ["/admin/offline-tournaments"],
+    apiPrefixes: ["/api/admin/offline-tournaments"],
+    permissions: [view, create, edit, del, approve, exportRecords],
+    defaultStatus: "enabled",
+    defaultRolePermissions: {
+      admin: all(view, create, edit, del, approve, exportRecords),
+      "sub-admin": all(view, create, edit, approve, exportRecords),
+    },
+  },
+  {
     key: "demoCenter",
     label: "Demo Center",
     category: "Sales",

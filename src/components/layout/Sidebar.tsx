@@ -227,6 +227,16 @@ const sections: NavSection[] = [
     ],
   },
   {
+    // In-venue events, separate from the online Tournaments (2026-12-17).
+    id: "offline-tournaments",
+    title: "Offline Tournaments",
+    roles: ["admin", "sub-admin"],
+    items: [
+      { href: "/admin/offline-tournaments", label: "Offline Tournaments", icon: Trophy, featureKey: "offlineTournaments" },
+      { href: "/admin/offline-tournaments/new", label: "Create Tournament", icon: ClipboardList, featureKey: "offlineTournaments", permission: "create" },
+    ],
+  },
+  {
     // Admins and the careers reviewers (Sayan Bose, Dhritabrata Kundu) only:
     // the layout switches the feature off for every other sub-admin.
     id: "careers",

@@ -10,7 +10,7 @@
  */
 
 /** "nurture": images and PDFs an admin uploads for the WhatsApp nurture sequence; Meta fetches them, so they are public. */
-export const UPLOAD_AREAS = ["profiles", "achievements", "popups", "nurture"] as const;
+export const UPLOAD_AREAS = ["profiles", "achievements", "popups", "nurture", "events"] as const;
 export type UploadArea = (typeof UPLOAD_AREAS)[number];
 
 const LEGACY_PREFIXES: Record<UploadArea, string> = {
@@ -19,6 +19,8 @@ const LEGACY_PREFIXES: Record<UploadArea, string> = {
   // Never existed under public/; a prefix nothing starts with.
   popups: "/uploads/popups/",
   nurture: "/uploads/nurture/",
+  // Offline tournament posters (public).
+  events: "/uploads/events/",
 };
 
 /** Letters, digits, dots, dashes and underscores; never a path. */

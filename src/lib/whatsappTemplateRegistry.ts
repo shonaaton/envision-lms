@@ -3013,6 +3013,20 @@ export const WHATSAPP_TEMPLATE_DEFINITIONS = [
     ]
   },
   {
+    "name": "offline_tournament_registered",
+    "language": "en",
+    "category": "UTILITY",
+    "sourceAutomation": "offlineTournaments.messages",
+    "body": "Hello {{1}}, your registration for the {{2}} is confirmed. Date and venue: {{3}}. Your registration number is {{4}}. Please join the tournament WhatsApp group for updates: {{5}}\n\nTeam Envision Chess Academy",
+    "variables": [
+      { "position": 1, "key": "player_name", "sample": "Soham" },
+      { "position": 2, "key": "tournament_title", "sample": "7th ECA Invitational Chess Championship (Open)" },
+      { "position": 3, "key": "date_and_venue", "sample": "Sunday, 13 December 2026 - Haridevpur Branch - Reporting 11:00 AM" },
+      { "position": 4, "key": "registration_number", "sample": "#12" },
+      { "position": 5, "key": "group_link", "sample": "https://chat.whatsapp.com/AbCdEf123456" }
+    ]
+  },
+  {
     "name": WHATSAPP_OTP_TEMPLATE_NAME,
     "language": "en",
     "category": "AUTHENTICATION",

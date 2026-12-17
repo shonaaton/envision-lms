@@ -89,6 +89,10 @@ export const authConfig = {
         nextUrl.pathname.startsWith("/api/admission/") ||
         // The Bowbazar centre page's "join the waitlist" form. Rate limited in the route.
         nextUrl.pathname.startsWith("/api/public/bowbazar/") ||
+        // Offline tournament registration: the public page and its form API. Rate limited in the route.
+        nextUrl.pathname === "/offline-tournaments" ||
+        nextUrl.pathname.startsWith("/offline-tournaments/") ||
+        nextUrl.pathname.startsWith("/api/public/offline-tournaments/") ||
         // The openings sales pages and their free preview chapter. Listed so a
         // signed-in demo account is not bounced to /dashboard from them.
         nextUrl.pathname === "/chess-openings" ||

@@ -32,6 +32,8 @@ export const OFF_UNTIL_ENABLED_TEMPLATES: ReadonlySet<string> = new Set<string>(
   // Ask Coach with the sender's name and message (2026-12-12): the shorter templates go out meanwhile (lib/askCoachWhatsApp.ts).
   "ask_coach_message_coach",
   "ask_coach_message_student",
+  // Offline tournament registration (2026-12-17): the confirmation email goes out meanwhile.
+  "offline_tournament_registered",
 ]);
 
 export function defaultTemplateEnabled(templateName: string) {

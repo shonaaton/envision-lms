@@ -39,17 +39,22 @@ function Label({ text, required, children, error }: { text: string; required?: b
   );
 }
 
+/** Short choices sit two to a row even on a phone, so the form stays short. */
+function choiceGrid(options: string[]) {
+  return options.every((option) => option.length <= 20) ? "grid grid-cols-2 gap-2" : "grid gap-2 sm:grid-cols-2";
+}
+
 function Choices({ name, options, value, onChange, clearable = false }: { name: string; options: string[]; value: string; onChange: (value: string) => void; clearable?: boolean }) {
   return (
-    <div className="grid gap-2 sm:grid-cols-2">
+    <div className={choiceGrid(options)}>
       {clearable && value ? (
-        <button type="button" onClick={() => onChange("")} className="text-left text-xs font-bold text-brand hover:underline sm:col-span-2">
+        <button type="button" onClick={() => onChange("")} className="col-span-2 text-left text-xs font-bold text-brand hover:underline">
           Clear my choice
         </button>
       ) : null}
       {options.map((option) => (
-        <label key={option} className={`flex cursor-pointer items-center gap-2.5 rounded-xl border px-3.5 py-2.5 text-[15px] transition ${value === option ? "border-brand bg-brand/5 font-bold" : "border-brand/15 hover:border-brand/40"}`}>
-          <input type="radio" name={name} value={option} checked={value === option} onChange={() => onChange(option)} className="h-4 w-4 accent-[#5a1372]" />
+        <label key={option} className={`flex min-w-0 cursor-pointer items-center gap-2.5 rounded-xl border px-3 py-2.5 text-[15px] leading-tight transition ${value === option ? "border-brand bg-brand/5 font-bold" : "border-brand/15 hover:border-brand/40"}`}>
+          <input type="radio" name={name} value={option} checked={value === option} onChange={() => onChange(option)} className="h-4 w-4 shrink-0 accent-[#5a1372]" />
           {option}
         </label>
       ))}
@@ -69,12 +74,12 @@ function QuestionField({ question, value, onChange, error }: { question: CustomQ
     control = <Choices name={question.id} options={["Yes", "No"]} value={one} onChange={onChange} clearable={!question.required} />;
   } else if (question.type === "checkboxes") {
     control = (
-      <div className="grid gap-2 sm:grid-cols-2">
+      <div className={choiceGrid(question.options)}>
         {question.options.map((option) => {
           const checked = many.includes(option);
           return (
-            <label key={option} className={`flex cursor-pointer items-center gap-2.5 rounded-xl border px-3.5 py-2.5 text-[15px] transition ${checked ? "border-brand bg-brand/5 font-bold" : "border-brand/15 hover:border-brand/40"}`}>
-              <input type="checkbox" checked={checked} onChange={() => onChange(checked ? many.filter((item) => item !== option) : [...many, option])} className="h-4 w-4 accent-[#5a1372]" />
+            <label key={option} className={`flex min-w-0 cursor-pointer items-center gap-2.5 rounded-xl border px-3 py-2.5 text-[15px] leading-tight transition ${checked ? "border-brand bg-brand/5 font-bold" : "border-brand/15 hover:border-brand/40"}`}>
+              <input type="checkbox" checked={checked} onChange={() => onChange(checked ? many.filter((item) => item !== option) : [...many, option])} className="h-4 w-4 shrink-0 accent-[#5a1372]" />
               {option}
             </label>
           );

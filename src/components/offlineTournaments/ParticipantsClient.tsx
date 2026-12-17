@@ -155,7 +155,7 @@ export default function ParticipantsClient({
             </div>
             <p className="mt-1 flex flex-wrap gap-x-4 gap-y-1 text-sm text-slate-600">
               <span className="inline-flex items-center gap-1"><CalendarDays size={14} /> {formatEventDate(tournament.date)}{tournament.reportingTime ? ` · Reporting ${tournament.reportingTime}` : ""}</span>
-              {tournament.venue ? <span className="inline-flex items-center gap-1"><MapPin size={14} /> {tournament.venue}</span> : null}
+              {tournament.venue ? <span className="inline-flex items-start gap-1"><MapPin size={14} className="mt-0.5 shrink-0" /> {tournament.venue}</span> : null}
               {tournament.venueMapUrl ? <a href={tournament.venueMapUrl} target="_blank" rel="noreferrer" className="font-bold text-brand hover:underline">Map</a> : null}
             </p>
           </div>

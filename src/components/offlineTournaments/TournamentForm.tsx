@@ -307,7 +307,7 @@ export default function TournamentForm({ id, initial, seatsTaken = 0 }: { id?: s
         ) : null}
       </Section>
 
-      <Section title="Questions on the form" hint="Choose Required or Optional for each. A choice list left empty is not asked.">
+      <Section title="Questions on the form" hint="Choose Required, Optional or Don&rsquo;t ask for each. A choice list left empty is not asked either.">
         <div className="grid gap-4 sm:grid-cols-3">
           <Block label="Player name">
             <FixedRequired />

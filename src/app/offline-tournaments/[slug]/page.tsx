@@ -41,7 +41,7 @@ export default async function OfflineTournamentRegistrationPage({ params }: { pa
           <p className="mt-4 flex flex-wrap gap-x-5 gap-y-1.5 text-sm font-bold text-brand-900/75">
             <span className="inline-flex items-center gap-1.5"><CalendarDays size={15} /> {formatEventDate(event.date)}</span>
             {event.reportingTime ? <span className="inline-flex items-center gap-1.5"><Clock3 size={15} /> Reporting {event.reportingTime}</span> : null}
-            {event.venue ? <span className="inline-flex items-center gap-1.5"><MapPin size={15} /> {event.venue}</span> : null}
+            {event.venue ? <span className="inline-flex items-start gap-1.5"><MapPin size={15} className="mt-0.5 shrink-0" /> {event.venue}</span> : null}
             {event.venueMapUrl ? (
               <a href={event.venueMapUrl} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1.5 rounded-full bg-white px-3 py-1 font-bold text-brand ring-1 ring-brand/20 hover:bg-brand/5">
                 <MapPin size={15} /> Open in Maps

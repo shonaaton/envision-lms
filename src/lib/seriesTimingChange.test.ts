@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { buildWeeklyOccurrences, planPermanentTimingChange, upcomingMovableSessions } from "@/lib/seriesTimingChange";
+import { buildWeeklyOccurrences, planBreakShift, planPermanentTimingChange, upcomingMovableSessions } from "@/lib/seriesTimingChange";
 
 // Wed 2026-10-07 12:00 IST
 const NOW = new Date("2026-10-07T06:30:00Z");
@@ -57,5 +57,37 @@ describe("buildWeeklyOccurrences", () => {
     const result = buildWeeklyOccurrences(wed, "2026-10-07", 2, NOW);
     expect(result.map((o) => `${o.dateKey} ${o.startTime}`)).toEqual(["2026-10-07 19:00", "2026-10-14 09:00"]);
     expect(result[0].scheduledFor.toISOString()).toBe("2026-10-07T13:30:00.000Z");
+  });
+});
+
+describe("planBreakShift", () => {
+  const now = ist("2026-12-22", "22:47");
+  const slot = (day: number, startTime: string, durationMinutes = 45) => ({ day, slots: [{ startTime, durationMinutes }] });
+  const series = (...dates: Array<[string, string]>) =>
+    dates.map(([date, time], index) => ({ _id: String(index + 1), status: "scheduled", startTime: time, durationMinutes: 45, scheduledFor: ist(date, time) }));
+  const laid = (plan: ReturnType<typeof planBreakShift>) => plan.occurrences.map((o) => `${o.dateKey} ${o.startTime}`);
+
+  it("keeps Mon/Tue/Wed when a Wednesday class restarts on a Monday (PIC-99103)", () => {
+    const sessions = series(["2026-12-23", "15:00"], ["2026-12-28", "15:00"], ["2026-12-29", "15:00"], ["2026-12-30", "15:00"]);
+    const plan = planBreakShift({ sessions, daysOfWeek: [slot(1, "15:00"), slot(2, "15:00"), slot(3, "15:00")], restartKey: "2026-12-28", now });
+    expect(plan.moving.map((s) => s._id)).toEqual(["1", "2", "3", "4"]);
+    expect(laid(plan)).toEqual(["2026-12-28 15:00", "2026-12-29 15:00", "2026-12-30 15:00", "2027-01-04 15:00"]);
+  });
+
+  it("gives each day its own time (PIC-99933)", () => {
+    const sessions = series(["2026-12-23", "05:00"], ["2026-12-26", "20:00"], ["2026-12-30", "05:00"]);
+    const plan = planBreakShift({ sessions, daysOfWeek: [slot(3, "05:00"), slot(6, "20:00")], restartKey: "2027-01-02", now });
+    expect(laid(plan)).toEqual(["2027-01-02 20:00", "2027-01-06 05:00", "2027-01-09 20:00"]);
+  });
+
+  it("starts on the next class day when the restart date is not one", () => {
+    const plan = planBreakShift({ sessions: series(["2026-12-23", "15:00"]), daysOfWeek: [slot(1, "15:00")], restartKey: "2026-12-31", now });
+    expect(laid(plan)).toEqual(["2027-01-04 15:00"]);
+  });
+
+  it("keeps the old spacing when the series has no usable weekly time", () => {
+    const sessions = series(["2026-12-23", "15:00"], ["2026-12-26", "16:00"]);
+    const plan = planBreakShift({ sessions, daysOfWeek: [slot(3, "")], restartKey: "2027-01-06", now });
+    expect(laid(plan)).toEqual(["2027-01-06 15:00", "2027-01-09 16:00"]);
   });
 });

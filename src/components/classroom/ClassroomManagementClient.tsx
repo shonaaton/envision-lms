@@ -1788,7 +1788,7 @@ export default function ClassroomManagementClient({
                     <textarea className="input min-h-24 py-2" value={actionDraft.reason || ""} onChange={(event) => setActionDraft((current: any) => ({ ...current, reason: event.target.value }))} placeholder="Optional reason for the break" />
                   </Field>
                   <div className="rounded-xl bg-sky-50 p-4 text-sm font-semibold text-sky-800">
-                    All not-yet-started scheduled classes in this series will move together. The first future class restarts on this date, and the remaining future classes keep the same spacing after it.
+                    All upcoming classes in this series move together, in the same order, onto their weekly days and times from this date. If this date is not a class day, the first class is on the next class day.
                   </div>
                 </div>
               )}

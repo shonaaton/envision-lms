@@ -32,7 +32,7 @@ import { closeDemoBookingsForCancelledClassroom, isClassroomCancelAction } from 
 import { applyDemoNotDelivered, demoNotDeliveredOutcome } from "@/lib/demoNotDelivered";
 import { notifyDemoMissed } from "@/lib/demoWorkflow";
 import { Booking } from "@/models/Booking";
-import { planPermanentTimingChange, upcomingMovableSessions } from "@/lib/seriesTimingChange";
+import { planBreakShift, planPermanentTimingChange, upcomingMovableSessions } from "@/lib/seriesTimingChange";
 
 export const dynamic = "force-dynamic";
 
@@ -103,20 +103,6 @@ function dateKeyToUtc(key: string) {
   const match = key.match(/^(\d{4})-(\d{2})-(\d{2})$/);
   if (!match) return null;
   return Date.UTC(Number(match[1]), Number(match[2]) - 1, Number(match[3]));
-}
-
-function addDaysToDateKey(key: string, days: number) {
-  const start = dateKeyToUtc(key);
-  if (start === null) return "";
-  const next = new Date(start + days * 86400000);
-  return `${next.getUTCFullYear()}-${String(next.getUTCMonth() + 1).padStart(2, "0")}-${String(next.getUTCDate()).padStart(2, "0")}`;
-}
-
-function academyDayOffset(from: string | Date, to: string | Date) {
-  const fromUtc = dateKeyToUtc(academyDateKey(from));
-  const toUtc = dateKeyToUtc(academyDateKey(to));
-  if (fromUtc === null || toUtc === null) return 0;
-  return Math.round((toUtc - fromUtc) / 86400000);
 }
 
 /**
@@ -845,23 +831,26 @@ async function patchClassroom(req: Request, { params }: { params: { id: string }
     const restartKey = academyDateKey(String(body.restartDate));
     if (dateKeyToUtc(restartKey) === null) return NextResponse.json({ error: "Select a valid class restart date" }, { status: 400 });
     // Only classes still ahead of us move; an unmarked past class is history.
-    const movable = upcomingMovableSessions(existing.generatedSessions || [], new Date());
-    if (!movable.length) return NextResponse.json({ error: "This series has no future scheduled classes to shift" }, { status: 409 });
-
-    const firstOriginalDate = movable[0].scheduledFor;
-    const shiftedDates = movable.map((item: any) => {
-      const offset = academyDayOffset(firstOriginalDate, item.scheduledFor || firstOriginalDate);
-      const shiftedDateKey = addDaysToDateKey(restartKey, offset);
-      const shiftedFor = safeAcademyDateTime(shiftedDateKey, String(item.startTime || existing.startTime || "00:00"));
-      return { item, shiftedFor };
+    // They go back on the classroom's own weekly days and times, not a flat
+    // number of days later.
+    const { moving: movable, occurrences } = planBreakShift({
+      sessions: existing.generatedSessions || [],
+      daysOfWeek: existing.daysOfWeek || [],
+      restartKey,
+      now: new Date(),
+      fallbackStartTime: String(existing.startTime || ""),
     });
-    if (shiftedDates.some(({ shiftedFor }: any) => !shiftedFor)) {
+    if (!movable.length) return NextResponse.json({ error: "This series has no future scheduled classes to shift" }, { status: 409 });
+    if (occurrences.length !== movable.length || occurrences.some((slot) => Number.isNaN(slot.scheduledFor.getTime()))) {
       return NextResponse.json({ error: "One or more future classes has an invalid time. Fix the class time before shifting the series." }, { status: 400 });
     }
 
-    shiftedDates.forEach(({ item, shiftedFor }: any) => {
+    movable.forEach((item: any, index: number) => {
+      const slot = occurrences[index];
       if (!item.originalDate) item.originalDate = item.scheduledFor;
-      item.scheduledFor = shiftedFor;
+      item.scheduledFor = slot.scheduledFor;
+      item.startTime = slot.startTime;
+      item.durationMinutes = slot.durationMinutes || item.durationMinutes;
       item.status = "scheduled";
       item.coachAttendanceStatus = "pending";
       item.notes = String(body.reason || "").trim()
@@ -870,7 +859,7 @@ async function patchClassroom(req: Request, { params }: { params: { id: string }
     });
 
     shiftedSessionCount = movable.length;
-    shiftedRestartDate = restartKey;
+    shiftedRestartDate = occurrences[0].dateKey;
     existing.startDate = new Date(body.restartDate);
     await recordActivity({
       actor: (session.user as any).id,
@@ -878,7 +867,7 @@ async function patchClassroom(req: Request, { params }: { params: { id: string }
       label: `Shifted ${movable.length} future class${movable.length === 1 ? "" : "es"} after just break`,
       entityType: "Classroom",
       entityId: params.id,
-      metadata: { restartDate: restartKey, shiftedSessions: movable.map((item: any) => String(item._id)), reason: body.reason || "" },
+      metadata: { restartDate: restartKey, firstClassDate: occurrences[0].dateKey, shiftedSessions: movable.map((item: any) => String(item._id)), reason: body.reason || "" },
     });
   } else if (body.action === "push_session_forward") {
     // Move a class that never happened into the next scheduled slot, taking the

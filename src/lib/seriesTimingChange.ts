@@ -1,5 +1,5 @@
 import { academyDateKey, academyDateTime } from "@/lib/academyTime";
-import { weeklySlotList } from "@/lib/classroomSchedule";
+import { CLASS_TIME_PATTERN, resolveClassStartTime, weeklySlotList } from "@/lib/classroomSchedule";
 
 /**
  * Which classes a series-wide timing action ("Permanent Timing", "Just break")
@@ -76,5 +76,36 @@ export function planPermanentTimingChange(input: { sessions: any[]; daysOfWeek: 
   const moving = upcomingMovableSessions(input.sessions, input.now)
     .filter((session: any) => academyDateKey(new Date(session.scheduledFor)) >= input.effectiveKey);
   const occurrences = buildWeeklyOccurrences(input.daysOfWeek, input.effectiveKey, moving.length, input.now);
+  return { moving, occurrences };
+}
+
+/**
+ * "Just break": every upcoming class waits until the restart date, then runs on
+ * the classroom's own weekly days and times, in the original order. If the
+ * restart date is not a class day, the first class takes the next one.
+ *
+ * It used to move every class by the same number of days, so restarting on a
+ * different weekday from the first class put the whole series on the wrong days
+ * (PIC-99103 and PIC-99933, 2026-12). That spacing is now kept only for a
+ * series with no usable weekly pattern.
+ */
+export function planBreakShift(input: { sessions: any[]; daysOfWeek: any[]; restartKey: string; now: Date; fallbackStartTime?: string }) {
+  const moving = upcomingMovableSessions(input.sessions, input.now);
+  const usableDays = weeklySlotList(input.daysOfWeek)
+    .filter((slot) => CLASS_TIME_PATTERN.test(slot.startTime))
+    .map((slot) => ({ day: slot.day, slots: [slot] }));
+  if (usableDays.length) {
+    return { moving, occurrences: buildWeeklyOccurrences(usableDays, input.restartKey, moving.length, input.now) };
+  }
+
+  const restartUtc = dateKeyToUtc(input.restartKey);
+  const firstUtc = moving.length ? dateKeyToUtc(academyDateKey(new Date(moving[0].scheduledFor))) : null;
+  if (restartUtc === null || firstUtc === null) return { moving, occurrences: [] as TimingOccurrence[] };
+  const occurrences = moving.map((session: any): TimingOccurrence => {
+    const originalUtc = dateKeyToUtc(academyDateKey(new Date(session.scheduledFor))) as number;
+    const dateKey = new Date(restartUtc + originalUtc - firstUtc).toISOString().slice(0, 10);
+    const startTime = resolveClassStartTime(session, { startTime: input.fallbackStartTime });
+    return { dateKey, startTime, durationMinutes: Number(session.durationMinutes || 0), scheduledFor: academyDateTime(dateKey, startTime) };
+  });
   return { moving, occurrences };
 }

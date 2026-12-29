@@ -41,7 +41,8 @@ import {
   type LeaveViewer,
 } from "./leaveRules";
 import { adminRecipients, approverRecipients, leaveSchedulerId, leaveUserRecipient, namedApproverRecipients, type LeaveRecipient } from "./leaveRecipients";
-import { notifyLeave } from "./leaveNotifications";
+import { notifyLeave, type LeaveNotice } from "./leaveNotifications";
+import { coachNoticeAdminNumbers } from "@/lib/coachNoticeAdminNumber";
 
 export class LeaveError extends Error {
   constructor(message: string, public status = 400) {
@@ -597,6 +598,12 @@ function classesLine(leave: any) {
   return leave.sessions?.length ? `Classes: ${describeLeaveSessions(leave.sessions)}.` : "";
 }
 
+/** WhatsApp copy of a coach's leave message to the academy's admin number. */
+async function copyToAdminNumber(leave: any, alreadyNotified: Array<LeaveRecipient | null>, notice: Omit<LeaveNotice, "channels">) {
+  if (leave.applicantRole !== "instructor") return;
+  await notifyLeave(coachNoticeAdminNumbers(alreadyNotified), { ...notice, channels: { whatsapp: true } });
+}
+
 /** Named approvers on every channel; other admins in-app; the applicant gets a receipt. */
 async function announceRequest(leave: any, credits: LeaveCreditState) {
   const applicantId = idOf(leave.applicant);
@@ -615,10 +622,12 @@ async function announceRequest(leave: any, credits: LeaveCreditState) {
     ].filter(Boolean).join("\n"),
     dedupKey: `leave:${idOf(leave)}:requested`,
   };
-  await notifyLeave(named, {
-    ...base, channels: { inApp: true, email: true, whatsapp: true }, templateName: "leave_request_approver_alert",
-    bodyParameters: (r) => [r.name || "there", leave.applicantName, type, day, leave.sessions?.length ? describeLeaveSessions(leave.sessions) : "None", reason],
-  });
+  const alert = {
+    ...base, templateName: "leave_request_approver_alert",
+    bodyParameters: (r: LeaveRecipient) => [r.name || "there", leave.applicantName, type, day, leave.sessions?.length ? describeLeaveSessions(leave.sessions) : "None", reason],
+  };
+  await notifyLeave(named, { ...alert, channels: { inApp: true, email: true, whatsapp: true } });
+  await copyToAdminNumber(leave, named, alert);
   await notifyLeave(admins.filter((r) => !namedIds.has(r.userId)), { ...base, channels: { inApp: true } });
   if (applicant) {
     await notifyLeave([applicant], {
@@ -677,6 +686,16 @@ async function announceDecision(leave: any, approver: LeaveViewer, credits: Leav
       : `${approver.name || "An approver"} ${verdict} the ${type} leave of ${leave.applicantName} for ${day}.`,
     channels: { inApp: true },
   });
+  // An approved leave with classes reaches the admin number through announceSubstitution.
+  if (!approved || !leave.sessions?.length) {
+    await copyToAdminNumber(leave, [], {
+      href: hrefFor(leave), leaveId: idOf(leave), event: `${verdict}_fyi`, dedupKey: `leave:${idOf(leave)}:${verdict}:admin_number`,
+      title: `Leave ${verdict}: ${leave.applicantName} (${day})`,
+      message: () => `The ${type} leave of ${leave.applicantName} for ${day} has been ${verdict}.`,
+      templateName: "leave_cancelled_alert",
+      bodyParameters: (r) => [r.name || "there", type, leave.applicantName, day, `${verdict} by ${approver.name || "an admin"}`, approved ? "No classes need cover." : `Reason: ${leave.rejectionReason}`],
+    });
+  }
 }
 
 /**
@@ -703,6 +722,7 @@ async function announceSubstitution(leave: any) {
   };
   await notifyLeave(recipients, { ...notice, channels: { inApp: true, email: true, whatsapp: true } });
   if (scheduler) await notifyLeave([scheduler], { ...notice, channels: { whatsapp: true } });
+  await copyToAdminNumber(leave, [...recipients, scheduler], notice);
 }
 
 /** A cancelled leave: approvers hear of it; the applicant too when someone else cancelled it. */
@@ -724,6 +744,7 @@ async function announceClosed(leave: any, how: string, actorId: string, wasAppro
   };
   await notifyLeave(named.filter((r) => r.userId !== actorId), { ...base, channels: { inApp: true, email: true, whatsapp: true } });
   await notifyLeave(admins.filter((r) => !namedIds.has(r.userId) && r.userId !== actorId), { ...base, channels: { inApp: true } });
+  await copyToAdminNumber(leave, named.filter((r) => r.userId !== actorId), base);
   if (applicant && applicantId !== actorId) {
     await notifyLeave([applicant], { ...base, channels: { inApp: true, email: true, whatsapp: true } });
   }
@@ -745,11 +766,13 @@ async function announceExpired(leave: any) {
       bodyParameters: (r) => [r.name || "there", type, day, "closed", "the portal", detail],
     });
   }
-  await notifyLeave(named, {
+  const undecided = {
     href: hrefFor(leave), leaveId: idOf(leave), event: "expired", dedupKey: `leave:${idOf(leave)}:expired:approvers`,
     title: `Leave request closed undecided: ${leave.applicantName} (${day})`,
     message: () => `The ${type} leave request of ${leave.applicantName} for ${day} was never approved or rejected, and has been closed.`,
-    channels: { inApp: true, email: true, whatsapp: true }, templateName: "leave_cancelled_alert",
-    bodyParameters: (r) => [r.name || "there", type, leave.applicantName, day, "closed without a decision", "Please follow up with them if needed."],
-  });
+    templateName: "leave_cancelled_alert",
+    bodyParameters: (r: LeaveRecipient) => [r.name || "there", type, leave.applicantName, day, "closed without a decision", "Please follow up with them if needed."],
+  };
+  await notifyLeave(named, { ...undecided, channels: { inApp: true, email: true, whatsapp: true } });
+  await copyToAdminNumber(leave, named, undecided);
 }

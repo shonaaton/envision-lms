@@ -27,6 +27,7 @@ import { notifyCourseCompleted, notifySessionCancelled } from "@/lib/classSessio
 import { kickExamAutoAssign } from "@/lib/exams/examService";
 import { writeRuntimeLog } from "@/lib/runtimeLogger";
 import { raiseCoachNoShowRulingTask, raiseSubstituteTask, resolveCoachMissingTask } from "@/lib/tasks/taskTriggers";
+import { coachNoticeAdminNumbers } from "@/lib/coachNoticeAdminNumber";
 import { syncLeaveCoverageForClassroom } from "@/lib/leave/leaveService";
 import { closeDemoBookingsForCancelledClassroom, isClassroomCancelAction } from "@/lib/demoClassroom";
 import { applyDemoNotDelivered, demoNotDeliveredOutcome } from "@/lib/demoNotDelivered";
@@ -429,7 +430,21 @@ async function notifySubstituteCoachAssignment({
           notificationDedupKey: `substitute:${classroomId}:${sessionId}:coach`,
         },
       }] : [];
-      return [...parentNotice, ...coachNotice];
+      // The academy's admin number gets the families' message: it names both coaches.
+      const adminNotice = coachNoticeAdminNumbers().map((admin) => ({
+        user: { name: admin.name, phone: admin.phone, role: "staff" },
+        templateName: "substitute_coach_parent_notice",
+        bodyParameters: [classTitle, todayAwareClassDateTime(scheduledFor), substituteCoachName, originalCoachName],
+        metadata: {
+          kind: "classroom_substitute_coach",
+          recipientType: "staff",
+          classroomId,
+          sessionId,
+          // The coach is in the key: a second change of substitute is news too.
+          notificationDedupKey: `substitute:${classroomId}:${sessionId}:${substituteCoachId}:admin`,
+        },
+      }));
+      return [...parentNotice, ...coachNotice, ...adminNotice];
     })
   );
 }

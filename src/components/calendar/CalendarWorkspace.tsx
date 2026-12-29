@@ -35,6 +35,7 @@ import {
   isSameDay,
   isSameMonth,
   isToday,
+  parseISO,
   startOfDay,
   startOfMonth,
   startOfWeek,
@@ -357,8 +358,8 @@ function CalendarAgenda({
         <div key={key} className="rounded-lg border border-brand/10 bg-white p-4 shadow-[0_12px_28px_rgba(90,19,114,0.08)]">
           <div className="mb-4 flex items-center justify-between gap-3">
             <div>
-              <div className="text-[11px] font-black uppercase tracking-[0.18em] text-slate-500">{format(new Date(key), "EEEE")}</div>
-              <div className="text-xl font-black text-slate-950">{format(new Date(key), "d MMMM yyyy")}</div>
+              <div className="text-[11px] font-black uppercase tracking-[0.18em] text-slate-500">{format(parseISO(key), "EEEE")}</div>
+              <div className="text-xl font-black text-slate-950">{format(parseISO(key), "d MMMM yyyy")}</div>
             </div>
             <EventBadge label={`${groups[key].length} events`} className="bg-slate-100 text-slate-600 border-slate-200" />
           </div>
@@ -891,6 +892,19 @@ export default function CalendarWorkspace({
   subtitle: string;
   events: CalendarEvent[];
 }) {
+  // The server's clock is on UTC and the viewer's is not, so days and times are
+  // drawn only in the browser; drawing them on both made React throw the page away.
+  const [inBrowser, setInBrowser] = useState(false);
+  useEffect(() => setInBrowser(true), []);
+  if (!inBrowser) {
+    return (
+      <section className="min-h-[70vh] rounded-xl border border-brand/10 bg-white p-4 shadow-sm shadow-brand-900/5" aria-busy="true">
+        <h1 className="text-2xl font-semibold text-slate-950">{title}</h1>
+        <p className="mt-1 text-sm text-slate-500">Loading your calendar...</p>
+      </section>
+    );
+  }
+
   if (role === "student") {
     return <StudentCalendarWorkspace title={title} subtitle={subtitle} events={events} />;
   }

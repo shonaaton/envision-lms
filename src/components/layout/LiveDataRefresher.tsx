@@ -87,6 +87,9 @@ const quietMutationPatterns = [
   // reloads its own lists and would lose the open paper.
   /^\/api\/exams(\/|$)/,
   /^\/api\/admin\/exams(\/|$)/,
+  // A homework board asks the server about every move; a refresh would remount
+  // the page and lose the half-solved assignment.
+  /^\/api\/homework\/[^/]+\/move$/,
   // Payment Links reloads its own list; a refresh would close the attach dialog.
   /^\/api\/sales\/payment-links(\/|$)/,
 ];

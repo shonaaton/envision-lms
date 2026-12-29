@@ -2,7 +2,7 @@ import { redirectToLogin } from "@/lib/redirectToLogin";
 import { auth } from "@/lib/auth";
 import { resolvePublicAppUrl } from "@/lib/appUrl";
 import { dbConnect } from "@/lib/db";
-import { adjustedInvoicePayment, createPublicInvoiceUrl, ensureMonthlyInvoices, markInvoicePaid as applyInvoicePayment } from "@/lib/fees";
+import { adjustedInvoicePayment, createPublicInvoiceUrl, ensureMonthlyInvoices, InvoiceAlreadyPaidError, markInvoicePaid as applyInvoicePayment } from "@/lib/fees";
 import { reverseCreditPurchase } from "@/lib/creditReversal";
 import { sendAutomationEmail } from "@/lib/emailAutomation";
 import { resolveAudienceEmails } from "@/lib/studentContact";
@@ -78,10 +78,12 @@ async function markInvoicePaid(formData: FormData) {
   const invoiceId = String(formData.get("invoice") || "");
   const returnStudent = String(formData.get("studentFilter") || "");
   const returnPath = `/fees/invoices${returnStudent ? `?student=${encodeURIComponent(returnStudent)}&` : "?"}`;
-  const invoice: any = await Invoice.findById(invoiceId).select("invoiceNumber type amount lateFee totalAmount invoiceMode gstPercentage discountAmount").lean();
+  const invoice: any = await Invoice.findById(invoiceId).select("invoiceNumber status type amount lateFee totalAmount invoiceMode gstPercentage discountAmount").lean();
   if (invoice?.type === "credits" && !(await canAccessFeature("invoices", session.user as any, "credit"))) {
     throw new Error("Forbidden");
   }
+  // Two people can have the same unpaid invoice open; the second must not record it again.
+  if (invoice?.status === "paid") redirect(`${returnPath}payment=already-paid`);
   const rawTransactionsFromJson = (() => {
     const json = String(formData.get("transactionsJson") || "").trim();
     if (!json) return [];
@@ -141,7 +143,14 @@ async function markInvoicePaid(formData: FormData) {
   const paidLabel = reused.length
     ? `Marked ${invoice?.invoiceNumber || "invoice"} as paid with reference ${reused[0].reference}, already used on ${Array.from(new Set(reused.map((match) => match.invoiceNumber))).join(", ")} (confirmed as a separate payment)`
     : undefined;
-  await applyInvoicePayment(invoiceId, undefined, { actor: (session.user as any).id, source: "manual_admin", label: paidLabel }, transactions, { waiveLateFee, discountAmount, note: adjustmentNote, keepDiscount });
+  let alreadyPaid = false;
+  try {
+    await applyInvoicePayment(invoiceId, undefined, { actor: (session.user as any).id, source: "manual_admin", label: paidLabel }, transactions, { waiveLateFee, discountAmount, note: adjustmentNote, keepDiscount });
+  } catch (error) {
+    if (!(error instanceof InvoiceAlreadyPaidError)) throw error;
+    alreadyPaid = true;
+  }
+  if (alreadyPaid) redirect(`${returnPath}payment=already-paid`);
   await afterManualInvoicePayment(invoiceId, transactions);
   revalidatePath("/fees/invoices");
   revalidatePath("/fees/student-fees");
@@ -553,6 +562,7 @@ function whatsappBanner(status: string, error = "") {
 
 function paymentBanner(status: string) {
   if (status === "paid") return { tone: "border-emerald-200 bg-emerald-50 text-emerald-800", icon: CheckCircle2, text: "Invoice marked as paid successfully." };
+  if (status === "already-paid") return { tone: "border-amber-200 bg-amber-50 text-amber-900", icon: AlertCircle, text: "Not recorded: this invoice is already marked as paid." };
   if (status === "amount-mismatch") return { tone: "border-rose-200 bg-rose-50 text-rose-800", icon: AlertCircle, text: "Payment transactions must exactly match the invoice amount." };
   if (status === "reused-reference") return { tone: "border-amber-200 bg-amber-50 text-amber-900", icon: AlertCircle, text: "Not recorded: that reference number is already on another paid invoice. Check the bank statement, then tick the confirmation in the payment window to record it anyway." };
   return null;
@@ -925,7 +935,7 @@ export default async function FeeInvoicesPage({ searchParams }: { searchParams?:
                       {!manager && invoice.status !== "paid" && invoice.status !== "cancelled" && (isExportInvoice(invoice)
                         ? <a href={`/api/fees/invoices/${invoiceId}/pay`} className="inline-flex h-8 items-center rounded-lg bg-brand px-3 text-xs font-bold text-white shadow-sm hover:bg-brand-700">Pay {invoiceAmountLabel(invoice)}</a>
                         : collectsThroughRazorpay(invoice)
-                        ? <PayButton amount={invoice.totalAmount} purpose="invoice" refId={invoiceId} label="Pay" />
+                        ? <PayButton invoiceId={invoiceId} label="Pay" />
                         : upiPayPageUrl(invoiceId) && <a href={upiPayPageUrl(invoiceId)} className="inline-flex h-8 items-center rounded-lg bg-brand px-3 text-xs font-bold text-white shadow-sm hover:bg-brand-700">Pay by UPI</a>)}
                       {manager && permissions.invoice && (
                         <form action={sendInvoiceToStudent}>

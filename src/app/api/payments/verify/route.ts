@@ -2,8 +2,6 @@ import { NextResponse } from "next/server";
 import { auth } from "@/lib/auth";
 import { dbConnect } from "@/lib/db";
 import { Payment } from "@/models/Payment";
-import { Classroom } from "@/models/Classroom";
-import { Booking } from "@/models/Booking";
 import { verifyCheckoutSignature } from "@/lib/payments/razorpay";
 import { afterOnlineInvoicePayment, markInvoicePaid } from "@/lib/fees";
 import { recordActivity } from "@/lib/activity";
@@ -31,11 +29,9 @@ export async function POST(req: Request) {
     { new: true }
   );
 
-  if (pay?.purpose === "enrollment" && pay.refId) {
-    await Classroom.findByIdAndUpdate(pay.refId, { $addToSet: { students: pay.user } });
-  } else if (pay?.purpose === "booking" && pay.refId) {
-    await Booking.findByIdAndUpdate(pay.refId, { status: "confirmed", payment: pay._id });
-  } else if (pay?.purpose === "invoice" && pay.refId) {
+  // Only invoices are fulfilled: their price came from the server. An old
+  // "enrollment" or "booking" order carries an amount the browser chose.
+  if (pay?.purpose === "invoice" && pay.refId) {
     await markInvoicePaid(pay.refId.toString(), pay._id.toString(), { actor: (session.user as any).id, source: "razorpay_checkout" });
     await afterOnlineInvoicePayment(pay.refId.toString());
   }

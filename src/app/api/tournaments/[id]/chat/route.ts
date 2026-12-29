@@ -5,6 +5,9 @@ import { Tournament } from "@/models/Tournament";
 import { cookies } from "next/headers";
 import { getTournamentGuestUsername } from "@/lib/tournamentGuests";
 import { playerKeyForExternal, playerKeyForUser } from "@/lib/tournamentEngine";
+import { guestIsRegistered, memberCanChat } from "@/lib/tournament/chatAccess";
+import { inactiveStudentMessage } from "@/lib/studentAccess";
+import { sessionStudentIsActive } from "@/lib/tournament/hotPath";
 import { emitTournamentUpdate } from "@/lib/tournamentSocketServer";
 
 export const dynamic = "force-dynamic";
@@ -24,8 +27,15 @@ export async function POST(req: Request, { params }: { params: { id: string } })
   const senderKey = session ? playerKeyForUser(String((session.user as any).id)) : guestUsername ? playerKeyForExternal(guestUsername) : "";
   const senderName = session ? String((session.user as any).name || (session.user as any).email || "User") : guestUsername;
   if (!senderKey) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-  tournament.chatMessages = [...(tournament.chatMessages || []), { senderKey, senderName, message, createdAt: new Date(), hidden: false }].slice(-200);
-  await tournament.save();
+  const role = String((session?.user as any)?.role || "");
+  if (role === "student" && !sessionStudentIsActive(session)) return NextResponse.json({ error: inactiveStudentMessage }, { status: 403 });
+  const allowed = session ? memberCanChat(role, String((session.user as any).id), tournament) : guestIsRegistered(guestUsername, tournament);
+  if (!allowed) return NextResponse.json({ error: "Only players in this tournament can use its chat." }, { status: 403 });
+  // Appended in one step, so two messages sent together are both kept.
+  await Tournament.updateOne(
+    { _id: tournament._id },
+    { $push: { chatMessages: { $each: [{ senderKey, senderName, message, createdAt: new Date(), hidden: false }], $slice: -200 } } }
+  );
   emitTournamentUpdate(tournament._id.toString(), "chat");
   return NextResponse.json({ ok: true });
 }

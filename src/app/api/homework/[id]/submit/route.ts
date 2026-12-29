@@ -5,6 +5,7 @@ import { Homework, Submission } from "@/models/Homework";
 import { StudentReward } from "@/models/ClassroomLive";
 import { recordActivity } from "@/lib/activity";
 import { canStudentAccessHomework } from "@/lib/homeworkAccess";
+import { boardAttemptTotals, boardIsSolved } from "@/lib/homeworkMetrics";
 import { calculateHomeworkReward } from "@/lib/rewards";
 import { sendHomeworkSubmittedConfirmationEmail } from "@/lib/studentCommunicationEmails";
 import { raiseHomeworkReviewTask } from "@/lib/tasks/taskTriggers";
@@ -38,7 +39,6 @@ export async function POST(req: Request, { params }: { params: { id: string } })
   const quizAnswers = payload.quizAnswers || {};
   const writtenAnswers = payload.writtenAnswers || {};
   const activityResults = payload.activityResults || {};
-  const clientMetrics = payload.metrics || {};
 
   let totalScore = 0;
   let correctCount = 0;
@@ -47,8 +47,7 @@ export async function POST(req: Request, { params }: { params: { id: string } })
   let correctMcq = 0;
   let totalBoards = 0;
   let solvedBoards = 0;
-  let mistakes = Number(clientMetrics.mistakes || 0);
-  let hintsUsed = Number(clientMetrics.hintsUsed || 0);
+  const { mistakes, hintsUsed } = boardAttemptTotals(hw.activities || [], activityResults);
   const graded: any[] = [];
 
   for (const activity of hw.activities || []) {
@@ -90,12 +89,13 @@ export async function POST(req: Request, { params }: { params: { id: string } })
       for (const item of activity.items || []) {
         totalBoards += 1;
         totalAutoChecked += 1;
-        const result = activityResults[answerKey(activity._id.toString(), item.id)] || {};
-        const correct = Boolean(result.solved);
+        const resultKey = answerKey(activity._id.toString(), item.id);
+        const result = activityResults[resultKey] || {};
+        const correct = boardIsSolved(item.pgn, result);
+        // The report and the coach's review read this flag.
+        if (result.solved && !correct) activityResults[resultKey] = { ...result, solved: false };
         const itemMistakes = Number(result.mistakes || 0);
         const itemHints = Number(result.hintsUsed || 0);
-        mistakes += itemMistakes;
-        hintsUsed += itemHints;
         const base = Number(item.points ?? activity.points ?? 1);
         const points = correct ? Math.max(0, base - itemMistakes - itemHints * 0.5) : 0;
         if (correct) {
@@ -211,6 +211,8 @@ export async function POST(req: Request, { params }: { params: { id: string } })
 
   return NextResponse.json({
     ...sub.toObject(),
+    // The answer key was held back until now; the report needs it.
+    activities: hw.activities || [],
     rewardSummary: {
       xp: reward?.xp || xp,
       coins: reward?.coins || coins,

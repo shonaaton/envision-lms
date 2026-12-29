@@ -55,6 +55,7 @@ type DetailState = {
   health?: any;
   myPlayerKey?: string;
   canManage: boolean;
+  canChat?: boolean;
   canReviewGames?: boolean;
   canPlay: boolean;
 };
@@ -670,7 +671,7 @@ export function TournamentDetailClient({
                   ))}
                 {!(tournament.chatMessages || []).length ? <li className="text-slate-400">No messages yet.</li> : null}
               </ol>
-              <form
+              {state.canChat ? <form
                 className="flex gap-2"
                 onSubmit={(event) => {
                   event.preventDefault();
@@ -688,7 +689,7 @@ export function TournamentDetailClient({
                 <button type="submit" disabled={!chatMessage.trim()} className="btn-primary min-h-11 disabled:opacity-50" aria-label="Send message">
                   <Send size={15} aria-hidden />
                 </button>
-              </form>
+              </form> : <p className="text-xs text-slate-500">Only players in this tournament can post here.</p>}
             </section>
           ) : null}
 

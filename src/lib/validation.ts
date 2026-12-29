@@ -301,10 +301,13 @@ export const bookingSchema = z.object({
   notes: z.string().max(1000).optional(),
 });
 
+/**
+ * Website checkout pays invoices only, and the server takes the price from the
+ * invoice. Anything else would be a purchase at a price the browser chose.
+ */
 export const orderSchema = z.object({
-  purpose: z.enum(["enrollment", "booking", "tournament", "invoice", "other"]),
-  refId: z.string().optional(),
-  amount: z.number().int().min(100),
+  purpose: z.literal("invoice"),
+  refId: z.string().regex(/^[0-9a-f]{24}$/i, "Invoice required"),
 });
 
 /**

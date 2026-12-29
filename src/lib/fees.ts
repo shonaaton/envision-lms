@@ -12,7 +12,7 @@ import { ACADEMY_DEFAULTS, ACADEMY_FAVICON_URL, ACADEMY_LOGO_URL, ACADEMY_SIGNAT
 import { recordActivity } from "@/lib/activity";
 import { formatINR } from "@/lib/utils";
 import { invoiceAmountLabel } from "@/lib/exportInvoice";
-import { monthlyCycleIsBilled, monthlyDueDate, nextMonthlyDueDate, type BilledInvoice } from "@/lib/feesMetrics";
+import { monthlyBillingDay, monthlyCycleIsBilled, monthlyDueDate, nextMonthlyDueDate, type BilledInvoice } from "@/lib/feesMetrics";
 import { createHash, randomBytes } from "crypto";
 import { invoiceStaffRecipients } from "@/lib/demoNotificationRecipients";
 import { sendWhatsAppAutomationTemplate, sendWhatsAppAutomationTemplates, whatsappRecipientName } from "@/lib/whatsappAutomationEvents";
@@ -354,16 +354,17 @@ export async function ensureMonthlyInvoices(now = new Date()) {
       }, null);
     const anchor = latestDue && latestDue >= start ? latestDue : start;
     const firstOffset = anchor === start ? 0 : 1;
+    const billingDay = monthlyBillingDay(anchor, start);
 
     const months =
       (horizon.getFullYear() - anchor.getFullYear()) * 12 +
       (horizon.getMonth() - anchor.getMonth());
 
     for (let offset = firstOffset; offset <= months; offset += 1) {
-      const dueDate = monthlyDueDate(anchor, offset);
+      const dueDate = monthlyDueDate(anchor, offset, billingDay);
       if (dueDate > horizon) continue;
       if (deletedDueDateKeys.has(dueDate.getTime())) continue;
-      if (monthlyCycleIsBilled(dueDate, offset > 0 ? monthlyDueDate(anchor, offset - 1) : null, billed)) continue;
+      if (monthlyCycleIsBilled(dueDate, offset > 0 ? monthlyDueDate(anchor, offset - 1, billingDay) : null, billed)) continue;
       try {
         const created: any = await createInvoice({
           student: studentId,
@@ -437,10 +438,26 @@ export function adjustedInvoicePayment(input: {
   };
 }
 
+type PaymentActivity = { actor?: string; source?: "manual_admin" | "razorpay_checkout" | "razorpay_webhook" | "razorpay_payment_link" | "backend"; label?: string };
+
+/** Thrown when a payment is recorded by hand on an invoice that is already paid. */
+export class InvoiceAlreadyPaidError extends Error {
+  constructor(invoiceNumber: string) {
+    super(`Invoice ${invoiceNumber} is already paid.`);
+    this.name = "InvoiceAlreadyPaidError";
+  }
+}
+
+/**
+ * Settles an invoice, once. Two staff pressing "Mark paid", or checkout and the
+ * webhook reporting one payment together, end with one payment and one receipt:
+ * the second by hand throws InvoiceAlreadyPaidError, the second online call only
+ * finishes purchased credits the first may not have reached.
+ */
 export async function markInvoicePaid(
   invoiceId: string,
   paymentId?: string,
-  activity?: { actor?: string; source?: "manual_admin" | "razorpay_checkout" | "razorpay_webhook" | "razorpay_payment_link" | "backend"; label?: string },
+  activity?: PaymentActivity,
   transactions: ManualPaymentTransaction[] = [],
   adjustment: InvoicePaymentAdjustment = {},
   // Back-dated imports replay payments that were settled long ago, so the
@@ -463,9 +480,11 @@ export async function markInvoicePaid(
   if (transactions.length && paymentTotal !== Number(adjusted.totalAmount || 0)) {
     throw new Error("Payment transactions must match the invoice total.");
   }
-  let finalPaymentId = paymentId;
-  if (!finalPaymentId && transactions.length) {
-    const payment = await Payment.create({
+  const recordsPayment = !paymentId && transactions.length > 0;
+  const finalPaymentId = paymentId || (recordsPayment ? new Types.ObjectId().toString() : undefined);
+  const manualPayment = recordsPayment
+    ? {
+      _id: finalPaymentId,
       user: existing.student,
       purpose: "invoice",
       refId: existing._id,
@@ -476,15 +495,20 @@ export async function markInvoicePaid(
       manualTransactions: transactions,
       invoiceNumber: existing.invoiceNumber,
       paidAt: transactions.map((transaction) => transaction.paidAt).sort((a, b) => b.getTime() - a.getTime())[0] || new Date(),
-    });
-    finalPaymentId = payment._id.toString();
-  }
+    }
+    : null;
   const paidAt = transactions.length
     ? transactions.map((transaction) => transaction.paidAt).sort((a, b) => b.getTime() - a.getTime())[0]
     : new Date();
-  const nextDueDate = existing.type === "monthly" ? nextMonthlyDueDate(new Date(existing.dueDate)) : undefined;
-  const invoice: any = await Invoice.findByIdAndUpdate(
-    invoiceId,
+  let nextDueDate: Date | undefined;
+  if (existing.type === "monthly") {
+    const assignment: any = await FeeAssignment.findOne(
+      existing.assignment ? { _id: existing.assignment } : { student: existing.student, type: "monthly" }
+    ).select("firstDueDate billingStartDate").lean();
+    nextDueDate = nextDueDateAfter(new Date(existing.dueDate), assignment);
+  }
+  const settle = (session?: mongoose.ClientSession) => Invoice.findOneAndUpdate(
+    { _id: invoiceId, status: { $ne: "paid" } },
     {
       amount: adjusted.amount,
       lateFee: adjusted.lateFee,
@@ -504,9 +528,38 @@ export async function markInvoicePaid(
       ...(transactions.length ? { paymentTransactions: transactions } : {}),
       ...(nextDueDate ? { nextDueDate } : {}),
     },
-    { new: true }
+    { new: true, session }
   );
-  if (!invoice) return invoice;
+  let invoice: any = null;
+  if (manualPayment) {
+    // The invoice and its payment record are saved together or not at all.
+    await mongoose.connection.transaction(async (session) => {
+      invoice = await settle(session);
+      if (!invoice) throw new InvoiceAlreadyPaidError(existing.invoiceNumber);
+      await Payment.create([manualPayment], { session });
+    });
+  } else {
+    invoice = await settle();
+  }
+  if (!invoice) {
+    const current: any = await Invoice.findById(invoiceId);
+    if (!current) return current;
+    if (paymentId && current.payment && String(current.payment) !== paymentId) {
+      // A second, different payment came in online. The money is on its own
+      // Payment record; the fees team refunds or credits it.
+      await recordActivity({
+        actor: activity?.actor,
+        targetUser: String(current.student || ""),
+        type: "payment.invoice_duplicate",
+        label: `Another payment arrived for invoice ${current.invoiceNumber}, which was already paid`,
+        entityType: "Payment",
+        entityId: paymentId,
+        metadata: { invoiceNumber: current.invoiceNumber, firstPayment: String(current.payment), source: activity?.source || "backend" },
+      });
+    }
+    await applyPurchasedCredits(current, activity, finalPaymentId);
+    return current;
+  }
   // Before the follow-up raises next month's invoice, so that one carries the discount too.
   if (adjustment.keepDiscount && Number(adjustment.discountAmount || 0) > 0 && existing.assignment && ["monthly", "credits"].includes(existing.type)) {
     await setStandingDiscount({
@@ -555,51 +608,70 @@ export async function markInvoicePaid(
       metadata: { kind: "payment_recorded", invoiceId: invoice._id.toString(), invoiceNumber: invoice.invoiceNumber, payment: finalPaymentId || "" },
     });
   }
-  if (invoice.type !== "credits" || !invoice.credits) return invoice;
+  await applyPurchasedCredits(invoice, activity, finalPaymentId);
+  return invoice;
+}
+
+/** Adds the credits a paid credit invoice bought. Safe to run again: they are added once. */
+async function applyPurchasedCredits(invoice: any, activity?: PaymentActivity, finalPaymentId?: string) {
+  if (invoice.type !== "credits" || !invoice.credits) return;
 
   const assignment: any = await FeeAssignment.findOne({ student: invoice.student, type: "credits" });
-  if (!assignment) return invoice;
+  if (!assignment) return;
 
-  const existingLedger: any = await CreditLedger.findOne({
-    student: invoice.student,
-    type: "purchase",
-    $or: [
-      { invoice: invoice._id },
-      { sourceType: "Invoice", sourceId: invoice._id },
-    ],
-  });
-  if (existingLedger) {
-    if (!existingLedger.sourceType || !existingLedger.sourceId) {
-      await CreditLedger.findByIdAndUpdate(existingLedger._id, {
+  // Website checkout and the webhook report the same payment, often together.
+  // The ledger row and the balance move in one transaction, so whichever comes
+  // second finds the row and adds nothing.
+  let ledger: any = null;
+  let balanceAfter = 0;
+  const creditSession = await mongoose.startSession();
+  try {
+    await creditSession.withTransaction(async () => {
+      ledger = null;
+      const existingLedger: any = await CreditLedger.findOne({
+        student: invoice.student,
+        type: "purchase",
+        $or: [
+          { invoice: invoice._id },
+          { sourceType: "Invoice", sourceId: invoice._id },
+        ],
+      }).session(creditSession);
+      if (existingLedger) {
+        if (!existingLedger.sourceType || !existingLedger.sourceId) {
+          await CreditLedger.updateOne(
+            { _id: existingLedger._id },
+            { sourceType: "Invoice", sourceId: invoice._id, invoice: invoice._id },
+            { session: creditSession }
+          );
+        }
+        return;
+      }
+      const updated: any = await FeeAssignment.findByIdAndUpdate(
+        assignment._id,
+        { $inc: { creditBalance: invoice.credits, totalCreditsPurchased: invoice.credits } },
+        { new: true, session: creditSession }
+      ).lean();
+      if (!updated) return;
+      balanceAfter = Number(updated.creditBalance || 0);
+      [ledger] = await CreditLedger.create([{
+        student: invoice.student,
+        assignment: assignment._id,
+        invoice: invoice._id,
+        type: "purchase",
+        credits: invoice.credits,
+        balanceAfter,
         sourceType: "Invoice",
         sourceId: invoice._id,
-        invoice: invoice._id,
-      });
-    }
-    return invoice;
+        source: creditSourceForPayment(activity?.source),
+        ...(activity?.actor && Types.ObjectId.isValid(activity.actor) ? { performedBy: activity.actor } : {}),
+        note: `Credit purchase via ${invoice.invoiceNumber}`,
+      }], { session: creditSession });
+    });
+  } finally {
+    await creditSession.endSession();
   }
+  if (!ledger) return;
 
-  const balanceAfter = (assignment.creditBalance || 0) + invoice.credits;
-  await FeeAssignment.findByIdAndUpdate(assignment._id, {
-    $inc: { creditBalance: invoice.credits, totalCreditsPurchased: invoice.credits },
-  });
-  const ledger: any = await CreditLedger.findOneAndUpdate(
-    { student: invoice.student, type: "purchase", sourceType: "Invoice", sourceId: invoice._id },
-    {
-      student: invoice.student,
-      assignment: assignment._id,
-      invoice: invoice._id,
-      type: "purchase",
-      credits: invoice.credits,
-      balanceAfter,
-      sourceType: "Invoice",
-      sourceId: invoice._id,
-      source: creditSourceForPayment(activity?.source),
-      ...(activity?.actor && Types.ObjectId.isValid(activity.actor) ? { performedBy: activity.actor } : {}),
-      note: `Credit purchase via ${invoice.invoiceNumber}`,
-    },
-    { upsert: true, new: true }
-  );
   await recordActivity({
     actor: activity?.actor,
     targetUser: invoice.student?.toString?.() || String(invoice.student || ""),
@@ -617,7 +689,12 @@ export async function markInvoicePaid(
       payment: finalPaymentId || "",
     },
   });
-  return invoice;
+}
+
+/** The due date of the cycle after `dueDate`, on the day agreed in the fee assignment. */
+function nextDueDateAfter(dueDate: Date, assignment: any) {
+  const agreed = assignment?.firstDueDate || assignment?.billingStartDate;
+  return nextMonthlyDueDate(dueDate, monthlyBillingDay(dueDate, agreed ? new Date(agreed) : null));
 }
 
 /** One key per plan cycle, so two paths raising the same month cannot both succeed. */
@@ -671,7 +748,7 @@ export async function createNextMonthlyInvoiceAfterPayment(invoiceId: string) {
     || await FeeAssignment.findOne({ student: invoice.student, plan: invoice.plan._id, type: "monthly" }).lean();
   if (!assignment) return null;
   const paidDueDate = new Date(invoice.dueDate);
-  const dueDate = nextMonthlyDueDate(paidDueDate);
+  const dueDate = nextDueDateAfter(paidDueDate, assignment);
   if ((assignment.deletedMonthlyDueDates || []).some((date: any) => new Date(date).getTime() === dueDate.getTime())) return null;
   const billed = (await billedInvoicesForAssignments([{ ...assignment, student: invoice.student, plan: invoice.plan._id }]))
     .get(String(assignment._id)) || [];

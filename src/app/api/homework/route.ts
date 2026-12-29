@@ -10,6 +10,7 @@ import { notifyHomeworkAssigned } from "@/lib/homeworkEmail";
 import { recordActivity } from "@/lib/activity";
 import { canAccessFeature } from "@/lib/featureAccess";
 import { studentHomeworkFilter } from "@/lib/studentHomeworkVisibility";
+import { withoutAnswerKey } from "@/lib/homeworkAnswerKey";
 
 export const dynamic = "force-dynamic";
 
@@ -24,8 +25,7 @@ export async function GET(req: Request) {
   const branch = (session.user as any).branch;
 
   let filter: any = {};
-  if (classroomId) filter.classroom = classroomId;
-  else if (role === "student") {
+  if (role === "student") {
     filter = { ...filter, ...(await studentHomeworkFilter(userId)) };
   } else if (branch) {
     // Branch staff see their branch's homework, set from its attendance register.
@@ -35,8 +35,10 @@ export async function GET(req: Request) {
   } else {
     filter.branch = null;
   }
+  // The classroom narrows what the caller may already see; it never widens it.
+  if (classroomId) filter = { $and: [filter, { classroom: classroomId }] };
   const list = await Homework.find(filter).sort({ createdAt: -1 }).lean();
-  return NextResponse.json(list);
+  return NextResponse.json(role === "student" ? list.map((item: any) => withoutAnswerKey(item, { boards: false })) : list);
 }
 
 export async function POST(req: Request) {

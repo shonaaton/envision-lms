@@ -8,6 +8,7 @@ import { Award, BookOpen, Bot, CheckCircle2, ChevronLeft, ChevronRight, Clock, C
 import { buildMoveHintStyles, legalTargetsFromGame } from "@/lib/chessboardUi";
 import { isPromotionMove, promotionFromBoardPiece, type PendingPromotion, type PromotionPiece } from "@/lib/chessPromotion";
 import { buildGame, normalizeBoardResourceFen, parsePgnPuzzle } from "@/lib/pgnPuzzle";
+import { puzzleBoard, type PuzzleBoard } from "@/lib/homeworkAnswerKey";
 import AssignmentChessboard from "@/components/homework/AssignmentChessboard";
 
 const startFen = "rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1";
@@ -116,10 +117,6 @@ export default function HomeworkAttemptPage() {
         writtenAnswers,
         activityResults: boardResults,
         timeTakenSeconds: elapsed,
-        metrics: {
-          mistakes: Object.values(boardResults).reduce((sum, result) => sum + result.mistakes, 0),
-          hintsUsed: Object.values(boardResults).reduce((sum, result) => sum + result.hintsUsed, 0),
-        },
       }),
     });
     setSubmitting(false);
@@ -127,8 +124,8 @@ export default function HomeworkAttemptPage() {
       const data = await response.json().catch(() => ({}));
       return toast.error(data.error || "Failed to submit");
     }
-    const submission = await response.json();
-    setHw((current: any) => ({ ...current, mySubmission: submission }));
+    const { activities: activitiesWithAnswers, ...submission } = await response.json();
+    setHw((current: any) => ({ ...current, activities: activitiesWithAnswers, mySubmission: submission }));
     const rewardText = rewardMessage(submission.rewardSummary);
     toast.success(`Submitted. Score: ${submission.totalScore}, accuracy: ${submission.accuracy}%${rewardText ? `. ${rewardText}` : ""}`);
   }
@@ -159,6 +156,7 @@ export default function HomeworkAttemptPage() {
         {activities.map((activity: any, index: number) => (
           <ActivitySection
             key={activity._id || index}
+            homeworkId={id}
             activity={activity}
             index={index}
             locked={locked}
@@ -355,7 +353,7 @@ function ReportStat({ label, value, icon }: { label: string; value: string | num
   );
 }
 
-function ActivitySection({ activity, index, locked, quizAnswers, setQuizAnswers, writtenAnswers, setWrittenAnswers, boardResults, setBoardResults }: any) {
+function ActivitySection({ homeworkId, activity, index, locked, quizAnswers, setQuizAnswers, writtenAnswers, setWrittenAnswers, boardResults, setBoardResults }: any) {
   const [activeItemIndex, setActiveItemIndex] = useState(0);
   const isPgnQuiz = activity.type === "study_pgn" && activity.source?.kind === "pgn_quiz";
   const isWritten = activity.type === "written_answer";
@@ -445,6 +443,7 @@ function ActivitySection({ activity, index, locked, quizAnswers, setQuizAnswers,
         <div className="w-full max-w-[520px]">
           <PgnBoardTask
             key={activeItem.id || activeItemIndex}
+            homeworkId={homeworkId}
             activityId={activity._id}
             item={activeItem}
             index={activeItemIndex}
@@ -549,10 +548,11 @@ function WrittenQuestion({ item, index, value, onChange, locked }: any) {
   );
 }
 
-function PgnBoardTask({ activityId, item, index, locked, onResult, onSolved }: any) {
-  const parsed = useMemo(() => parsePgnPuzzle(item.pgn || ""), [item.pgn]);
-  const [game, setGame] = useState(() => buildGame(parsed.start));
-  const [position, setPosition] = useState(parsed.start);
+function PgnBoardTask({ homeworkId, activityId, item, index, locked, onResult, onSolved }: any) {
+  // Students get the board only; the solution stays on the server until they submit.
+  const board: PuzzleBoard = useMemo(() => item.puzzle || puzzleBoard(item.pgn), [item.puzzle, item.pgn]);
+  const [game, setGame] = useState(() => buildGame(board.start));
+  const [position, setPosition] = useState(board.start);
   const [ply, setPly] = useState(0);
   const [mistakes, setMistakes] = useState(0);
   const [hintsUsed, setHintsUsed] = useState(0);
@@ -562,21 +562,23 @@ function PgnBoardTask({ activityId, item, index, locked, onResult, onSolved }: a
   const [moveHistory, setMoveHistory] = useState<MoveTrace[]>([]);
   const [selectedSquare, setSelectedSquare] = useState<string | null>(null);
   const [pendingPromotion, setPendingPromotion] = useState<PendingPromotion | null>(null);
+  const [checking, setChecking] = useState(false);
+  const checkingRef = useRef(false);
   const advancedRef = useRef(false);
 
   useEffect(() => {
-    const next = buildGame(parsed.start);
+    const next = buildGame(board.start);
     setGame(next);
-    setPosition(parsed.start);
+    setPosition(board.start);
     setPly(0);
     setMistakes(0);
     setHintsUsed(0);
     setMoveHistory([]);
-    setSolved(parsed.moves.length === 0);
-    setFeedback(parsed.moves.length === 0 ? "No moves found in this PGN." : "Make the best move on the board.");
+    setSolved(board.moveCount === 0);
+    setFeedback(board.moveCount === 0 ? "No moves found in this PGN." : "Make the best move on the board.");
     setSelectedSquare(null);
     advancedRef.current = false;
-  }, [parsed.start, parsed.moves.length]);
+  }, [board.start, board.moveCount]);
 
   useEffect(() => {
     onResult({ solved, mistakes, hintsUsed, timeTakenSeconds: Math.round((Date.now() - startedAt) / 1000), moveHistory });
@@ -587,41 +589,68 @@ function PgnBoardTask({ activityId, item, index, locked, onResult, onSolved }: a
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [solved, mistakes, hintsUsed, startedAt, moveHistory]);
 
-  function applyAutoReply(nextGame: Chess, nextPly: number) {
-    if (nextPly >= parsed.moves.length) {
-      setSolved(true);
-      return nextPly;
+  /** One question to the server at a time. Null when it could not be reached. */
+  async function ask(payload: Record<string, unknown>) {
+    checkingRef.current = true;
+    setChecking(true);
+    try {
+      const response = await fetch(`/api/homework/${homeworkId}/move`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ activityId, itemId: item.id, ply, ...payload }),
+      });
+      return response.ok ? await response.json() : null;
+    } catch {
+      return null;
+    } finally {
+      checkingRef.current = false;
+      setChecking(false);
     }
-    const reply = parsed.moves[nextPly];
-    const move = nextGame.move({ from: reply.from, to: reply.to, promotion: reply.promotion || "q" });
-    if (!move) return nextPly;
-    setMoveHistory((current) => [...current, { moveNumber: current.length + 1, by: "auto", san: move.san, from: reply.from, to: reply.to, note: "Automatic reply" }]);
-    const updatedPly = nextPly + 1;
-    if (updatedPly >= parsed.moves.length) setSolved(true);
-    return updatedPly;
   }
 
+  /** Whether the move can be played at all; the server's verdict follows. */
   function commitMove(source: string, target: string, promotion: PromotionPiece = "q") {
-    if (locked || solved || ply >= parsed.moves.length) return false;
-    const expected = parsed.moves[ply];
+    if (locked || solved || checkingRef.current || ply >= board.moveCount) return false;
     const nextGame = buildGame(game.fen());
-    const move = nextGame.move({ from: source, to: target, promotion });
-    if (!move) return false;
-    if (move.san !== expected.san) {
-      setMistakes((value) => value + 1);
-      setMoveHistory((current) => [...current, { moveNumber: current.length + 1, by: "student", san: move.san, from: source, to: target, note: "Incorrect attempt" }]);
-      setFeedback("Try again. That move is not the expected continuation.");
-      return false;
+    let move: any = null;
+    try {
+      move = nextGame.move({ from: source, to: target, promotion });
+    } catch {
+      move = null;
     }
-    setMoveHistory((current) => [...current, { moveNumber: current.length + 1, by: "student", san: move.san, from: source, to: target, note: "Correct move" }]);
-    let nextPly = ply + 1;
-    nextPly = applyAutoReply(nextGame, nextPly);
+    if (!move) return false;
+    setSelectedSquare(null);
+    setPosition(nextGame.fen());
+    void checkMove(nextGame, move.san, source, target, promotion);
+    return true;
+  }
+
+  async function checkMove(nextGame: Chess, san: string, source: string, target: string, promotion: PromotionPiece) {
+    const verdict = await ask({ from: source, to: target, promotion });
+    if (!verdict?.legal) {
+      setPosition(game.fen());
+      setFeedback("Could not check that move. Please play it again.");
+      return;
+    }
+    if (!verdict.correct) {
+      setPosition(game.fen());
+      setMistakes((value) => value + 1);
+      setMoveHistory((current) => [...current, { moveNumber: current.length + 1, by: "student", san, from: source, to: target, note: "Incorrect attempt" }]);
+      setFeedback("Try again. That move is not the expected continuation.");
+      return;
+    }
+    const reply = verdict.reply;
+    if (reply) nextGame.move({ from: reply.from, to: reply.to, promotion: reply.promotion || "q" });
+    setMoveHistory((current) => [
+      ...current,
+      { moveNumber: current.length + 1, by: "student", san, from: source, to: target, note: "Correct move" },
+      ...(reply ? [{ moveNumber: current.length + 2, by: "auto" as const, san: reply.san, from: reply.from, to: reply.to, note: "Automatic reply" }] : []),
+    ]);
     setGame(nextGame);
     setPosition(nextGame.fen());
-    setPly(nextPly);
-    setSelectedSquare(null);
-    setFeedback(nextPly >= parsed.moves.length ? "Solved. Moving to the next item..." : "Correct. Continue from the new position.");
-    return true;
+    setPly(verdict.ply);
+    setSolved(verdict.solved);
+    setFeedback(verdict.solved ? "Solved. Moving to the next item..." : "Correct. Continue from the new position.");
   }
 
   function onDrop(source: string, target: string) {
@@ -636,21 +665,26 @@ function PgnBoardTask({ activityId, item, index, locked, onResult, onSolved }: a
     return commitMove(move.from, move.to, promotion);
   }
 
-  function hint() {
-    if (locked || solved || ply >= parsed.moves.length) return;
+  async function hint() {
+    if (locked || solved || checkingRef.current || ply >= board.moveCount) return;
+    const answer = await ask({ hint: true });
+    if (!answer?.hint) {
+      setFeedback("Could not load a hint. Please press Hint again.");
+      return;
+    }
     setHintsUsed((value) => value + 1);
-    setMoveHistory((current) => [...current, { moveNumber: current.length + 1, by: "hint", san: parsed.moves[ply].san, note: "Hint used" }]);
-    setFeedback(`Hint: try ${parsed.moves[ply].san}`);
+    setMoveHistory((current) => [...current, { moveNumber: current.length + 1, by: "hint", san: answer.hint, note: "Hint used" }]);
+    setFeedback(`Hint: try ${answer.hint}`);
   }
 
   const moveTargets = useMemo(() => {
-    if (!selectedSquare || locked || solved || ply >= parsed.moves.length) return [];
+    if (!selectedSquare || locked || solved || ply >= board.moveCount) return [];
     return legalTargetsFromGame(game, selectedSquare);
-  }, [selectedSquare, locked, solved, ply, parsed.moves.length, game]);
+  }, [selectedSquare, locked, solved, ply, board.moveCount, game]);
   const moveHintStyles = useMemo(() => buildMoveHintStyles(moveTargets, selectedSquare), [moveTargets, selectedSquare]);
 
   function onSquareClick(square: string) {
-    if (locked || solved || ply >= parsed.moves.length) return;
+    if (locked || solved || ply >= board.moveCount) return;
     const clickedPiece = game.get(square as any);
     if (selectedSquare && selectedSquare !== square) {
       if (isPromotionMove(game, selectedSquare, square)) {
@@ -676,7 +710,7 @@ function PgnBoardTask({ activityId, item, index, locked, onResult, onSolved }: a
       <div className="mb-3 flex items-center justify-between gap-2">
         <div>
           <b className="text-brand">{item.title || item.pgnTitle || `PGN ${index + 1}`}</b>
-          <div className="text-xs text-slate-500">{parsed.moves.length} moves · mistakes {mistakes} · hints {hintsUsed}</div>
+          <div className="text-xs text-slate-500">{board.moveCount} moves · mistakes {mistakes} · hints {hintsUsed}</div>
         </div>
         {solved && <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2 py-1 text-xs font-bold text-emerald-700"><CheckCircle2 size={13} /> Solved</span>}
       </div>
@@ -697,11 +731,11 @@ function PgnBoardTask({ activityId, item, index, locked, onResult, onSolved }: a
           customLightSquareStyle={{ backgroundColor: "#f0d9b5" }}
         />
       </div>
-      <div className={`mt-3 rounded-xl px-3 py-2 text-sm font-semibold ${feedback.startsWith("Try") ? "bg-red-50 text-red-700" : feedback.startsWith("Hint") ? "bg-amber-50 text-amber-700" : solved ? "bg-emerald-50 text-emerald-700" : "bg-slate-50 text-slate-600"}`}>
-        {feedback}
+      <div className={`mt-3 rounded-xl px-3 py-2 text-sm font-semibold ${/^(Try|Could not)/.test(feedback) ? "bg-red-50 text-red-700" : feedback.startsWith("Hint") ? "bg-amber-50 text-amber-700" : solved ? "bg-emerald-50 text-emerald-700" : "bg-slate-50 text-slate-600"}`}>
+        {checking ? "Checking..." : feedback}
       </div>
       <div className="mt-3 flex flex-wrap gap-2">
-        <button type="button" className="rounded-lg border border-slate-200 px-3 py-2 text-sm font-bold" onClick={hint}><HelpCircle size={14} className="mr-1 inline" /> Hint</button>
+        <button type="button" className="rounded-lg border border-slate-200 px-3 py-2 text-sm font-bold disabled:cursor-not-allowed disabled:text-slate-300" onClick={hint} disabled={locked || solved || checking}><HelpCircle size={14} className="mr-1 inline" /> Hint</button>
       </div>
     </div>
   );

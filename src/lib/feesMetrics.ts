@@ -95,15 +95,31 @@ export function retentionBucket(invoice: any, now: Date): RetentionBucket {
  * Monthly billing is anchored to the first due date and ends the day, which is
  * exactly how `ensureMonthlyInvoices` generates invoices - keep them in step.
  */
-export function monthlyDueDate(startDate: Date, monthOffset = 0) {
+export function monthlyDueDate(startDate: Date, monthOffset = 0, billingDay = startDate.getDate()) {
   const due = new Date(startDate);
+  // From the 1st: setMonth on 31 January would roll past February into March.
+  due.setDate(1);
   due.setMonth(due.getMonth() + monthOffset);
+  const lastDay = new Date(due.getFullYear(), due.getMonth() + 1, 0).getDate();
+  due.setDate(Math.min(billingDay, lastDay));
   due.setHours(23, 59, 59, 999);
   return due;
 }
 
-export function nextMonthlyDueDate(dueDate: Date) {
-  return monthlyDueDate(dueDate, 1);
+export function nextMonthlyDueDate(dueDate: Date, billingDay = dueDate.getDate()) {
+  return monthlyDueDate(dueDate, 1, billingDay);
+}
+
+/**
+ * The day of the month to bill on after an invoice due on `dueDate`. A plan
+ * agreed for the 31st is due on 28 February; the next one goes back to the
+ * 31st. Any other due date the fees team set is followed as it is.
+ */
+export function monthlyBillingDay(dueDate: Date, agreedDate: Date | null | undefined) {
+  const day = dueDate.getDate();
+  const lastDay = new Date(dueDate.getFullYear(), dueDate.getMonth() + 1, 0).getDate();
+  const agreedDay = agreedDate && !Number.isNaN(agreedDate.getTime()) ? agreedDate.getDate() : 0;
+  return day === lastDay && agreedDay > day ? agreedDay : day;
 }
 
 export type BilledInvoice = {

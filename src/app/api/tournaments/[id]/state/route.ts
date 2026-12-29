@@ -1,5 +1,6 @@
 import { playerSeen, presentPlayerKeys } from "@/lib/tournament/presence";
 import { memberCanPlayTournaments, roleCanPlayTournament } from "@/lib/tournament/studentAccess";
+import { memberCanChat } from "@/lib/tournament/chatAccess";
 import { canReviewAllGames, memberCanViewTournament } from "@/lib/tournament/reviewAccess";
 import { NextResponse } from "next/server";
 import mongoose from "mongoose";
@@ -273,6 +274,7 @@ export async function GET(request: Request, { params }: { params: { id: string }
     myPlayerKey,
     canManage,
     canReviewGames: canReviewAllGames(role),
+    canChat: isGuest || memberCanChat(role, String(userId), tournament),
     canPlay: isGuest || roleCanPlayTournament(role, tournament),
     guestUsername: isGuest ? guestUsername : "",
   });

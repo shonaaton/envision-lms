@@ -16,6 +16,8 @@ import type { ReactNode } from "react";
 
 export const dynamic = "force-dynamic";
 
+const ROWS_PER_PAGE = 50;
+
 function percent(value: number, total: number) {
   return total ? Math.round((value / total) * 100) : 0;
 }
@@ -93,9 +95,19 @@ function assignedStudentIds(homework: any, allowedStudentIds?: Set<string>) {
   return recipients;
 }
 
+/** All the row buttons need; this is sent to the browser for every row, twice. */
+function actionFields(homework: any) {
+  return {
+    _id: String(homework._id),
+    title: homework.title || "",
+    description: homework.description || "",
+    dueAt: homework.dueAt ? new Date(homework.dueAt).toISOString() : null,
+  };
+}
+
 type TrackingTab = "all" | "pending" | "submitted" | "late";
 
-export default async function HomeworkListPage({ searchParams }: { searchParams?: { status?: string } }) {
+export default async function HomeworkListPage({ searchParams }: { searchParams?: { status?: string; page?: string } }) {
   const session = await auth();
   if (!session?.user) redirectToLogin();
   const userId = (session?.user as any).id;
@@ -115,7 +127,9 @@ export default async function HomeworkListPage({ searchParams }: { searchParams?
     filter.branch = null;
   }
   const [list, coachStudentIds] = await Promise.all([
+    // Without the puzzles and answers: with them this page reached 25 MB.
     Homework.find(filter)
+      .select("title description type dueAt createdAt instructor classroom assignedStudents assignedBatches assignAllStudents")
       .populate("instructor", "name")
       .populate("classroom", "students")
       .populate("assignedStudents", "_id")
@@ -131,7 +145,7 @@ export default async function HomeworkListPage({ searchParams }: { searchParams?
       ? { student: { $in: coachStudentIds }, homework: { $in: homeworkIds } }
       : { homework: { $in: homeworkIds } };
   const submissions = homeworkIds.length
-    ? await Submission.find(submissionFilter).populate("student", "name username email").lean()
+    ? await Submission.find(submissionFilter).select("homework student status totalScore accuracy").populate("student", "name username email").lean()
     : [];
   const visibleStudentIds = role === "instructor" && !branchStaff ? new Set(coachStudentIds.map(String)) : undefined;
   const byHomework = new Map(submissions.map((submission: any) => [submission.homework.toString(), submission]));
@@ -169,13 +183,24 @@ export default async function HomeworkListPage({ searchParams }: { searchParams?
   const lateTracking = list.filter((homework: any) => trackingState(homework).overdue);
   const submittedTracking = list.filter((homework: any) => trackingState(homework).rows.length > 0);
   const completedTracking = list.filter((homework: any) => !trackingState(homework).incomplete);
-  const visibleTracking = list.filter((homework: any) => {
+  const matchingTracking = list.filter((homework: any) => {
     const state = trackingState(homework);
     if (trackingTab === "pending") return state.incomplete && !state.overdue;
     if (trackingTab === "late") return state.overdue;
     if (trackingTab === "submitted") return state.rows.length > 0;
     return true;
   });
+  const pageCount = Math.max(1, Math.ceil(matchingTracking.length / ROWS_PER_PAGE));
+  const currentPage = Math.min(pageCount, Math.max(1, Math.floor(Number(searchParams?.page)) || 1));
+  const firstRow = (currentPage - 1) * ROWS_PER_PAGE;
+  const visibleTracking = matchingTracking.slice(firstRow, firstRow + ROWS_PER_PAGE);
+  const pageHref = (page: number) => {
+    const query = new URLSearchParams();
+    if (trackingTab !== "all") query.set("status", trackingTab);
+    if (page > 1) query.set("page", String(page));
+    const text = query.toString();
+    return `/homework${text ? `?${text}` : ""}#homework-tracking`;
+  };
   const expectedSubmissions = list.reduce((sum: number, homework: any) => sum + trackingState(homework).recipientCount, 0);
   const averageAccuracy = average(submissions.map((submission: any) => Number(submission.accuracy || 0)));
   const canCreateHomework = role === "instructor" || (await canAccessFeature("homework", session?.user as any, "create"));
@@ -287,7 +312,7 @@ export default async function HomeworkListPage({ searchParams }: { searchParams?
                   </div>
                   <StudentStatusList recipientIds={recipientIds} submittedStudentIds={submittedStudentIds} recipientNameById={recipientNameById} overdue={overdue} />
                   <div className="mt-3">
-                    <HomeworkActions homework={JSON.parse(JSON.stringify(h))} permissions={staffActions} />
+                    <HomeworkActions homework={actionFields(h)} permissions={staffActions} />
                   </div>
                 </article>
               );
@@ -315,11 +340,21 @@ export default async function HomeworkListPage({ searchParams }: { searchParams?
                 const completion = percent(rows.length, recipientCount);
                 const rowAverageAccuracy = average(rows.map((submission: any) => Number(submission.accuracy || 0)));
                 const due = dueDetails(h.dueAt);
-                return <tr key={h._id} className="border-b align-top last:border-0 hover:bg-brand-50/30"><td className="px-4 py-4 font-medium"><span className="line-clamp-2 break-words font-black text-[#17104f]">{h.title}</span><span className="mt-1 inline-flex rounded bg-brand-50 px-1.5 py-0.5 text-[10px] font-black text-brand">HW</span></td><td className="px-3 py-4"><StudentStatusList recipientIds={recipientIds} submittedStudentIds={submittedStudentIds} recipientNameById={recipientNameById} overdue={overdue} compact /></td><td className="px-3 py-4"><span className="rounded-md bg-amber-50 px-2 py-1 text-[11px] font-black text-amber-700 ring-1 ring-amber-100">{typeLabel(h.type)}</span></td><td className="px-3 py-4"><div className="font-semibold text-[#17104f]">{due.date}</div><div className={`mt-1 text-[11px] font-bold ${due.overdue ? "text-rose-600" : "text-slate-500"}`}>{due.note}</div></td><td className="px-3 py-4 font-black text-[#17104f]">{rows.length} / {recipientCount}</td><td className="px-3 py-4"><div className="font-black text-[#17104f]">{completion}%</div><div className="mt-2 h-1.5 overflow-hidden rounded-full bg-slate-200"><div className={`h-full rounded-full ${completion >= 70 ? "bg-emerald-500" : completion > 0 ? "bg-amber-500" : "bg-slate-300"}`} style={{ width: `${completion}%` }} /></div></td><td className="px-3 py-4 font-black text-[#17104f]">{rows.length ? `${rowAverageAccuracy}%` : "-"}</td><td className="px-3 py-4"><span className={`inline-flex max-w-full rounded-md px-2 py-1 text-[11px] font-black ${overdue ? "bg-rose-50 text-rose-700" : incomplete ? "bg-amber-50 text-amber-700" : "bg-emerald-50 text-emerald-700"}`}>{overdue ? "Late" : incomplete ? (rows.length ? "Needs review" : "Pending") : "Completed"}</span></td><td className="px-4 py-4"><HomeworkActions homework={JSON.parse(JSON.stringify(h))} compact permissions={staffActions} /></td></tr>;
+                return <tr key={h._id} className="border-b align-top last:border-0 hover:bg-brand-50/30"><td className="px-4 py-4 font-medium"><span className="line-clamp-2 break-words font-black text-[#17104f]">{h.title}</span><span className="mt-1 inline-flex rounded bg-brand-50 px-1.5 py-0.5 text-[10px] font-black text-brand">HW</span></td><td className="px-3 py-4"><StudentStatusList recipientIds={recipientIds} submittedStudentIds={submittedStudentIds} recipientNameById={recipientNameById} overdue={overdue} compact /></td><td className="px-3 py-4"><span className="rounded-md bg-amber-50 px-2 py-1 text-[11px] font-black text-amber-700 ring-1 ring-amber-100">{typeLabel(h.type)}</span></td><td className="px-3 py-4"><div className="font-semibold text-[#17104f]">{due.date}</div><div className={`mt-1 text-[11px] font-bold ${due.overdue ? "text-rose-600" : "text-slate-500"}`}>{due.note}</div></td><td className="px-3 py-4 font-black text-[#17104f]">{rows.length} / {recipientCount}</td><td className="px-3 py-4"><div className="font-black text-[#17104f]">{completion}%</div><div className="mt-2 h-1.5 overflow-hidden rounded-full bg-slate-200"><div className={`h-full rounded-full ${completion >= 70 ? "bg-emerald-500" : completion > 0 ? "bg-amber-500" : "bg-slate-300"}`} style={{ width: `${completion}%` }} /></div></td><td className="px-3 py-4 font-black text-[#17104f]">{rows.length ? `${rowAverageAccuracy}%` : "-"}</td><td className="px-3 py-4"><span className={`inline-flex max-w-full rounded-md px-2 py-1 text-[11px] font-black ${overdue ? "bg-rose-50 text-rose-700" : incomplete ? "bg-amber-50 text-amber-700" : "bg-emerald-50 text-emerald-700"}`}>{overdue ? "Late" : incomplete ? (rows.length ? "Needs review" : "Pending") : "Completed"}</span></td><td className="px-4 py-4"><HomeworkActions homework={actionFields(h)} compact permissions={staffActions} /></td></tr>;
               })}</tbody>
             </table>
             {visibleTracking.length === 0 && <EmptyTrackingState tab={trackingTab} />}
           </div>
+          {pageCount > 1 && (
+            <nav aria-label="Homework pages" className="flex flex-wrap items-center justify-between gap-3 border-t border-slate-200 px-4 py-3 text-xs font-bold text-slate-600">
+              <span>Showing {firstRow + 1}–{firstRow + visibleTracking.length} of {matchingTracking.length}</span>
+              <span className="flex items-center gap-2">
+                {currentPage > 1 && <Link href={pageHref(currentPage - 1)} className="rounded-md border border-slate-200 bg-white px-3 py-2 text-brand hover:border-brand/30">Previous</Link>}
+                <span className="tabular-nums">Page {currentPage} of {pageCount}</span>
+                {currentPage < pageCount && <Link href={pageHref(currentPage + 1)} className="rounded-md border border-slate-200 bg-white px-3 py-2 text-brand hover:border-brand/30">Next</Link>}
+              </span>
+            </nav>
+          )}
         </section>
       )}
     </div>

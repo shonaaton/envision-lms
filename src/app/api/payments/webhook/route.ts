@@ -61,7 +61,13 @@ export async function POST(req: Request) {
     await handlePaymentLinkClosed(event.payload?.payment_link?.entity || {}, event.event === "payment_link.expired" ? "expired" : "cancelled");
   } else if (event.event === "payment.failed") {
     const payment = event.payload.payment.entity;
-    const pay = await Payment.findOneAndUpdate({ razorpayOrderId: payment.order_id }, { status: "failed" }, { new: true });
+    // A parent can fail once and then pay on the same order, and Razorpay may
+    // deliver the failure last: it must not undo a payment that went through.
+    const pay = await Payment.findOneAndUpdate(
+      { razorpayOrderId: payment.order_id, status: { $nin: ["paid", "refunded"] } },
+      { status: "failed" },
+      { new: true }
+    );
     if (pay) {
       await recordActivity({
         targetUser: pay.user?.toString?.() || String(pay.user || ""),

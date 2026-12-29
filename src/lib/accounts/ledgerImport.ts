@@ -10,7 +10,7 @@ import { AccountsError, buildEntry, type EntryInput } from "@/lib/accounts/ledge
 import { isPayrollCategory, type AccountCategory } from "@/lib/accounts/categories";
 import { readSpreadsheet, SpreadsheetFormatError } from "@/lib/sheetReader";
 import { recordActivity } from "@/lib/activity";
-import { markInvoicePaid } from "@/lib/fees";
+import { InvoiceAlreadyPaidError, markInvoicePaid } from "@/lib/fees";
 import { AccountEntry } from "@/models/Accounts";
 import { Invoice } from "@/models/Fee";
 
@@ -323,14 +323,20 @@ export async function commitLedgerImport(
   for (const item of preview.filter((row) => row.status === "settle" && row.invoiceIds?.length)) {
     // Recorded in Fees, so revenue and the receivable both update from the
     // portal. Back-dated: no "payment received" message to the parent.
-    await markInvoicePaid(
-      item.invoiceIds![0],
-      undefined,
-      { actor: actorId, source: "manual_admin", label: "Marked paid from an Accounts import" },
-      [{ mode: item.account === "cash" ? options.cashPaymentMode || "cash" : "bank_transfer", amount: item.amount, paidAt: new Date(item.date), referenceNumber: "Accounts import" }],
-      {},
-      { notifyStudent: false }
-    );
+    try {
+      await markInvoicePaid(
+        item.invoiceIds![0],
+        undefined,
+        { actor: actorId, source: "manual_admin", label: "Marked paid from an Accounts import" },
+        [{ mode: item.account === "cash" ? options.cashPaymentMode || "cash" : "bank_transfer", amount: item.amount, paidAt: new Date(item.date), referenceNumber: "Accounts import" }],
+        {},
+        { notifyStudent: false }
+      );
+    } catch (error) {
+      // Paid by someone else since the preview: nothing left to settle.
+      if (error instanceof InvoiceAlreadyPaidError) continue;
+      throw error;
+    }
     settled += 1;
   }
   for (const item of preview.filter((row) => row.status === "ok")) {

@@ -5,6 +5,7 @@ import { Homework, Submission } from "@/models/Homework";
 import { StudentReward } from "@/models/ClassroomLive";
 import { homeworkSchema } from "@/lib/validation";
 import { canStudentAccessHomework } from "@/lib/homeworkAccess";
+import { withoutAnswerKey } from "@/lib/homeworkAnswerKey";
 import { cancelHomeworkDeadlineReminders, queueHomeworkDeadlineReminders } from "@/lib/homeworkEmailReminders";
 import { recordActivity } from "@/lib/activity";
 import { canAccessFeature } from "@/lib/featureAccess";
@@ -38,7 +39,8 @@ export async function GET(_: Request, { params }: { params: { id: string } }) {
         }
       : undefined,
   } : null;
-  return NextResponse.json({ ...hw, mySubmission });
+  const visible = role === "student" && !submission ? withoutAnswerKey(hw as any) : hw;
+  return NextResponse.json({ ...visible, mySubmission });
 }
 
 export async function PUT(req: Request, { params }: { params: { id: string } }) {

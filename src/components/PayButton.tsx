@@ -5,8 +5,8 @@ import { toast } from "sonner";
 declare global { interface Window { Razorpay: any; } }
 
 export default function PayButton({
-  amount, purpose, refId, label = "Pay now",
-}: { amount: number; purpose: "enrollment" | "booking" | "tournament" | "invoice" | "other"; refId?: string; label?: string }) {
+  invoiceId, label = "Pay now",
+}: { invoiceId: string; label?: string }) {
   const [loading, setLoading] = useState(false);
 
   async function pay() {
@@ -15,7 +15,7 @@ export default function PayButton({
       const order = await fetch("/api/payments/order", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ amount, purpose, refId }),
+        body: JSON.stringify({ purpose: "invoice", refId: invoiceId }),
       }).then((r) => r.json());
       if (!order.orderId) throw new Error(order.error || "Failed");
 

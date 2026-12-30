@@ -1,3 +1,4 @@
+import { trackMovedSessions } from "@/lib/sessionReminders";
 import { academyTimeOfDay } from "@/lib/academyTime";
 import { recordActivity } from "@/lib/activity";
 import { demoClassroomCancelledReason } from "@/lib/demoReminderGuard";
@@ -154,10 +155,12 @@ export function syncDemoSession(
   const sessions = Array.isArray(classroom.generatedSessions) ? classroom.generatedSessions : [];
   const pending = sessions.find((item: any) => isPendingDemoSession(item));
   if (pending) {
+    const clearRemindersOfMovedSessions = trackMovedSessions([pending]);
     pending.scheduledFor = start;
     pending.startTime = startTimeLabel;
     pending.durationMinutes = durationMinutes;
     pending.status = "scheduled";
+    clearRemindersOfMovedSessions([pending]);
     return;
   }
   classroom.generatedSessions = [

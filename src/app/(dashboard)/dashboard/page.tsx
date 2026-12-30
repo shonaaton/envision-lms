@@ -85,6 +85,7 @@ import { classroomsAsSeenByStudent } from "@/lib/classroomStudentExits";
 import { studentHomeworkFilter } from "@/lib/studentHomeworkVisibility";
 import { getAcademyRankRows, rankFromRows } from "@/lib/studentRankings";
 import RoleHome from "@/components/admin/RoleHome";
+import BlogAnnouncementCard from "@/components/dashboard/BlogAnnouncementCard";
 import LeadOwnerDemosPanel from "@/components/sales/LeadOwnerDemosPanel";
 import MyPendingTasksPanel from "@/components/tasks/MyPendingTasksPanel";
 import CoachFamilyNotesPanel from "@/components/retention/CoachFamilyNotesPanel";
@@ -2812,6 +2813,8 @@ export default async function DashboardPage({ searchParams }: { searchParams: Da
           <AdminMetricCard label="Collection Rate" value={`${collectionRate}%`} note={`${money(pastDues)} overdue`} icon={TrendingUp} tone="rose" />
         </section>
         </>)}
+
+        {role === "admin" && <BlogAnnouncementCard />}
 
         <div className="grid gap-5 xl:grid-cols-[1.45fr_0.95fr]">
           <AdminPanel

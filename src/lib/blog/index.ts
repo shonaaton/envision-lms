@@ -49,6 +49,8 @@ import worldChampionshipGame11 from "@/lib/blog/posts/world-chess-championship-2
 import worldChampionshipGame12 from "@/lib/blog/posts/world-chess-championship-2026-game-12";
 import newWorldChampion from "@/lib/blog/posts/new-world-chess-champion-javokhir-sindarov";
 import envisionInvitational7 from "@/lib/blog/posts/7th-envision-invitational-chess-championship";
+import worldRapid2026 from "@/lib/blog/posts/fide-world-rapid-championship-2026";
+import worldBlitz2026 from "@/lib/blog/posts/fide-world-blitz-championship-2026";
 
 /**
  * Every published post. A post exists on the site, in the sitemap, on the blog
@@ -93,6 +95,8 @@ const ALL_POSTS: BlogPost[] = [
   newWorldChampion,
   // Academy events.
   envisionInvitational7,
+  worldRapid2026,
+  worldBlitz2026,
   // City guides: each supports one city page (or, for online vs offline, all
   // of them) without targeting that page's own phrases.
   onlineVsOffline,

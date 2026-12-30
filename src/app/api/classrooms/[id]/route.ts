@@ -34,6 +34,7 @@ import { applyDemoNotDelivered, demoNotDeliveredOutcome } from "@/lib/demoNotDel
 import { notifyDemoMissed } from "@/lib/demoWorkflow";
 import { Booking } from "@/models/Booking";
 import { planBreakShift, planPermanentTimingChange, upcomingMovableSessions } from "@/lib/seriesTimingChange";
+import { trackMovedSessions } from "@/lib/sessionReminders";
 
 export const dynamic = "force-dynamic";
 
@@ -635,6 +636,7 @@ async function patchClassroom(req: Request, { params }: { params: { id: string }
   if (String((session.user as any).role || "") === "instructor" && body.sessionId && !coachCanAccessClassroomSession(existing, String((session.user as any).id || ""), String(body.sessionId))) {
     return NextResponse.json({ error: "This class was held by the previous coach. Ask an admin to change it." }, { status: 403 });
   }
+  const clearRemindersOfMovedSessions = trackMovedSessions(existing.generatedSessions);
   const reassignedSessionIds: string[] = [];
   const previousClassroomStatus = String(existing.status || "");
   const previousClassDate = existing.classDate;
@@ -1236,6 +1238,9 @@ async function patchClassroom(req: Request, { params }: { params: { id: string }
     }
   }
 
+  // Whichever action moved a class (push, reschedule, edit, break, permanent
+  // timing), the reminders already sent were for its old time.
+  clearRemindersOfMovedSessions(existing.generatedSessions);
   await recalculateFutureSessionTopics(existing, (session.user as any).id);
   await existing.save();
   if (reassignedSessionIds.length) {

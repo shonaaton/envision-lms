@@ -141,9 +141,9 @@ export async function register() {
     },
     {
       /**
-       * A deploy that adds a blog post emails every active user (and a
-       * student's parent) once, with an in-app notice. The first run only
-       * records the posts already live. BLOG_NEW_POST_EMAILS=off pauses it.
+       * Records blog posts a deploy added, so the admin dashboard can offer to
+       * announce them, and resumes a send that a restart interrupted. It never
+       * starts one: an admin does. BLOG_NEW_POST_EMAILS=off pauses sending.
        */
       name: "blog_new_post_emails",
       intervalMs: 10 * 60_000,

@@ -17,6 +17,8 @@ type RefreshDetail = {
 const MUTATING_METHODS = new Set(["POST", "PUT", "PATCH", "DELETE"]);
 
 const quietMutationPatterns = [
+  // The blog announcement card follows its own send; a refresh would close its dialog.
+  /^\/api\/admin\/blog-announcements$/,
   // The WhatsApp inbox reconciles its own messages, read receipts and triage.
   // A dashboard refresh after each reply would disturb the open conversation.
   /^\/api\/admin\/whatsapp(\/|$)/,

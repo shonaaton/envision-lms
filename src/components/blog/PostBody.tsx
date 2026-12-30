@@ -133,7 +133,7 @@ export default function PostBody({ blocks }: { blocks: Block[] }) {
                   <thead>
                     <tr className="bg-brand text-white">
                       {block.head.map((cell) => (
-                        <th key={cell} scope="col" className="px-4 py-2.5 font-black">{cell}</th>
+                        <th key={cell} scope="col" className="!bg-transparent px-4 py-2.5 font-black">{cell}</th>
                       ))}
                     </tr>
                   </thead>

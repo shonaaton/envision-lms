@@ -1,3 +1,4 @@
+import { trackMovedSessions } from "@/lib/sessionReminders";
 import { Types } from "mongoose";
 
 import { recordActivity } from "@/lib/activity";
@@ -553,6 +554,7 @@ export async function resumeGroupsForStudent(
     // missed by the batch-scoped roster restore in `studentPause`.
     const onClassroomRoster = (classroom.students || []).map(idOf).includes(studentId);
 
+    const clearRemindersOfMovedSessions = trackMovedSessions(waiting);
     waiting.forEach((session: any, index: number) => {
       const target = slots[index];
       if (target && !session.originalDate) session.originalDate = new Date(session.scheduledFor);
@@ -571,6 +573,8 @@ export async function resumeGroupsForStudent(
       }
       session.status = "scheduled";
     });
+
+    clearRemindersOfMovedSessions(waiting);
 
     const lastDate = waiting.length ? new Date(waiting[waiting.length - 1].scheduledFor) : null;
     if (lastDate && classroom.endDate && lastDate.getTime() > new Date(classroom.endDate).getTime()) {

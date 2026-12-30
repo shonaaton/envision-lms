@@ -15,10 +15,11 @@ const BlogPostMailStateSchema = new Schema(
     slug: { type: String, required: true, unique: true },
     /**
      * seeded  - already live when the automation was switched on; never mailed.
-     * queued  - new on this deploy; part of `mailing`.
-     * skipped - new slug, but published too long ago to be news (a re-added post).
+     * waiting - new on a deploy; an admin has not decided yet.
+     * queued  - an admin pressed Send; part of `mailing`.
+     * skipped - published too long ago to be news, or an admin chose not to announce it.
      */
-    state: { type: String, enum: ["seeded", "queued", "skipped"], required: true },
+    state: { type: String, enum: ["seeded", "waiting", "queued", "skipped"], required: true },
     mailing: { type: Schema.Types.ObjectId, ref: "BlogMailing" },
   },
   { timestamps: true }
@@ -35,6 +36,9 @@ const BlogMailingSchema = new Schema(
     emailsSent: { type: Number, default: 0 },
     emailsFailed: { type: Number, default: 0 },
     finishedAt: Date,
+    /** The admin who pressed Send. */
+    startedBy: { type: Schema.Types.ObjectId, ref: "User" },
+    startedByName: String,
   },
   { timestamps: true }
 );

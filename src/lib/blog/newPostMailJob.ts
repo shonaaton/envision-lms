@@ -21,7 +21,7 @@ export function blogNewPostEmailsEnabled() {
   return String(process.env.BLOG_NEW_POST_EMAILS || "on").trim().toLowerCase() !== "off";
 }
 
-/** Record slugs the job hasn't seen; group the new ones into one mailing. */
+/** Record slugs the job hasn't seen. Nothing is sent from here. */
 async function recordNewPosts(now: Date) {
   const known = new Set<string>((await BlogPostMailState.find({}, { slug: 1 }).lean()).map((row: any) => row.slug));
   const plan = planNewPostMailing(blogPosts, known, now);
@@ -33,25 +33,19 @@ async function recordNewPosts(now: Date) {
         { ordered: false }
       );
     }
-    return { seeded: plan.slugs.length, queued: 0 };
+    return { seeded: plan.slugs.length, waiting: 0 };
   }
 
   for (const slug of plan.skip) {
     await BlogPostMailState.updateOne({ slug }, { $setOnInsert: { slug, state: "skipped" } }, { upsert: true });
   }
-  if (!plan.queue.length) return { seeded: 0, queued: 0 };
-
-  // Claim each slug before it joins a mailing, so two app instances starting
-  // together can't put the same post into two mailings.
-  const claimed: string[] = [];
+  // New posts wait here until an admin presses "Send" on the dashboard.
+  let waiting = 0;
   for (const slug of plan.queue) {
-    const result = await BlogPostMailState.updateOne({ slug }, { $setOnInsert: { slug, state: "queued" } }, { upsert: true });
-    if (result.upsertedCount) claimed.push(slug);
+    const result = await BlogPostMailState.updateOne({ slug }, { $setOnInsert: { slug, state: "waiting" } }, { upsert: true });
+    if (result.upsertedCount) waiting += 1;
   }
-  if (!claimed.length) return { seeded: 0, queued: 0 };
-  const mailing: any = await BlogMailing.create({ slugs: claimed });
-  await BlogPostMailState.updateMany({ slug: { $in: claimed } }, { $set: { mailing: mailing._id } });
-  return { seeded: 0, queued: claimed.length };
+  return { seeded: 0, waiting };
 }
 
 async function claimMailing() {
@@ -166,24 +160,98 @@ async function deliver(mailing: any, baseUrl: string) {
 }
 
 /**
- * Mail every active user when a deploy adds a blog post.
+ * Send every mailing an admin has started.
  *
- * The first run only records the posts already live. After that, each new
- * slug (published in the last two weeks) joins one mailing, and the mailing is
- * sent in chunks with a cursor, so a restart mid-send carries on where it
- * stopped. Set BLOG_NEW_POST_EMAILS=off to pause it; slugs keep being recorded
- * as queued and go out when it is switched back on.
+ * Mailings go out in chunks with a cursor, so a restart mid-send carries on
+ * where it stopped. BLOG_NEW_POST_EMAILS=off pauses sending.
  */
-export async function processNewBlogPostEmails(now = new Date()) {
+export async function deliverStartedMailings() {
+  if (!blogNewPostEmailsEnabled()) return 0;
   await dbConnect();
-  const recorded = await recordNewPosts(now);
-  if (!blogNewPostEmailsEnabled()) return { ...recorded, mailings: 0, paused: true };
-
   const baseUrl = resolvePublicAppUrl() || "https://envisionchessacademy.com";
   let mailings = 0;
   for (let mailing = await claimMailing(); mailing; mailing = await claimMailing()) {
     await deliver(mailing, baseUrl);
     mailings += 1;
   }
-  return { ...recorded, mailings };
+  return mailings;
+}
+
+/**
+ * The scheduled half: remember posts a deploy added (they wait for an admin)
+ * and resume any send a restart interrupted. It never starts a send itself.
+ */
+export async function processNewBlogPostEmails(now = new Date()) {
+  await dbConnect();
+  const recorded = await recordNewPosts(now);
+  return { ...recorded, mailings: await deliverStartedMailings() };
+}
+
+/** What the admin dashboard shows: posts waiting, who would get them, and the last send. */
+export async function blogAnnouncementOverview(now = new Date()) {
+  await dbConnect();
+  // A post shows up right after a deploy, without waiting for the next scheduled run.
+  await recordNewPosts(now);
+  const [states, audience, last] = await Promise.all([
+    BlogPostMailState.find({ state: "waiting" }, { slug: 1 }).lean(),
+    User.countDocuments(AUDIENCE),
+    BlogMailing.findOne({}).sort({ createdAt: -1 }).lean(),
+  ]);
+  const waiting = new Set((states as any[]).map((row) => row.slug));
+  const mailing = last as any;
+  return {
+    enabled: blogNewPostEmailsEnabled(),
+    audience,
+    posts: blogPosts
+      .filter((post) => waiting.has(post.slug))
+      .map((post) => ({ slug: post.slug, title: post.h1, publishedAt: post.publishedAt })),
+    last: mailing
+      ? {
+          titles: mailing.slugs.map((slug: string) => blogPosts.find((post) => post.slug === slug)?.h1 || slug),
+          status: mailing.status as "pending" | "sending" | "sent",
+          usersDone: mailing.usersDone || 0,
+          emailsSent: mailing.emailsSent || 0,
+          emailsFailed: mailing.emailsFailed || 0,
+          startedByName: mailing.startedByName || "",
+          startedAt: mailing.createdAt,
+          finishedAt: mailing.finishedAt || null,
+        }
+      : null,
+  };
+}
+
+/** Move posts out of "waiting" one by one; only the caller that moved a post owns it. */
+async function takeWaiting(slugs: string[], state: "queued" | "skipped") {
+  const live = new Set(blogPosts.map((post) => post.slug));
+  const taken: string[] = [];
+  for (const slug of new Set(slugs)) {
+    if (!live.has(slug)) continue;
+    const result = await BlogPostMailState.updateOne({ slug, state: "waiting" }, { $set: { state } });
+    if (result.modifiedCount) taken.push(slug);
+  }
+  return taken;
+}
+
+/**
+ * Start one mailing for the chosen waiting posts. Returns null when none of
+ * them is still waiting, which is what a double click or a second admin gets.
+ */
+export async function startBlogMailing(slugs: string[], actor: { id: string; name?: string }) {
+  await dbConnect();
+  const taken = await takeWaiting(slugs, "queued");
+  if (!taken.length) return null;
+  try {
+    const mailing: any = await BlogMailing.create({ slugs: taken, startedBy: actor.id, startedByName: actor.name || "" });
+    await BlogPostMailState.updateMany({ slug: { $in: taken } }, { $set: { mailing: mailing._id } });
+    return { id: String(mailing._id), slugs: taken };
+  } catch (error) {
+    await BlogPostMailState.updateMany({ slug: { $in: taken }, mailing: { $exists: false } }, { $set: { state: "waiting" } });
+    throw error;
+  }
+}
+
+/** Take posts off the waiting list without telling anyone. */
+export async function skipBlogPosts(slugs: string[]) {
+  await dbConnect();
+  return takeWaiting(slugs, "skipped");
 }
